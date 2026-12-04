@@ -1,0 +1,179 @@
+import { delay, HttpResponse, http, sse } from "msw";
+import type { EditRequest, FollowRequest, PostRequest, Problem, Session, Settings } from "@/api/types.gen";
+import { db } from "./db";
+
+/**
+ * The mock API: the same routes and shapes as the Go server (internal/api),
+ * over the in-memory pod in db.ts. ?scenario=slow adds latency.
+ */
+
+const slow = () => new URLSearchParams(location.search).get("scenario") === "slow";
+const wait = () => delay(slow() ? 900 : 60 + Math.random() * 120);
+
+const problem = (status: number, code: string, title: string) =>
+  HttpResponse.json<Problem>(
+    { type: "about:blank", title, status, code },
+    {
+      status,
+      headers: { "Content-Type": "application/problem+json" },
+    },
+  );
+const notFound = () => problem(404, "not_found", "Not found");
+
+const before = (req: Request) => new URL(req.url).searchParams.get("before") ?? undefined;
+
+export const handlers = [
+  http.get("/api/session", () =>
+    HttpResponse.json<Session>({ pod: db.snap.pod, user: db.snap.user, settings: db.settings, setupNeeded: false }),
+  ),
+  http.put("/api/me/settings", async ({ request }) =>
+    HttpResponse.json<Settings>(db.updateSettings((await request.json()) as Partial<Settings>)),
+  ),
+  http.get("/api/counts", () => HttpResponse.json(db.counts())),
+
+  http.get("/api/timeline", async ({ request }) => {
+    await wait();
+    const view = new URL(request.url).searchParams.get("view");
+    return HttpResponse.json(view === "grouped" ? db.conversations(before(request)) : db.list("timeline", before(request)));
+  }),
+  http.get("/api/conversations", async ({ request }) => {
+    await wait();
+    return HttpResponse.json(db.conversations(before(request)));
+  }),
+  http.get("/api/mentions", async ({ request }) => {
+    await wait();
+    return HttpResponse.json(db.list("mentions", before(request)));
+  }),
+  http.get("/api/pod", async ({ request }) => {
+    await wait();
+    return HttpResponse.json(db.list("pod", before(request)));
+  }),
+  http.get("/api/bookmarks", async ({ request }) => {
+    await wait();
+    return HttpResponse.json(db.list("bookmarks", before(request)));
+  }),
+  http.get("/api/search", async ({ request }) => {
+    await wait();
+    return HttpResponse.json(db.search(new URL(request.url).searchParams.get("q") ?? ""));
+  }),
+  http.post("/api/read", async ({ request }) => {
+    const { view } = (await request.json()) as { view: "timeline" | "mentions" | "pod" };
+    return HttpResponse.json({ marked: db.markViewRead(view) });
+  }),
+
+  http.get("/api/twts/:hash", async ({ params }) => {
+    await wait();
+    const t = db.twt(String(params.hash));
+    return t ? HttpResponse.json(t) : notFound();
+  }),
+  http.get("/api/twts/:hash/reply", ({ params, request }) => {
+    const branch = new URL(request.url).searchParams.get("branch") === "1";
+    const p = db.replyPrefill(String(params.hash), branch);
+    return p ? HttpResponse.json(p) : notFound();
+  }),
+  http.get("/api/threads/:hash", async ({ params }) => {
+    await wait();
+    return HttpResponse.json(db.thread(String(params.hash)));
+  }),
+  http.post("/api/twts", async ({ request }) => {
+    await wait();
+    const req = (await request.json()) as PostRequest;
+    if (!req.text.trim()) return problem(422, "empty_twt", "Write something first");
+    return HttpResponse.json(db.post(req), { status: 201 });
+  }),
+  http.patch("/api/twts/:hash", async ({ params, request }) => {
+    const { text } = (await request.json()) as EditRequest;
+    const t = db.edit(String(params.hash), text);
+    return t ? HttpResponse.json(t) : notFound();
+  }),
+  http.delete("/api/twts/:hash", ({ params }) => (db.remove(String(params.hash)) ? new HttpResponse(null, { status: 204 }) : notFound())),
+  http.post("/api/holds/release", () => HttpResponse.json({ released: db.release() })),
+  http.put("/api/twts/:hash/read", ({ params }) => {
+    db.setRead([String(params.hash)], true);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("/api/twts/:hash/read", ({ params }) => {
+    db.setRead([String(params.hash)], false);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.put("/api/twts/:hash/bookmark", ({ params }) => {
+    db.setBookmark(String(params.hash), true);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("/api/twts/:hash/bookmark", ({ params }) => {
+    db.setBookmark(String(params.hash), false);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get("/api/feeds/:id", async ({ params }) => {
+    await wait();
+    const f = db.feed(Number(params.id));
+    return f ? HttpResponse.json(f) : notFound();
+  }),
+  http.get("/api/feeds/:id/twts", async ({ params, request }) => {
+    await wait();
+    const archive = new URL(request.url).searchParams.get("archive") === "1";
+    return HttpResponse.json(db.feedTwts(Number(params.id), before(request), archive));
+  }),
+  http.get("/api/feeds/:id/card", ({ params }) => {
+    const c = db.card(Number(params.id));
+    return c ? HttpResponse.json(c) : notFound();
+  }),
+  http.get("/api/feeds/:id/raw", ({ params }) => HttpResponse.text(db.snap.raw[String(params.id)] ?? "")),
+  http.get("/api/following", async () => {
+    await wait();
+    return HttpResponse.json(db.following());
+  }),
+  http.get("/api/discover", async () => {
+    await wait();
+    return HttpResponse.json(db.discover());
+  }),
+  http.post("/api/follows", async ({ request }) => {
+    await wait();
+    const req = (await request.json()) as FollowRequest;
+    if (!/^(https?|gemini|gopher):\/\/\S+$/.test(req.url)) {
+      return problem(422, "bad_url", "That doesn't look like a feed URL");
+    }
+    return HttpResponse.json(db.follow(req), { status: 201 });
+  }),
+  http.delete("/api/follows/:id", ({ params }) => {
+    db.unfollow(Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.put("/api/mutes/:id", ({ params }) => {
+    db.mute(Number(params.id), true);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("/api/mutes/:id", ({ params }) => {
+    db.mute(Number(params.id), false);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("/api/nicks", ({ request }) => HttpResponse.json(db.nicks(new URL(request.url).searchParams.get("q") ?? ""))),
+
+  sse("/api/events", ({ client, request }) => {
+    startArrivals();
+    let off = () => {};
+    const stop = () => off();
+    off = db.subscribe((e) => {
+      try {
+        client.send({ event: e.event, data: e.data } as never);
+      } catch {
+        stop();
+      }
+    });
+    request.signal.addEventListener("abort", stop);
+    client.send({ event: "counts", data: db.counts() } as never);
+  }),
+];
+
+// Twts trickle in while the prototype is open: one timer for all
+// connections.
+let arriving = false;
+function startArrivals() {
+  if (arriving) return;
+  arriving = true;
+  const params = new URLSearchParams(location.search);
+  if (params.get("scenario") === "quiet") return;
+  setTimeout(() => db.arrive(), 12_000);
+  setInterval(() => db.arrive(), slow() ? 20_000 : 38_000);
+}

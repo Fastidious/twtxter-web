@@ -1,0 +1,121 @@
+import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { api } from "./client";
+import type {
+  Card,
+  Conversation,
+  Counts,
+  Feed,
+  FeedRef,
+  FollowItem,
+  Page,
+  ReplyPrefill,
+  Session,
+  Suggestion,
+  Thread,
+  Twt,
+} from "./types.gen";
+
+export type ListView = "timeline" | "mentions" | "pod" | "bookmarks";
+
+export const sessionQuery = () =>
+  queryOptions({ queryKey: ["session"], queryFn: () => api<Session>("/api/session"), staleTime: Number.POSITIVE_INFINITY });
+
+export const countsQuery = () => queryOptions({ queryKey: ["counts"], queryFn: () => api<Counts>("/api/counts"), staleTime: 60_000 });
+
+const qs = (params: Record<string, string | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+
+export const listQuery = (view: ListView) =>
+  infiniteQueryOptions({
+    queryKey: ["list", view],
+    queryFn: ({ pageParam }) => api<Page<Twt>>(`/api/${view}${qs({ before: pageParam })}`),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next,
+  });
+
+export const conversationsQuery = () =>
+  infiniteQueryOptions({
+    queryKey: ["list", "conversations"],
+    queryFn: ({ pageParam }) => api<Page<Conversation>>(`/api/conversations${qs({ before: pageParam })}`),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next,
+  });
+
+export const feedTwtsQuery = (id: number, archive = false) =>
+  infiniteQueryOptions({
+    queryKey: ["feed", id, "twts", archive],
+    queryFn: ({ pageParam }) => api<Page<Twt>>(`/api/feeds/${id}/twts${qs({ before: pageParam, archive: archive ? "1" : undefined })}`),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next,
+  });
+
+export const twtQuery = (hash: string) => queryOptions({ queryKey: ["twt", hash], queryFn: () => api<Twt>(`/api/twts/${hash}`) });
+
+export const threadQuery = (hash: string) =>
+  queryOptions({ queryKey: ["thread", hash], queryFn: () => api<Thread>(`/api/threads/${hash}`) });
+
+export const replyPrefillQuery = (hash: string, branch: boolean) =>
+  queryOptions({
+    queryKey: ["reply", hash, branch],
+    queryFn: () => api<ReplyPrefill>(`/api/twts/${hash}/reply${branch ? "?branch=1" : ""}`),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export const feedQuery = (id: number) => queryOptions({ queryKey: ["feed", id], queryFn: () => api<Feed>(`/api/feeds/${id}`) });
+
+export const rawFeedQuery = (id: number) =>
+  queryOptions({ queryKey: ["feed", id, "raw"], queryFn: () => api<string>(`/api/feeds/${id}/raw`) });
+
+export const cardQuery = (id: number) =>
+  queryOptions({ queryKey: ["card", id], queryFn: () => api<Card>(`/api/feeds/${id}/card`), staleTime: 120_000 });
+
+export const followingQuery = () => queryOptions({ queryKey: ["following"], queryFn: () => api<FollowItem[]>("/api/following") });
+
+export const discoverQuery = () => queryOptions({ queryKey: ["discover"], queryFn: () => api<Suggestion[]>("/api/discover") });
+
+export const searchQuery = (q: string) =>
+  queryOptions({ queryKey: ["search", q], queryFn: () => api<Page<Twt>>(`/api/search${qs({ q })}`), enabled: !!q.trim() });
+
+export const nicksQuery = (q: string) =>
+  queryOptions({ queryKey: ["nicks", q], queryFn: () => api<FeedRef[]>(`/api/nicks${qs({ q })}`), staleTime: 60_000 });
+
+/**
+ * Changes a twt wherever it is cached: lists, threads, cards, embeds.
+ * Anything shaped like a twt (hash, feed and state) with that hash is
+ * passed through fn.
+ */
+export function patchTwtEverywhere(qc: QueryClient, hash: string, fn: (t: Twt) => Twt) {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) {
+      let changed = false;
+      const out = v.map((x) => {
+        const y = walk(x);
+        if (y !== x) changed = true;
+        return y;
+      });
+      return changed ? out : v;
+    }
+    if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      if (o.hash === hash && "state" in o && "feed" in o) return fn(o as unknown as Twt);
+      let changed = false;
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(o)) {
+        const y = walk(x);
+        if (y !== x) changed = true;
+        out[k] = y;
+      }
+      return changed ? out : v;
+    }
+    return v;
+  };
+  for (const q of qc.getQueryCache().getAll()) {
+    const key = q.queryKey[0];
+    if (key === "session" || key === "counts" || key === "nicks" || key === "reply") continue;
+    if (q.state.data !== undefined) qc.setQueryData(q.queryKey, walk(q.state.data));
+  }
+}

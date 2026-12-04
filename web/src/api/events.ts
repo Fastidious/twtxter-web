@@ -1,0 +1,84 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { patchTwtEverywhere } from "./queries";
+import type { Counts, HoldState, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
+
+/**
+ * Live updates from GET /api/events. New twts never push rows into a list
+ * someone is reading: they grow a "N new twts" pill per view instead.
+ */
+
+type Pills = Record<string, number>;
+let pills: Pills = {};
+let hold: HoldState = { pending: 0, until: 0 };
+const subs = new Set<() => void>();
+const notify = () => {
+  for (const fn of subs) fn();
+};
+const subscribe = (fn: () => void) => {
+  subs.add(fn);
+  return () => subs.delete(fn);
+};
+
+export function useNewCount(view: string) {
+  return useSyncExternalStore(subscribe, () => pills[view] ?? 0);
+}
+
+export function clearNew(view: string) {
+  if (pills[view]) {
+    pills = { ...pills, [view]: 0 };
+    notify();
+  }
+}
+
+export function useHold() {
+  return useSyncExternalStore(subscribe, () => hold);
+}
+
+export function setHold(h: HoldState) {
+  hold = h;
+  notify();
+}
+
+export function useLiveEvents(onMention?: (t: Twt) => void) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const es = new EventSource("/api/events");
+    const on = <T>(name: string, fn: (data: T) => void) =>
+      es.addEventListener(name, (e) => {
+        try {
+          fn(JSON.parse((e as MessageEvent).data) as T);
+        } catch {}
+      });
+
+    on<TwtsNew>("twts.new", (d) => {
+      const next = { ...pills };
+      for (const v of d.views) next[v] = (next[v] ?? 0) + d.count;
+      pills = next;
+      notify();
+      for (const id of d.feedIds) qc.invalidateQueries({ queryKey: ["feed", id] });
+    });
+    on<TwtChanged>("twt.updated", (d) => {
+      if (d.twt) patchTwtEverywhere(qc, d.hash, () => d.twt as Twt);
+      qc.invalidateQueries({ queryKey: ["thread", d.root] });
+    });
+    on<TwtChanged>("twt.deleted", (d) => {
+      qc.invalidateQueries({ queryKey: ["thread", d.root] });
+      qc.invalidateQueries({ queryKey: ["list"] });
+    });
+    on<ReadChange>("read", (d) => {
+      for (const h of d.hashes) patchTwtEverywhere(qc, h, (t) => ({ ...t, state: { ...t.state, read: d.read } }));
+    });
+    on<Counts>("counts", (c) => qc.setQueryData(["counts"], c));
+    on<HoldState>("hold", (h) => {
+      setHold(h);
+      if (h.pending === 0) qc.invalidateQueries({ queryKey: ["list"] });
+    });
+    on<Twt>("mention", (t) => {
+      onMention?.(t);
+      toast(`${t.feed.nick} mentioned you`, { description: t.snippet.slice(0, 120) });
+    });
+    return () => es.close();
+  }, [qc, onMention]);
+}

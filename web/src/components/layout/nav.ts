@@ -1,0 +1,24 @@
+import { AtSign, Bookmark, Compass, House, MessagesSquare, Search, Users, UsersRound } from "lucide-react";
+import type { ComponentType } from "react";
+import type { Counts } from "@/api/types.gen";
+
+export type NavItem = {
+  to: string;
+  label: string;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  key: string;
+  count?: keyof Counts;
+  loud?: boolean;
+};
+
+/** The views, in twtxter's order: 1 to 8 switch between them. */
+export const nav: NavItem[] = [
+  { to: "/", label: "Timeline", icon: House, key: "1", count: "timeline" },
+  { to: "/mentions", label: "Mentions", icon: AtSign, key: "2", count: "mentions", loud: true },
+  { to: "/conversations", label: "Conversations", icon: MessagesSquare, key: "3" },
+  { to: "/pod", label: "Pod", icon: UsersRound, key: "4", count: "pod" },
+  { to: "/bookmarks", label: "Bookmarks", icon: Bookmark, key: "5" },
+  { to: "/discover", label: "Discover", icon: Compass, key: "6" },
+  { to: "/following", label: "Following", icon: Users, key: "7" },
+  { to: "/search", label: "Search", icon: Search, key: "8" },
+];

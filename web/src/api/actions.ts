@@ -1,0 +1,132 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ApiError, api } from "./client";
+import { type ListView, patchTwtEverywhere } from "./queries";
+import type { Counts, FeedRef, FollowRequest, PostRequest, Twt } from "./types.gen";
+
+const failed = (what: string) => (err: unknown) => {
+  toast.error(err instanceof ApiError ? err.message : `Couldn't ${what}. Check your connection and try again.`);
+};
+
+/** Read and bookmark toggles, optimistic. */
+export function useTwtState() {
+  const qc = useQueryClient();
+  const read = useMutation({
+    mutationFn: ({ hash, read }: { hash: string; read: boolean }) => api(`/api/twts/${hash}/read`, { method: read ? "PUT" : "DELETE" }),
+    onMutate: ({ hash, read }) => {
+      patchTwtEverywhere(qc, hash, (t) => ({ ...t, state: { ...t.state, read } }));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["counts"] }),
+  });
+  const bookmark = useMutation({
+    mutationFn: ({ hash, on }: { hash: string; on: boolean }) => api(`/api/twts/${hash}/bookmark`, { method: on ? "PUT" : "DELETE" }),
+    onMutate: ({ hash, on }) => {
+      patchTwtEverywhere(qc, hash, (t) => ({ ...t, state: { ...t.state, bookmarked: on } }));
+    },
+    onSuccess: (_d, { on }) => {
+      toast(on ? "Bookmarked" : "Bookmark removed");
+      qc.invalidateQueries({ queryKey: ["list", "bookmarks"] });
+    },
+    onError: failed("change the bookmark"),
+  });
+  return {
+    markRead: (t: Twt, value = true) => {
+      if (t.state.read !== value) read.mutate({ hash: t.hash, read: value });
+    },
+    toggleBookmark: (t: Twt) => bookmark.mutate({ hash: t.hash, on: !t.state.bookmarked }),
+  };
+}
+
+export function useMarkViewRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (view: ListView) => api<{ marked: number }>("/api/read", { method: "POST", json: { view } }),
+    onSuccess: ({ marked }, view) => {
+      qc.invalidateQueries({ queryKey: ["list", view] });
+      qc.invalidateQueries({ queryKey: ["counts"] });
+      toast(marked ? `Marked ${marked} as read` : "Nothing unread here");
+    },
+  });
+}
+
+export function usePost() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: PostRequest) => api<Twt>("/api/twts", { method: "POST", json: req }),
+    onSuccess: (t) => {
+      qc.invalidateQueries({ queryKey: ["list"] });
+      qc.invalidateQueries({ queryKey: ["thread", t.root] });
+      qc.invalidateQueries({ queryKey: ["feed", t.feed.id] });
+    },
+    onError: failed("post the twt"),
+  });
+}
+
+export function useEditTwt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ hash, text }: { hash: string; text: string }) => api<Twt>(`/api/twts/${hash}`, { method: "PATCH", json: { text } }),
+    onSuccess: (t) => patchTwtEverywhere(qc, t.hash, () => t),
+    onError: failed("save the edit"),
+  });
+}
+
+export function useDeleteTwt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (t: Twt) => api(`/api/twts/${t.hash}`, { method: "DELETE" }),
+    onSuccess: (_d, t) => {
+      toast(t.state.held ? "Deleted before anyone saw it" : "Deleted from your feed");
+      qc.invalidateQueries({ queryKey: ["list"] });
+      qc.invalidateQueries({ queryKey: ["thread"] });
+    },
+    onError: failed("delete the twt"),
+  });
+}
+
+export function useReleaseHolds() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ released: number }>("/api/holds/release", { method: "POST" }),
+    onSuccess: ({ released }) => {
+      if (released) toast(released === 1 ? "Published" : `Published ${released} twts`);
+      qc.invalidateQueries({ queryKey: ["list"] });
+    },
+  });
+}
+
+export function useFollow() {
+  const qc = useQueryClient();
+  const follow = useMutation({
+    mutationFn: (req: FollowRequest) => api<FeedRef>("/api/follows", { method: "POST", json: req }),
+    onSuccess: (f) => {
+      toast(`Following ${f.nick}`);
+      qc.invalidateQueries();
+    },
+    onError: failed("follow that feed"),
+  });
+  const unfollow = useMutation({
+    mutationFn: (f: FeedRef) => api(`/api/follows/${f.id}`, { method: "DELETE" }),
+    onSuccess: (_d, f) => {
+      toast(`Unfollowed ${f.nick}`);
+      qc.invalidateQueries();
+    },
+    onError: failed("unfollow that feed"),
+  });
+  return { follow, unfollow };
+}
+
+export function useMute() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ feed, on }: { feed: FeedRef; on: boolean }) => api(`/api/mutes/${feed.id}`, { method: on ? "PUT" : "DELETE" }),
+    onSuccess: (_d, { feed, on }) => {
+      toast(on ? `Muted ${feed.nick}. Their twts are hidden everywhere.` : `Unmuted ${feed.nick}`);
+      qc.invalidateQueries();
+    },
+  });
+}
+
+export function setCounts(qc: ReturnType<typeof useQueryClient>, c: Counts) {
+  qc.setQueryData(["counts"], c);
+}

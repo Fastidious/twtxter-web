@@ -1,0 +1,72 @@
+# twtxter-web — run `make help` for the list of targets.
+
+GO        ?= go
+NPM       ?= npm
+BIN       ?= bin
+APP       := twtxter-web
+WEB       := web
+DIST      := internal/webui/dist
+VERSION   ?= $(shell git describe --tags --exact-match 2>/dev/null | sed 's/^v//')
+LDFLAGS   := -s -w $(if $(VERSION),-X main.version=$(VERSION))
+TWTXTER   ?= ../twtxter
+
+.DEFAULT_GOAL := build
+.PHONY: help work web-deps web types mocksnap emoji build dev-mock prototype check test vet fmt fmt-check lint clean
+
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+work: ## Create go.work linking the twtxter checkout in $(TWTXTER)
+	@test -f go.work || $(GO) work init . $(TWTXTER)
+	@echo "go.work uses: . $(TWTXTER)"
+
+web-deps:
+	@test -d $(WEB)/node_modules || $(NPM) --prefix $(WEB) ci --no-fund --no-audit
+
+web: web-deps ## Build the web client into the binary's embed folder
+	@find $(DIST) -mindepth 1 ! -name .keep -delete
+	VITE_APP_VERSION=$(or $(VERSION),0.1.0-dev) $(NPM) --prefix $(WEB) run build
+
+types: ## Generate web/src/api/types.gen.ts from internal/api
+	$(GO) tool tygo generate
+
+mocksnap: ## Regenerate the prototype's mock data from twtxter's fixtures
+	$(GO) run ./tools/mocksnap
+
+emoji: ## Regenerate the composer's emoji table from twtxter's emoji package
+	$(GO) run ./tools/emojijson
+
+build: ## Build bin/twtxter-web (with the web client if `make web` ran)
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN)/$(APP) ./cmd/$(APP)
+
+dev-mock: web-deps ## Run the web client on the mock API, no Go server
+	$(NPM) --prefix $(WEB) run dev:mock
+
+prototype: web-deps ## Build the static clickable prototype into web/dist-prototype
+	$(NPM) --prefix $(WEB) run build:prototype
+
+test: ## Run the Go and web tests
+	$(GO) test -race ./...
+	$(NPM) --prefix $(WEB) test
+
+vet: ## Run go vet
+	$(GO) vet ./...
+
+fmt: ## Format the Go code
+	gofmt -w .
+
+fmt-check:
+	@out=$$(gofmt -l . | grep -v '^$(WEB)/'); if [ -n "$$out" ]; then echo "needs gofmt:"; echo "$$out"; exit 1; fi
+
+check: fmt-check vet types ## Formatting, vet, generated types up to date, type check and tests
+	@git diff --quiet -- $(WEB)/src/api/types.gen.ts || (echo "types.gen.ts is stale: commit make types" && exit 1)
+	$(NPM) --prefix $(WEB) run typecheck
+	$(MAKE) lint
+	$(MAKE) test
+
+lint: ## Lint and format-check the web client (biome)
+	$(NPM) --prefix $(WEB) run lint
+
+clean: ## Remove build output
+	rm -rf $(BIN) $(WEB)/dist-prototype
+	@find $(DIST) -mindepth 1 ! -name .keep -delete

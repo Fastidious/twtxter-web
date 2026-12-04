@@ -1,0 +1,29 @@
+# make types: generates the web client's API types from internal/api.
+packages:
+  - path: "git.mills.io/fastidious/twtxter-web/internal/api"
+    output_path: "web/src/api/types.gen.ts"
+    exclude_files:
+      - "richtext.go"
+    type_mappings:
+      int64: "number"
+      uint32: "number"
+    frontmatter: |
+      // Rich text: discriminated unions on "t", mirroring internal/api/richtext.go.
+      export const StyleBold = 1;
+      export const StyleItalic = 2;
+      export const StyleStrike = 4;
+
+      export type Block =
+        | { t: "p"; c: Inline[] }
+        | { t: "quote"; b: Block[] }
+        | { t: "ul"; items: Inline[][] }
+        | { t: "code"; text: string };
+
+      export type Inline =
+        | { t: "text"; v: string; s?: number }
+        | { t: "br" }
+        | { t: "mention"; nick: string; url?: string; feedId?: number; handle?: string; ambiguous?: boolean }
+        | { t: "tag"; v: string; url?: string }
+        | { t: "link"; text: string; href: string; s?: number }
+        | { t: "img"; alt: string; title?: string; src: string; orig: string }
+        | { t: "code"; v: string };

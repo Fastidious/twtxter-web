@@ -1,0 +1,10 @@
+/bin/
+/go.work
+/go.work.sum
+/internal/webui/dist/*
+!/internal/webui/dist/.keep
+/web/node_modules/
+/web/dist-prototype/
+/web/src/routeTree.gen.ts
+.DS_Store
+/web/shots/

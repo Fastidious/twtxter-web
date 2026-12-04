@@ -1,0 +1,553 @@
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowLeft, ChevronRight, CornerDownRight, FoldVertical, ListTree, Rows3, ZoomIn } from "lucide-react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { useTwtState } from "@/api/actions";
+import { sessionQuery, threadQuery } from "@/api/queries";
+import type { Thread, ThreadNode, Twt } from "@/api/types.gen";
+import { cn } from "@/lib/cn";
+import { useKeys } from "@/lib/keys";
+import { usePrefs } from "@/lib/prefs";
+import { fullTime } from "@/lib/time";
+import { useGoBack, useUI } from "@/lib/ui";
+import { Author } from "../twt/Author";
+import { Avatar } from "../twt/Avatar";
+import { Embeds } from "../twt/Embeds";
+import { useInks } from "../twt/ink";
+import { RichText } from "../twt/RichText";
+import { TimeAgo } from "../twt/TimeAgo";
+import { copy, permalink, TwtActions } from "../twt/TwtActions";
+import { HeldNote } from "../twt/TwtRow";
+import { IconButton, Spinner } from "../ui/primitives";
+import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } from "./layout";
+
+// Geometry, in px. The rail for level k runs through the center of the
+// avatars at depth k.
+const PAD = 20;
+const IND = 28;
+const AV = 32;
+const TOP = 12;
+const CY = TOP + AV / 2;
+const railX = (level: number) => PAD + level * IND + AV / 2 - 1;
+
+/**
+ * A conversation as twtxter draws it: a tree with guide rails, tinted with
+ * the color of whoever is being answered. It takes the center column in
+ * place of the view it was opened from.
+ */
+export function ThreadView({ hash }: { hash: string }) {
+  const q = useQuery(threadQuery(hash));
+  if (q.isPending) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+  if (q.isError || !q.data) {
+    return (
+      <div className="px-6 py-16 text-center text-muted">
+        <p>This conversation didn't load.</p>
+        <button type="button" onClick={() => q.refetch()} className="mt-2 font-medium text-accent underline-offset-4 hover:underline">
+          Try again
+        </button>
+      </div>
+    );
+  }
+  // Keyed by thread so fold and zoom state start fresh for each one.
+  return <ThreadBody key={q.data.root} thread={q.data} target={hash} />;
+}
+
+function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
+  const { settings, update } = usePrefs();
+  const flat = settings.threadView === "flat";
+  const ui = useUI();
+  const goBack = useGoBack();
+  const navigate = useNavigate();
+  const { markRead, toggleBookmark } = useTwtState();
+  const me = useQuery(sessionQuery()).data?.user;
+  const inks = useInks();
+
+  const nodes = thread.nodes;
+  const byHash = useMemo(() => new Map(nodes.map((n) => [n.hash, n])), [nodes]);
+  const [focus, setFocus] = useState(target);
+  const [hover, setHover] = useState<string>();
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  // Open deep replies zoomed in far enough to draw them.
+  const [zoom, setZoom] = useState<string | undefined>(() => {
+    const t = byHash.get(target);
+    if (!t || t.depth < MAX_DEPTH) return undefined;
+    const path = pathTo(nodes, target);
+    return path[t.depth - (MAX_DEPTH - 1)]?.hash;
+  });
+
+  useEffect(() => setFocus(target), [target]);
+
+  const rows = useMemo(() => (flat ? [] : layout(nodes, { zoom, folded })), [flat, nodes, zoom, folded]);
+  const ordered = useMemo(() => (flat ? [...nodes].sort((a, b) => (a.twt?.createdAt ?? 0) - (b.twt?.createdAt ?? 0)) : []), [flat, nodes]);
+  const visible: ThreadNode[] = flat ? ordered : rows.flatMap((r) => (r.kind === "twt" ? [r.node] : []));
+  const lit = useMemo(() => litRails(rows, hover ?? focus), [rows, hover, focus]);
+
+  // The focused twt is read once it's on screen.
+  const focusTwt = byHash.get(focus)?.twt;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per twt focused, not on every patch of it
+  useEffect(() => {
+    if (focusTwt && settings.markRead === "on-select") markRead(focusTwt);
+  }, [focusTwt?.hash]);
+
+  const refs = useRef(new Map<string, HTMLElement>());
+  const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: switching layout or zoom moves the focused row
+  useEffect(() => {
+    const el = refs.current.get(focus);
+    if (!el) return;
+    el.scrollIntoView({ block: first.current ? "center" : "nearest", behavior: first.current ? "instant" : "smooth" });
+    first.current = false;
+  }, [focus, flat, zoom]);
+
+  const move = (d: number) => {
+    const i = visible.findIndex((n) => n.hash === focus);
+    const n = visible[Math.max(0, Math.min(visible.length - 1, i + d))];
+    if (n) setFocus(n.hash);
+  };
+  const fold = (h: string, on: boolean) =>
+    setFolded((s) => {
+      const next = new Set(s);
+      if (on) next.add(h);
+      else next.delete(h);
+      return next;
+    });
+  const hasKids = (h: string) => nodes.some((n) => n.parent === h);
+  const zoomTo = (h: string | undefined) => {
+    setZoom(h && h !== thread.root ? h : undefined);
+    if (h) setFocus(h);
+  };
+  const toggleFlat = () => update({ threadView: flat ? "tree" : "flat" });
+
+  const t = focusTwt;
+  useKeys({
+    j: () => move(1),
+    ArrowDown: () => move(1),
+    k: () => move(-1),
+    ArrowUp: () => move(-1),
+    Home: () => move(-visible.length),
+    End: () => move(visible.length),
+    h: () => {
+      if (!flat && hasKids(focus) && !folded.has(focus)) fold(focus, true);
+      else {
+        const p = byHash.get(focus)?.parent;
+        if (p && visible.some((n) => n.hash === p)) setFocus(p);
+      }
+    },
+    l: () => folded.has(focus) && fold(focus, false),
+    ArrowRight: () => folded.has(focus) && fold(focus, false),
+    z: () => !flat && zoomTo(focus),
+    "Shift+Z": () => {
+      if (!zoom) return;
+      zoomTo(byHash.get(zoom)?.parent);
+    },
+    t: toggleFlat,
+    r: () => t && ui.openCompose({ kind: "reply", twt: t, branch: false }),
+    "Shift+R": () => t && ui.openCompose({ kind: "reply", twt: t, branch: true }),
+    b: () => t && toggleBookmark(t),
+    u: () => t && markRead(t, !t.state.read),
+    y: () => t && copy(permalink(t), "link"),
+    x: () => t && ui.setRaw(t),
+    e: () => t?.state.own && ui.openCompose({ kind: "edit", twt: t }),
+    p: () => t && navigate({ to: "/f/$feedId", params: { feedId: String(t.feed.id) } }),
+    Escape: goBack,
+  });
+
+  const root = byHash.get(thread.root)?.twt;
+  const participants = useMemo(() => {
+    const seen = new Map<string, Twt["feed"]>();
+    for (const n of nodes) if (n.twt && !seen.has(n.twt.feed.url)) seen.set(n.twt.feed.url, n.twt.feed);
+    return [...seen.values()];
+  }, [nodes]);
+  const replyTo = t ?? root;
+  const crumbs = zoom ? pathTo(nodes, zoom) : [];
+
+  return (
+    <div className="flex min-h-full flex-1 flex-col">
+      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] px-5 backdrop-blur-md">
+        <IconButton label="Back" keys="esc" onClick={goBack} className="-ml-2">
+          <ArrowLeft className="size-[18px]" strokeWidth={1.75} />
+        </IconButton>
+        <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+          <h1 className="text-[19px] font-semibold tracking-[-0.01em] text-fg">Conversation</h1>
+          <span className="truncate text-small text-faint tabular-nums">
+            {thread.size - 1} {thread.size - 1 === 1 ? "reply" : "replies"} from {participants.length}{" "}
+            {participants.length === 1 ? "person" : "people"}
+          </span>
+        </div>
+        <div className="flex items-center rounded-[8px] border border-line p-0.5" role="radiogroup" aria-label="Thread layout">
+          <ViewToggle on={!flat} label="Tree" keys="t" onClick={() => flat && toggleFlat()}>
+            <ListTree className="size-4" strokeWidth={1.75} />
+          </ViewToggle>
+          <ViewToggle on={flat} label="Flat, oldest first" keys="t" onClick={() => !flat && toggleFlat()}>
+            <Rows3 className="size-4" strokeWidth={1.75} />
+          </ViewToggle>
+        </div>
+      </header>
+
+      {crumbs.length > 0 && !flat && (
+        <nav
+          aria-label="Where this branch starts"
+          className="flex flex-wrap items-center gap-1 border-b border-line px-4 py-2.5 text-small"
+        >
+          {crumbs.slice(0, -1).map((c, i) => (
+            <span key={c.hash} className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => zoomTo(i === 0 ? undefined : c.hash)}
+                className="flex items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+              >
+                {c.twt ? <Avatar feed={c.twt.feed} size={18} /> : null}
+                <span className="font-medium" style={{ color: c.twt ? inks(c.twt.feed.colorSeed) : undefined }}>
+                  {c.twt?.feed.nick ?? "unknown"}
+                </span>
+              </button>
+              <ChevronRight className="size-3.5 text-faint" />
+            </span>
+          ))}
+          <span className="px-1.5 text-faint">this branch</span>
+          <button
+            type="button"
+            onClick={() => zoomTo(byHash.get(zoom ?? "")?.parent)}
+            className="ml-auto rounded-[6px] px-2 py-1 font-medium text-accent hover:bg-surface-2"
+          >
+            Up one level <span className="font-mono text-meta text-faint">Z</span>
+          </button>
+        </nav>
+      )}
+
+      <div className={cn("flex-1 pb-4", !flat && "rails-draw")} onPointerLeave={() => setHover(undefined)}>
+        {flat
+          ? ordered.map((n, i) => (
+              <FlatRow
+                key={n.hash}
+                node={n}
+                parent={n.parent ? byHash.get(n.parent) : undefined}
+                prev={ordered[i - 1]}
+                root={n.hash === thread.root}
+                focused={focus === n.hash}
+                onFocus={() => setFocus(n.hash)}
+                refs={refs.current}
+              />
+            ))
+          : rows.map((r, i) =>
+              r.kind === "more" ? (
+                <MoreRow key={`more-${r.node.hash}`} row={r} index={i} lit={lit} inks={inks} onZoom={() => zoomTo(r.node.hash)} />
+              ) : (
+                <TreeRow
+                  key={r.node.hash}
+                  row={r}
+                  index={i}
+                  root={r.node.hash === thread.root}
+                  focused={focus === r.node.hash}
+                  lit={lit}
+                  inks={inks}
+                  onFocus={() => setFocus(r.node.hash)}
+                  onHover={(on) => setHover(on ? r.node.hash : undefined)}
+                  onFold={(on) => fold(r.node.hash, on)}
+                  refs={refs.current}
+                />
+              ),
+            )}
+      </div>
+
+      {replyTo && me && (
+        <div
+          className={cn(
+            "sticky bottom-0 z-10 border-t border-line bg-[color-mix(in_oklab,var(--tx-canvas)_92%,transparent)] px-4 py-3 backdrop-blur-md",
+            "max-md:bottom-[calc(56px+env(safe-area-inset-bottom))]",
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => ui.openCompose({ kind: "reply", twt: replyTo, branch: false })}
+            className="flex h-11 w-full items-center gap-3 rounded-[10px] border border-line-strong bg-surface px-3 text-left text-muted transition-colors hover:border-accent/60"
+          >
+            <Avatar feed={me.feed} size={24} />
+            <span className="flex-1 truncate">
+              Reply to <span style={{ color: inks(replyTo.feed.colorSeed) }}>{replyTo.feed.nick}</span>
+            </span>
+            <span className="font-mono text-meta text-faint">r</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ViewToggle({
+  on,
+  label,
+  keys,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  label: string;
+  keys: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <IconButton
+      label={label}
+      keys={keys}
+      role="radio"
+      aria-checked={on}
+      onClick={onClick}
+      className={cn("size-7 rounded-[6px]", on ? "bg-surface-2 text-fg hover:text-fg" : "text-faint")}
+    >
+      {children}
+    </IconButton>
+  );
+}
+
+type RowCommon = {
+  index: number;
+  lit: (rail: Rail, row: number) => Lit;
+  inks: (seed: number) => string;
+};
+
+function Rails({ rails, index, lit, inks }: RowCommon & { rails: Rail[] }) {
+  return (
+    <>
+      {rails.map((r) => {
+        const state = lit(r, index);
+        const style = { "--ink": inks(r.ink) } as CSSProperties;
+        const x = railX(r.level);
+        if (r.kind === "through") {
+          return (
+            <span
+              key={`t${r.level}`}
+              aria-hidden
+              className={cn("rail", state === 2 && "branch-hot")}
+              style={{ ...style, left: x, top: 0, bottom: 0 }}
+            />
+          );
+        }
+        if (r.kind === "kids") {
+          return (
+            <span
+              key={`k${r.level}`}
+              aria-hidden
+              className={cn("rail", state >= 1 && "branch-hot")}
+              style={{ ...style, left: x, top: TOP + AV + 6, bottom: 0 }}
+            />
+          );
+        }
+        // An elbow lights up only into the node on the path; for an
+        // earlier sibling, only the line running past it does.
+        const to = PAD + (r.level + 1) * IND;
+        return (
+          <span key={`e${r.level}`}>
+            <span
+              aria-hidden
+              className={cn("rail-elbow", state === 1 && "branch-hot")}
+              style={{ ...style, left: x, top: 0, height: CY + 1, width: Math.max(8, to - x - 6) }}
+            />
+            {r.continues && (
+              <span
+                aria-hidden
+                className={cn("rail", state === 2 && "branch-hot")}
+                style={{ ...style, left: x, top: state === 2 ? 0 : CY - 2, bottom: 0 }}
+              />
+            )}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+function TreeRow({
+  row,
+  index,
+  root,
+  focused,
+  lit,
+  inks,
+  onFocus,
+  onHover,
+  onFold,
+  refs,
+}: RowCommon & {
+  row: Extract<Row, { kind: "twt" }>;
+  root: boolean;
+  focused: boolean;
+  onFocus: () => void;
+  onHover: (on: boolean) => void;
+  onFold: (on: boolean) => void;
+  refs: Map<string, HTMLElement>;
+}) {
+  const t = row.node.twt;
+  return (
+    <div
+      ref={(el) => {
+        if (el) refs.set(row.node.hash, el);
+      }}
+      className="relative scroll-mt-20 scroll-mb-24"
+      style={{ "--row": index } as CSSProperties}
+      onPointerEnter={() => onHover(true)}
+    >
+      <Rails rails={row.rails} index={index} lit={lit} inks={inks} />
+      <article
+        aria-current={focused || undefined}
+        onClick={onFocus}
+        onKeyDown={() => {}}
+        className={cn(
+          "group/trow relative flex gap-3 pt-3 pr-5 pb-1 transition-colors",
+          focused ? "bg-sel" : "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_45%,transparent)]",
+        )}
+        style={{ paddingLeft: PAD + row.depth * IND }}
+      >
+        {t ? <Avatar feed={t.feed} size={AV} /> : <Missing />}
+        <div className="min-w-0 flex-1 pb-1">
+          {t ? (
+            <TwtBody twt={t} root={root} />
+          ) : (
+            <p className="pt-1.5 text-small text-muted">
+              A twt this pod hasn't seen. Others answer it. <span className="font-mono text-meta text-faint">#{row.node.hash}</span>
+            </p>
+          )}
+          {t && (
+            <div className="flex items-center gap-1">
+              <TwtActions twt={t} className="mt-0.5" compact />
+              {row.childCount > 0 && !row.folded && (
+                <IconButton
+                  label="Hide replies"
+                  keys="h"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onFold(true);
+                  }}
+                  className="mt-0.5 opacity-0 transition-opacity group-hover/trow:opacity-100 focus-visible:opacity-100"
+                >
+                  <FoldVertical className="size-4" strokeWidth={1.75} />
+                </IconButton>
+              )}
+            </div>
+          )}
+          {row.folded > 0 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFold(false);
+              }}
+              className="mb-1.5 flex items-center gap-2 rounded-full border border-line-strong px-3 py-1 text-small text-muted transition-colors hover:border-accent/60 hover:text-fg"
+            >
+              Show {row.folded} hidden {row.folded === 1 ? "reply" : "replies"}
+            </button>
+          )}
+        </div>
+      </article>
+    </div>
+  );
+}
+
+function TwtBody({ twt, root, context }: { twt: Twt; root: boolean; context?: React.ReactNode }) {
+  return (
+    <>
+      <header className="flex items-baseline gap-2">
+        <Author feed={twt.feed} />
+        <TimeAgo ms={twt.createdAt} raw={twt.tsRaw} className="ml-auto pl-2" />
+      </header>
+      {context}
+      {twt.state.held && <HeldNote until={twt.state.held.releaseAt} />}
+      <RichText blocks={twt.body} className={cn("mt-0.5 text-fg", root ? "text-read" : "text-twt", twt.state.dim && "opacity-50")} />
+      <Embeds embeds={twt.embeds} />
+      {root && (
+        <div className="mt-2 flex gap-3 font-mono text-meta text-faint">
+          <time dateTime={new Date(twt.createdAt).toISOString()}>{fullTime(twt.createdAt)}</time>
+          <span title="This twt's hash">#{twt.hash}</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Missing() {
+  return <span aria-hidden className="size-8 shrink-0 rounded-[7px] border border-dashed border-line-strong" />;
+}
+
+function MoreRow({ row, index, lit, inks, onZoom }: RowCommon & { row: Extract<Row, { kind: "more" }>; onZoom: () => void }) {
+  return (
+    <div className="relative" style={{ "--row": index } as CSSProperties}>
+      <Rails rails={row.rails} index={index} lit={lit} inks={inks} />
+      <div style={{ paddingLeft: PAD + row.depth * IND }} className="py-2 pr-5">
+        <button
+          type="button"
+          onClick={onZoom}
+          className="flex h-8 items-center gap-2 rounded-[8px] border border-line-strong px-3 text-small font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface"
+        >
+          <ZoomIn className="size-4 text-accent" strokeWidth={1.75} />
+          {row.hidden} more {row.hidden === 1 ? "reply" : "replies"} in this branch
+          <span className="font-mono text-meta text-faint">z</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FlatRow({
+  node,
+  parent,
+  prev,
+  root,
+  focused,
+  onFocus,
+  refs,
+}: {
+  node: ThreadNode;
+  parent?: ThreadNode;
+  prev?: ThreadNode;
+  root: boolean;
+  focused: boolean;
+  onFocus: () => void;
+  refs: Map<string, HTMLElement>;
+}) {
+  const t = node.twt;
+  const inks = useInks();
+  if (!t) return null;
+  // Say what this answers unless it's the twt right above.
+  const answers = parent && parent.hash !== prev?.hash ? parent.twt : undefined;
+  return (
+    <article
+      ref={(el) => {
+        if (el) refs.set(node.hash, el);
+      }}
+      aria-current={focused || undefined}
+      onClick={onFocus}
+      onKeyDown={() => {}}
+      className={cn(
+        "flex scroll-mt-20 scroll-mb-24 gap-3 border-b border-line px-5 pt-3 pb-1",
+        focused ? "bg-sel" : "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_45%,transparent)]",
+      )}
+    >
+      <Avatar feed={t.feed} size={AV} />
+      <div className="min-w-0 flex-1 pb-1">
+        <TwtBody
+          twt={t}
+          root={root}
+          context={
+            answers && (
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-faint">
+                <CornerDownRight className="size-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="shrink-0 font-medium" style={{ color: inks(answers.feed.colorSeed) }}>
+                  {answers.feed.nick}
+                </span>
+                <span className="truncate">{answers.snippet}</span>
+              </div>
+            )
+          }
+        />
+        <TwtActions twt={t} className="mt-0.5" compact />
+      </div>
+    </article>
+  );
+}

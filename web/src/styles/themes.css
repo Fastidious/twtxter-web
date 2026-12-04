@@ -1,0 +1,227 @@
+/*
+ * Theme tokens: twtxter's terminal palettes (internal/theme in twtxter),
+ * plus the canvas and surfaces a terminal would have provided. The root
+ * element carries data-theme and data-mode (dark | light).
+ *
+ * Author colors: the twtxter theme derives one per feed in OKLCH from
+ * --tx-author-l and --tx-author-c; the others pick from a fixed list
+ * (src/lib/authorColor.ts).
+ */
+
+:root,
+[data-theme="twtxter"][data-mode="dark"] {
+  color-scheme: dark;
+  /* Ink & amber */
+  --tx-canvas: #16130f;
+  --tx-surface: #1d1a16;
+  --tx-surface-2: #25221d;
+  --tx-text: #e6e1d6;
+  --tx-muted: #a39e92;
+  --tx-faint: #6e695f;
+  --tx-accent: #f0a04b;
+  --tx-accent-soft: #3b2f22;
+  --tx-border: #2e2a25;
+  --tx-border-strong: #3a3732;
+  --tx-border-focus: #f0a04b;
+  --tx-surface-sel: #23211e;
+  --tx-unread: #f0a04b;
+  --tx-mention: #ee8a7a;
+  --tx-warn: #e8c15a;
+  --tx-error: #e5604f;
+  --tx-success: #8cc084;
+  --tx-link: #86b6db;
+  --tx-code: #cdb8ec;
+  --tx-code-bg: #2a2733;
+  --tx-on-accent: #1b1a17;
+  --tx-author-l: 0.8;
+  --tx-author-c: 0.1;
+  --tx-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
+}
+
+[data-theme="twtxter"][data-mode="light"] {
+  color-scheme: light;
+  /* Paper & rust */
+  --tx-canvas: #f7f4ee;
+  --tx-surface: #fffdf9;
+  --tx-surface-2: #efeae1;
+  --tx-text: #2b2822;
+  --tx-muted: #6a6459;
+  --tx-faint: #9a9386;
+  --tx-accent: #b8611a;
+  --tx-accent-soft: #f4e3d1;
+  --tx-border: #e4ddd1;
+  --tx-border-strong: #dad3c6;
+  --tx-border-focus: #b8611a;
+  --tx-surface-sel: #f0e9dd;
+  --tx-unread: #b8611a;
+  --tx-mention: #b4473a;
+  --tx-warn: #9a6a00;
+  --tx-error: #b3261e;
+  --tx-success: #3e7b3a;
+  --tx-link: #2f6e9e;
+  --tx-code: #6b4fa0;
+  --tx-code-bg: #efeaf5;
+  --tx-on-accent: #ffffff;
+  --tx-author-l: 0.5;
+  --tx-author-c: 0.12;
+  --tx-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 12px 32px -16px rgb(60 40 10 / 0.25);
+}
+
+[data-theme="catppuccin"][data-mode="dark"] {
+  color-scheme: dark;
+  /* Mocha */
+  --tx-canvas: #181825;
+  --tx-surface: #1e1e2e;
+  --tx-surface-2: #313244;
+  --tx-text: #cdd6f4;
+  --tx-muted: #a6adc8;
+  --tx-faint: #6c7086;
+  --tx-accent: #cba6f7;
+  --tx-accent-soft: #3b3450;
+  --tx-border: #313244;
+  --tx-border-strong: #45475a;
+  --tx-border-focus: #cba6f7;
+  --tx-surface-sel: #262637;
+  --tx-unread: #cba6f7;
+  --tx-mention: #f38ba8;
+  --tx-warn: #f9e2af;
+  --tx-error: #f38ba8;
+  --tx-success: #a6e3a1;
+  --tx-link: #89b4fa;
+  --tx-code: #f5c2e7;
+  --tx-code-bg: #11111b;
+  --tx-on-accent: #1e1e2e;
+  --tx-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.6);
+}
+
+[data-theme="catppuccin"][data-mode="light"] {
+  color-scheme: light;
+  /* Latte */
+  --tx-canvas: #eff1f5;
+  --tx-surface: #f7f8fb;
+  --tx-surface-2: #e6e9ef;
+  --tx-text: #4c4f69;
+  --tx-muted: #6c6f85;
+  --tx-faint: #9ca0b0;
+  --tx-accent: #8839ef;
+  --tx-accent-soft: #e6dafb;
+  --tx-border: #dce0e8;
+  --tx-border-strong: #ccd0da;
+  --tx-border-focus: #8839ef;
+  --tx-surface-sel: #e6e9ef;
+  --tx-unread: #8839ef;
+  --tx-mention: #d20f39;
+  --tx-warn: #df8e1d;
+  --tx-error: #d20f39;
+  --tx-success: #40a02b;
+  --tx-link: #1e66f5;
+  --tx-code: #ea76cb;
+  --tx-code-bg: #e6e9ef;
+  --tx-on-accent: #eff1f5;
+  --tx-shadow: 0 12px 32px -16px rgb(76 79 105 / 0.25);
+}
+
+[data-theme="tokyonight"][data-mode="dark"] {
+  color-scheme: dark;
+  --tx-canvas: #16161e;
+  --tx-surface: #1a1b26;
+  --tx-surface-2: #24283b;
+  --tx-text: #c0caf5;
+  --tx-muted: #a9b1d6;
+  --tx-faint: #565f89;
+  --tx-accent: #7aa2f7;
+  --tx-accent-soft: #283457;
+  --tx-border: #24283b;
+  --tx-border-strong: #3b4261;
+  --tx-border-focus: #7aa2f7;
+  --tx-surface-sel: #222436;
+  --tx-unread: #ff9e64;
+  --tx-mention: #f7768e;
+  --tx-warn: #e0af68;
+  --tx-error: #db4b4b;
+  --tx-success: #9ece6a;
+  --tx-link: #7dcfff;
+  --tx-code: #bb9af7;
+  --tx-code-bg: #13131a;
+  --tx-on-accent: #1a1b26;
+  --tx-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.6);
+}
+
+[data-theme="tokyonight"][data-mode="light"] {
+  color-scheme: light;
+  /* Day */
+  --tx-canvas: #e1e2e7;
+  --tx-surface: #eceef3;
+  --tx-surface-2: #d5d8e3;
+  --tx-text: #3760bf;
+  --tx-muted: #6172b0;
+  --tx-faint: #8990b3;
+  --tx-accent: #2e7de9;
+  --tx-accent-soft: #d5def5;
+  --tx-border: #d0d3e0;
+  --tx-border-strong: #c4c8da;
+  --tx-border-focus: #2e7de9;
+  --tx-surface-sel: #dfe2ee;
+  --tx-unread: #b15c00;
+  --tx-mention: #f52a65;
+  --tx-warn: #8c6c3e;
+  --tx-error: #c64343;
+  --tx-success: #587539;
+  --tx-link: #007197;
+  --tx-code: #9854f1;
+  --tx-code-bg: #d9dbe3;
+  --tx-on-accent: #ffffff;
+  --tx-shadow: 0 12px 32px -16px rgb(55 96 191 / 0.25);
+}
+
+[data-theme="gruvbox"][data-mode="dark"] {
+  color-scheme: dark;
+  --tx-canvas: #1d2021;
+  --tx-surface: #282828;
+  --tx-surface-2: #32302f;
+  --tx-text: #ebdbb2;
+  --tx-muted: #bdae93;
+  --tx-faint: #7c6f64;
+  --tx-accent: #fe8019;
+  --tx-accent-soft: #4a3426;
+  --tx-border: #32302f;
+  --tx-border-strong: #504945;
+  --tx-border-focus: #fe8019;
+  --tx-surface-sel: #32302f;
+  --tx-unread: #fe8019;
+  --tx-mention: #fb4934;
+  --tx-warn: #fabd2f;
+  --tx-error: #fb4934;
+  --tx-success: #b8bb26;
+  --tx-link: #83a598;
+  --tx-code: #d3869b;
+  --tx-code-bg: #1d2021;
+  --tx-on-accent: #282828;
+  --tx-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.6);
+}
+
+[data-theme="gruvbox"][data-mode="light"] {
+  color-scheme: light;
+  --tx-canvas: #fbf1c7;
+  --tx-surface: #f9f5d7;
+  --tx-surface-2: #f2e5bc;
+  --tx-text: #3c3836;
+  --tx-muted: #665c54;
+  --tx-faint: #928374;
+  --tx-accent: #af3a03;
+  --tx-accent-soft: #f2e5bc;
+  --tx-border: #ebdbb2;
+  --tx-border-strong: #d5c4a1;
+  --tx-border-focus: #af3a03;
+  --tx-surface-sel: #f2e5bc;
+  --tx-unread: #af3a03;
+  --tx-mention: #9d0006;
+  --tx-warn: #b57614;
+  --tx-error: #9d0006;
+  --tx-success: #79740e;
+  --tx-link: #076678;
+  --tx-code: #8f3f71;
+  --tx-code-bg: #f2e5bc;
+  --tx-on-accent: #fbf1c7;
+  --tx-shadow: 0 12px 32px -16px rgb(60 56 54 / 0.25);
+}

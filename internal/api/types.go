@@ -1,0 +1,294 @@
+// Package api holds the JSON contract between the twtxter-web server and its
+// web client. tygo generates web/src/api/types.gen.ts from it (make types);
+// the client's mock layer implements the same contract.
+package api
+
+// FeedRef identifies a feed wherever a twt, mention or list shows it.
+type FeedRef struct {
+	ID   int64  `json:"id"`
+	URL  string `json:"url"`
+	Nick string `json:"nick"`
+	// Handle tells feeds with the same nick apart: the feed's domain
+	// ("xuu.example"), or host and path when another feed with the same nick
+	// lives on that domain ("pod.example/~xuu").
+	Handle string `json:"handle"`
+	// Ambiguous is true when another known feed has the same nick, so the
+	// handle must be shown even inline.
+	Ambiguous bool `json:"ambiguous"`
+	// Avatar is a same-origin URL (the image proxy or a generated avatar).
+	Avatar string `json:"avatar"`
+	// ColorSeed is fnv32a of the lower-cased URL without a trailing slash,
+	// the seed every author color is derived from.
+	ColorSeed uint32 `json:"colorSeed"`
+	// Sub is the viewer's relation to the feed: own, follow, peek or "".
+	Sub string `json:"sub,omitempty"`
+	// Local is true for feeds hosted on this pod.
+	Local bool `json:"local"`
+	// Bot marks feeds whose metadata says type = bot or bridge.
+	Bot bool `json:"bot,omitempty"`
+}
+
+// Subject is what a reply answers: the hash of the twt it threads under.
+type Subject struct {
+	Hash string `json:"hash,omitempty"`
+	// Text is set instead of Hash for the rare free-text subject.
+	Text string `json:"text,omitempty"`
+}
+
+// Held is set on the viewer's own twts that are waiting to be published.
+type Held struct {
+	// ReleaseAt is when the twt goes out, in Unix milliseconds.
+	ReleaseAt int64 `json:"releaseAt"`
+}
+
+// TwtState is the viewer's state for a twt.
+type TwtState struct {
+	Read       bool  `json:"read"`
+	Bookmarked bool  `json:"bookmarked"`
+	Dim        bool  `json:"dim"`
+	Own        bool  `json:"own"`
+	Held       *Held `json:"held,omitempty"`
+	// Present is false for twts that were deleted from their feed.
+	Present  bool `json:"present"`
+	Archived bool `json:"archived"`
+}
+
+// LinkPreview is the OpenGraph card of a link in a twt.
+type LinkPreview struct {
+	URL         string `json:"url"`
+	Site        string `json:"site"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	Image       string `json:"image,omitempty"`
+}
+
+// Embed is a card shown under a twt: a link preview or a quoted twt.
+type Embed struct {
+	Kind string       `json:"kind"` // link | twt
+	Link *LinkPreview `json:"link,omitempty"`
+	Twt  *Twt         `json:"twt,omitempty"`
+}
+
+// Twt is one twt as the viewer sees it.
+type Twt struct {
+	Hash        string  `json:"hash"`
+	HashVersion int     `json:"hashVersion"`
+	Feed        FeedRef `json:"feed"`
+	// CreatedAt is in Unix milliseconds; TsRaw is the timestamp as written.
+	CreatedAt int64    `json:"createdAt"`
+	TsRaw     string   `json:"tsRaw"`
+	Subject   *Subject `json:"subject,omitempty"`
+	// Root is the hash of the twt that starts the conversation (the twt's
+	// own hash when it starts one).
+	Root string `json:"root"`
+	// Parent is the twt this one answers inside the conversation.
+	Parent string `json:"parent,omitempty"`
+	// To lists the feeds a reply's addressing mentions ("replying to").
+	To []FeedRef `json:"to,omitempty"`
+	// Body is the rich text, with the reply's leading addressing removed.
+	Body []Block `json:"body"`
+	// Snippet is one line of plain text for lists: quotes left out.
+	Snippet    string   `json:"snippet"`
+	Raw        string   `json:"raw"`
+	ReplyCount int      `json:"replyCount"`
+	Embeds     []Embed  `json:"embeds,omitempty"`
+	State      TwtState `json:"state"`
+}
+
+// Conversation is a row of the grouped timeline.
+type Conversation struct {
+	RootHash string `json:"rootHash"`
+	// Root is nil while the twt that starts the conversation is unknown.
+	Root   *Twt `json:"root,omitempty"`
+	Latest *Twt `json:"latest,omitempty"`
+	// Replies counts the twts in the conversation besides the root.
+	Replies      int       `json:"replies"`
+	Unread       int       `json:"unread"`
+	Participants []FeedRef `json:"participants"`
+	// ActiveAt is the time of the newest twt, in Unix milliseconds.
+	ActiveAt int64 `json:"activeAt"`
+}
+
+// Divider marks where the viewer stopped reading.
+type Divider struct {
+	// AfterHash is the newest twt the viewer had seen.
+	AfterHash string `json:"afterHash"`
+	Count     int    `json:"count"`
+}
+
+// Page is a page of a list. Next pages back in time, Prev forward.
+type Page[T any] struct {
+	Items   []T      `json:"items"`
+	Next    string   `json:"next,omitempty"`
+	Prev    string   `json:"prev,omitempty"`
+	Divider *Divider `json:"divider,omitempty"`
+}
+
+// ThreadNode is one twt of a thread, in display order.
+type ThreadNode struct {
+	Hash   string `json:"hash"`
+	Parent string `json:"parent,omitempty"`
+	Depth  int    `json:"depth"`
+	// Twt is nil for a missing twt that others answer.
+	Twt *Twt `json:"twt,omitempty"`
+}
+
+// Thread is a whole conversation. Folding, zooming into deep branches and
+// the flat view are done by the client from Nodes.
+type Thread struct {
+	Root  string       `json:"root"`
+	Nodes []ThreadNode `json:"nodes"`
+	Size  int          `json:"size"`
+	// Forked is true when some reply opens a sub-thread (R).
+	Forked bool `json:"forked"`
+}
+
+// Link is a "# link" of a feed's metadata.
+type Link struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
+// Feed is a feed's profile.
+type Feed struct {
+	FeedRef     `tstype:",extends"`
+	Description string `json:"description,omitempty"`
+	Links       []Link `json:"links,omitempty"`
+	// Following is how many feeds it follows; Followers how many known
+	// feeds (and pod users) follow it.
+	Following int `json:"following"`
+	Followers int `json:"followers"`
+	Twts      int `json:"twts"`
+	// Status is ok, error, gone or cert_changed.
+	Status    string `json:"status"`
+	Error     string `json:"error,omitempty"`
+	LastFetch int64  `json:"lastFetch,omitempty"`
+	// HasArchive is true when an older "# prev" archive can still be loaded.
+	HasArchive bool `json:"hasArchive"`
+	// FollowsYou is true when the feed follows the viewer.
+	FollowsYou bool `json:"followsYou"`
+}
+
+// FollowItem is a row of the viewer's following list.
+type FollowItem struct {
+	Feed   FeedRef `json:"feed"`
+	Status string  `json:"status"`
+	Unread int     `json:"unread"`
+	// LastTwtAt is when the feed last posted, in Unix milliseconds.
+	LastTwtAt int64 `json:"lastTwtAt,omitempty"`
+	// Attention is set when something needs the viewer's decision: a
+	// nick change, a redirect or a changed Gemini certificate.
+	Attention string `json:"attention,omitempty"`
+}
+
+// Suggestion is a feed the viewer's follows follow.
+type Suggestion struct {
+	Feed FeedRef `json:"feed"`
+	// SharedBy lists some of the viewer's follows who follow it.
+	SharedBy []FeedRef `json:"sharedBy"`
+	Count    int       `json:"count"`
+	Latest   *Twt      `json:"latest,omitempty"`
+}
+
+// Card is what a hover card shows about a feed.
+type Card struct {
+	Feed   Feed `json:"feed"`
+	Latest *Twt `json:"latest,omitempty"`
+}
+
+// Counts are the unread badges.
+type Counts struct {
+	Timeline int `json:"timeline"`
+	Mentions int `json:"mentions"`
+	Pod      int `json:"pod"`
+}
+
+// User is a pod account.
+type User struct {
+	ID          int64   `json:"id"`
+	Nick        string  `json:"nick"`
+	IsAdmin     bool    `json:"isAdmin"`
+	Feed        FeedRef `json:"feed"`
+	InviteQuota int     `json:"inviteQuota"`
+}
+
+// Settings are a user's preferences, kept on the server.
+type Settings struct {
+	Theme       string `json:"theme"`       // twtxter | catppuccin | tokyonight | gruvbox
+	Mode        string `json:"mode"`        // auto | dark | light
+	Timeline    string `json:"timeline"`    // chronological | grouped
+	ThreadView  string `json:"threadView"`  // tree | flat
+	MarkRead    string `json:"markRead"`    // on-select | explicit
+	ShowDomain  string `json:"showDomain"`  // always | ambiguous | never
+	HideBots    bool   `json:"hideBots"`    // hide feeds marked as bots
+	HoldSeconds int    `json:"holdSeconds"` // 0 publishes at once
+	SoftLimit   int    `json:"softLimit"`   // 0 shows a plain count
+}
+
+// Pod describes this pod.
+type Pod struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	Version string `json:"version"`
+}
+
+// Session is what the client learns on load.
+type Session struct {
+	Pod      Pod       `json:"pod"`
+	User     *User     `json:"user,omitempty"`
+	Settings *Settings `json:"settings,omitempty"`
+	// SetupNeeded is true until the first admin exists.
+	SetupNeeded bool `json:"setupNeeded"`
+}
+
+// PostRequest writes a new twt or a reply.
+type PostRequest struct {
+	Text string `json:"text"`
+	// Picked maps the @nicks the author picked from autocomplete to their
+	// feed URLs; other @nicks are expanded only when unambiguous.
+	Picked map[string]string `json:"picked,omitempty"`
+	// ReplyTo is the hash of the twt answered, if any; Branch starts a
+	// sub-thread under it (R) instead of replying in the conversation (r).
+	ReplyTo string `json:"replyTo,omitempty"`
+	Branch  bool   `json:"branch,omitempty"`
+	// Quote is the "> " excerpt of ReplyPrefill the author kept, possibly
+	// trimmed; empty drops it.
+	Quote string `json:"quote,omitempty"`
+}
+
+// EditRequest replaces the text of one of the viewer's twts.
+type EditRequest struct {
+	Text string `json:"text"`
+}
+
+// FollowRequest follows a feed by URL.
+type FollowRequest struct {
+	URL  string `json:"url"`
+	Nick string `json:"nick,omitempty"`
+}
+
+// ReplyPrefill is what the composer starts with when replying.
+type ReplyPrefill struct {
+	// Prefix is the "(#hash) @<nick url> " the reply starts with.
+	Prefix string `json:"prefix"`
+	// Quote is the "> " excerpt when answering a twt that doesn't start
+	// the conversation, introduced by "@nick, re:".
+	Quote string `json:"quote,omitempty"`
+}
+
+// Emoji is one entry of the emoji table the composer suggests from.
+type Emoji struct {
+	Char  string   `json:"c"`
+	Codes []string `json:"k"`
+	Name  string   `json:"n"`
+}
+
+// Problem is an RFC 9457 error body.
+type Problem struct {
+	Type   string            `json:"type"`
+	Title  string            `json:"title"`
+	Status int               `json:"status"`
+	Detail string            `json:"detail,omitempty"`
+	Code   string            `json:"code"`
+	Fields map[string]string `json:"fields,omitempty"`
+}

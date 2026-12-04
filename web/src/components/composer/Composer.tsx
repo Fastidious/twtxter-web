@@ -1,0 +1,342 @@
+import { useQuery } from "@tanstack/react-query";
+import { Clock, GitBranch, Reply, X } from "lucide-react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { useEditTwt, usePost } from "@/api/actions";
+import { nicksQuery, replyPrefillQuery, sessionQuery } from "@/api/queries";
+import type { FeedRef, Twt } from "@/api/types.gen";
+import { cn } from "@/lib/cn";
+import { loadEmoji, type Match, searchEmoji } from "@/lib/emoji/search";
+import { usePrefs } from "@/lib/prefs";
+import { type ComposeTarget, useUI } from "@/lib/ui";
+import { Author } from "../twt/Author";
+import { Avatar } from "../twt/Avatar";
+import { useInk } from "../twt/ink";
+import { RichText } from "../twt/RichText";
+import { Button, Dialog, Kbd } from "../ui/primitives";
+
+const LS = "\u2028";
+
+/** The text of a twt as its author wrote it, without the reply addressing. */
+export function editableText(t: Twt): string {
+  let s = t.raw;
+  s = s.replace(/^\(#[a-z0-9]+\)\s*/i, "");
+  while (/^@<[^>]+>\s*/.test(s)) s = s.replace(/^@<[^>]+>\s*/, "");
+  return s.replaceAll(LS, "\n");
+}
+
+/** The composer, in a dialog: new twts, replies (r), sub-threads (R) and edits. */
+export function ComposerDialog() {
+  const ui = useUI();
+  const target = ui.compose;
+  return (
+    <Dialog
+      open={!!target}
+      onOpenChange={(o) => !o && ui.closeCompose()}
+      title={target?.kind === "edit" ? "Edit twt" : target?.kind === "reply" ? "Reply" : "New twt"}
+      className="top-[9vh] max-sm:top-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0"
+    >
+      {target && <Composer key={key(target)} target={target} onDone={ui.closeCompose} />}
+    </Dialog>
+  );
+}
+
+function key(t: ComposeTarget) {
+  return t.kind === "new" ? "new" : `${t.kind}:${t.twt.hash}:${t.kind === "reply" && t.branch ? "R" : "r"}`;
+}
+
+type Suggest = { kind: "nick"; start: number; query: string } | { kind: "emoji"; start: number; query: string };
+
+function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => void }) {
+  const me = useQuery(sessionQuery()).data?.user;
+  const { settings } = usePrefs();
+  const replyTo = target.kind === "reply" ? target.twt : undefined;
+  const branch = target.kind === "reply" && target.branch;
+  const prefill = useQuery({ ...replyPrefillQuery(replyTo?.hash ?? "", branch), enabled: !!replyTo });
+
+  const draftKey = `twtxter.draft.${key(target)}`;
+  const [text, setText] = useState(() => {
+    if (target.kind === "edit") return editableText(target.twt);
+    return sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? (target.text ?? "") : "");
+  });
+  const [keepQuote, setKeepQuote] = useState(true);
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [suggest, setSuggest] = useState<Suggest | null>(null);
+  const [active, setActive] = useState(0);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const post = usePost();
+  const edit = useEditTwt();
+
+  useEffect(() => {
+    if (target.kind !== "edit") sessionStorage.setItem(draftKey, text);
+  }, [text, draftKey, target.kind]);
+
+  // Grow with the text.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures again whenever the text changes
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.5)}px`;
+  }, [text]);
+
+  const nicks = useQuery({ ...nicksQuery(suggest?.kind === "nick" ? suggest.query : ""), enabled: suggest?.kind === "nick" });
+  const [emoji, setEmoji] = useState<Match[]>([]);
+  useEffect(() => {
+    if (suggest?.kind !== "emoji") return setEmoji([]);
+    let live = true;
+    loadEmoji().then((all) => live && setEmoji(searchEmoji(all, suggest.query)));
+    return () => {
+      live = false;
+    };
+  }, [suggest]);
+  const options: ({ kind: "nick"; feed: FeedRef } | { kind: "emoji"; match: Match })[] =
+    suggest?.kind === "nick"
+      ? (nicks.data ?? []).map((feed) => ({ kind: "nick" as const, feed }))
+      : emoji.map((match) => ({ kind: "emoji" as const, match }));
+
+  const scan = (value: string, caret: number) => {
+    const before = value.slice(0, caret);
+    const at = /(^|[\s(])@([\w.-]*)$/.exec(before);
+    if (at) return setSuggest({ kind: "nick", start: caret - (at[2]?.length ?? 0) - 1, query: at[2] ?? "" });
+    const colon = /(^|\s):([a-z0-9_+-]{2,})$/i.exec(before);
+    if (colon) return setSuggest({ kind: "emoji", start: caret - (colon[2]?.length ?? 0) - 1, query: colon[2] ?? "" });
+    setSuggest(null);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new query starts at the top
+  useEffect(() => setActive(0), [suggest?.query, suggest?.kind]);
+
+  const choose = (i: number) => {
+    const o = options[i];
+    const el = area.current;
+    if (!o || !el || !suggest) return;
+    const caret = el.selectionStart;
+    const insert = o.kind === "nick" ? `@${o.feed.nick} ` : o.match.emoji.c;
+    const next = text.slice(0, suggest.start) + insert + text.slice(caret);
+    if (o.kind === "nick") setPicked((p) => ({ ...p, [o.feed.nick]: o.feed.url }));
+    setText(next);
+    setSuggest(null);
+    requestAnimationFrame(() => {
+      const pos = suggest.start + insert.length;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const quote = replyTo && keepQuote ? prefill.data?.quote : undefined;
+  const length = useMemo(() => [...text.trim()].length + (quote ? [...quote].length + 2 : 0), [text, quote]);
+  const over = settings.softLimit > 0 && length > settings.softLimit;
+  const busy = post.isPending || edit.isPending;
+
+  const send = () => {
+    if (!text.trim() || busy) return;
+    if (target.kind === "edit") {
+      edit.mutate(
+        { hash: target.twt.hash, text },
+        {
+          onSuccess: () => {
+            toast("Saved");
+            onDone();
+          },
+        },
+      );
+      return;
+    }
+    post.mutate(
+      { text, picked, replyTo: replyTo?.hash, branch, quote },
+      {
+        onSuccess: (t) => {
+          sessionStorage.removeItem(draftKey);
+          toast(t.state.held ? "Posted. It goes out when the hold ends." : "Posted");
+          onDone();
+        },
+      },
+    );
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (suggest && options.length) {
+      if (e.key === "ArrowDown" || (e.key === "n" && e.ctrlKey)) {
+        e.preventDefault();
+        setActive((a) => (a + 1) % options.length);
+        return;
+      }
+      if (e.key === "ArrowUp" || (e.key === "p" && e.ctrlKey)) {
+        e.preventDefault();
+        setActive((a) => (a - 1 + options.length) % options.length);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        choose(active);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setSuggest(null);
+        return;
+      }
+    }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      send();
+    }
+  };
+
+  const title = target.kind === "edit" ? "Edit your twt" : replyTo ? (branch ? "Start a sub-thread" : "Reply") : "What's on your mind?";
+
+  return (
+    <div className="flex max-h-[80vh] flex-col max-sm:h-full max-sm:max-h-none">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
+        {replyTo ? (
+          branch ? (
+            <GitBranch className="size-4 text-accent" strokeWidth={2} />
+          ) : (
+            <Reply className="size-4 text-accent" strokeWidth={2} />
+          )
+        ) : null}
+        <h2 className="flex-1 text-small font-semibold text-fg">{title}</h2>
+        <Button size="sm" variant="quiet" onClick={onDone} aria-label="Close" className="px-2">
+          <X className="size-[18px]" strokeWidth={1.75} />
+        </Button>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {replyTo && <Parent twt={replyTo} branch={branch} />}
+        <div className="flex gap-3 px-4 pt-4">
+          {me && <Avatar feed={me.feed} size={40} />}
+          <div className="min-w-0 flex-1">
+            {quote && <QuoteChip quote={quote} onDrop={() => setKeepQuote(false)} />}
+            <textarea
+              ref={area}
+              autoFocus
+              value={text}
+              rows={3}
+              placeholder={replyTo ? `Reply to ${replyTo.feed.nick}` : "Write a twt"}
+              onChange={(e) => {
+                setText(e.target.value);
+                scan(e.target.value, e.target.selectionStart);
+              }}
+              onSelect={(e) => scan(e.currentTarget.value, e.currentTarget.selectionStart)}
+              onKeyDown={onKey}
+              onBlur={() => setTimeout(() => setSuggest(null), 120)}
+              aria-autocomplete="list"
+              aria-controls="composer-suggest"
+              aria-activedescendant={suggest && options.length > 0 ? `composer-option-${active}` : undefined}
+              className="block min-h-[84px] w-full resize-none bg-transparent pt-2 text-lead leading-relaxed text-fg outline-none placeholder:text-faint"
+            />
+            {suggest && options.length > 0 && (
+              <div
+                id="composer-suggest"
+                role="listbox"
+                className="mt-1 mb-2 overflow-hidden rounded-[10px] border border-line-strong bg-surface p-1 shadow-pop"
+              >
+                {options.map((o, i) => (
+                  <div
+                    key={o.kind === "nick" ? o.feed.url : o.match.emoji.c}
+                    id={`composer-option-${i}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={i === active}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      choose(i);
+                    }}
+                    onMouseEnter={() => setActive(i)}
+                    className={cn(
+                      "flex h-9 cursor-pointer items-center gap-2.5 rounded-[7px] px-2 text-small",
+                      i === active && "bg-surface-2",
+                    )}
+                  >
+                    {o.kind === "nick" ? (
+                      <>
+                        <Avatar feed={o.feed} size={22} />
+                        <Author feed={{ ...o.feed, ambiguous: true }} card={false} link={false} />
+                      </>
+                    ) : (
+                      <>
+                        <span className="w-6 text-center text-lg leading-none">{o.match.emoji.c}</span>
+                        <span className="font-mono text-meta text-muted">:{o.match.code}:</span>
+                        <span className="truncate text-faint">{o.match.emoji.n}</span>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <footer className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3">
+        {settings.holdSeconds > 0 && target.kind !== "edit" ? (
+          <span className="flex min-w-0 items-center gap-1.5 text-small text-muted">
+            <Clock className="size-3.5 shrink-0 text-accent" strokeWidth={2} />
+            <span className="truncate">Held {Math.round(settings.holdSeconds / 60) || 1} min before it's published</span>
+          </span>
+        ) : (
+          <span className="hidden items-center gap-1.5 text-small text-faint sm:flex">
+            <Kbd>@</Kbd> mention <Kbd>:</Kbd> emoji
+          </span>
+        )}
+        <span className={cn("ml-auto font-mono text-meta tabular-nums", over ? "text-warn" : "text-faint")}>
+          {text.trim() ? (settings.softLimit > 0 ? `${length}/${settings.softLimit}` : length) : null}
+        </span>
+        <Button variant="primary" size="md" onClick={send} disabled={!text.trim() || busy} className="gap-2.5">
+          {target.kind === "edit" ? "Save" : replyTo ? "Reply" : "Post"}
+          <span className="font-mono text-[11px] opacity-70">⌘↵</span>
+        </Button>
+      </footer>
+    </div>
+  );
+}
+
+/** The twt being answered, above the composer. */
+function Parent({ twt, branch }: { twt: Twt; branch: boolean }) {
+  const ink = useInk(twt.feed.colorSeed);
+  return (
+    <div className="relative flex gap-3 px-4 pt-4">
+      <span
+        aria-hidden
+        className="absolute top-[60px] bottom-[-14px] left-[35px] w-[2px] rounded-full"
+        style={{ background: `color-mix(in oklab, ${ink} 55%, transparent)` }}
+      />
+      <Avatar feed={twt.feed} size={40} />
+      <div className="min-w-0 flex-1 pb-1">
+        <Author feed={twt.feed} card={false} />
+        <RichText blocks={twt.body} className="mt-0.5 line-clamp-4 text-small text-muted" />
+        {branch && (
+          <p className="mt-2 text-small text-faint">
+            Your reply opens a sub-thread under this twt, instead of joining the main conversation.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The "> " excerpt a reply carries when it answers a twt mid-conversation. */
+function QuoteChip({ quote, onDrop }: { quote: string; onDrop: () => void }) {
+  const lines = quote
+    .split(/\u2028|\n/)
+    .map((l) => l.replace(/^>\s?/, ""))
+    .filter((l) => l && !/^@\S+,? re:$/.test(l));
+  return (
+    <figure className="mb-1 rounded-[8px] border border-line bg-surface-2/50 py-2 pr-2 pl-3">
+      <figcaption className="flex items-center gap-2 text-meta text-faint">
+        <span className="flex-1">Quoted in your reply, so it reads on its own</span>
+        <button
+          type="button"
+          onClick={onDrop}
+          className="rounded-[5px] px-1.5 py-0.5 font-medium text-muted hover:bg-surface hover:text-fg"
+        >
+          Remove
+        </button>
+      </figcaption>
+      <blockquote className="mt-1 line-clamp-3 border-l-2 border-line-strong pl-2.5 text-small whitespace-pre-line text-muted">
+        {lines.join("\n")}
+      </blockquote>
+    </figure>
+  );
+}

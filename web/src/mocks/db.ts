@@ -1,0 +1,618 @@
+import type {
+  Card,
+  Conversation,
+  Counts,
+  Feed,
+  FeedRef,
+  FollowItem,
+  FollowRequest,
+  Page,
+  PostRequest,
+  ReplyPrefill,
+  Settings,
+  Suggestion,
+  Thread,
+  ThreadNode,
+  Twt,
+} from "@/api/types.gen";
+import snapshotJson from "./data/snapshot.json";
+import { LS, snippetOf, toBlocks } from "./tokenize";
+import type { MockTwt, Snapshot } from "./types";
+
+/**
+ * The mock pod: the snapshot made live. Times are shifted so the data is
+ * as fresh as when it was generated, and "mock:" image names become the
+ * asset URLs Vite serves.
+ */
+
+const assets = import.meta.glob("./data/img/*", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
+const timeKeys = new Set(["createdAt", "lastFetch", "activeAt", "sessionEnd", "generatedAt"]);
+
+function hydrate(): Snapshot {
+  const raw = snapshotJson as unknown as Snapshot;
+  const shift = Date.now() - raw.generatedAt;
+  return JSON.parse(JSON.stringify(raw), (k, v) => {
+    if (typeof v === "string" && v.startsWith("mock:")) return assets[`./data/img/${v.slice(5)}`] ?? "";
+    if (typeof v === "number" && timeKeys.has(k) && v > 0) return v + shift;
+    return v;
+  });
+}
+
+// The prototype keeps settings across reloads, as the server would.
+const SETTINGS_KEY = "twtxter.mock.settings";
+function savedSettings(): Partial<Settings> {
+  try {
+    return JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+export type MockEvent = { event: string; data: unknown };
+type View = "timeline" | "mentions" | "pod" | "bookmarks";
+
+const norm = (u: string) => u.toLowerCase().replace(/\/+$/, "");
+const b32 = "abcdefghijklmnopqrstuvwxyz234567";
+const randomHash = () => Array.from({ length: 12 }, () => b32[Math.floor(Math.random() * 32)]).join("");
+const tsRaw = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");
+
+export class MockDB {
+  snap: Snapshot;
+  me: Feed;
+  settings: Settings;
+  feeds = new Map<number, Feed>();
+  twts = new Map<string, MockTwt>();
+  read = new Set<string>();
+  bookmarks = new Set<string>();
+  subs = new Map<number, string>();
+  mutes = new Set<number>();
+  loadedArchives = new Set<number>();
+  sessionEnd: number;
+  holdUntil = 0;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
+  private listeners = new Set<(e: MockEvent) => void>();
+  private nextFeedId = 1000;
+
+  constructor() {
+    this.snap = hydrate();
+    this.settings = { ...this.snap.settings, ...savedSettings() };
+    this.sessionEnd = this.snap.sessionEnd;
+    for (const f of this.snap.feeds) {
+      this.feeds.set(f.id, f);
+      this.subs.set(f.id, f.sub ?? "");
+    }
+    this.me = this.feeds.get(this.snap.user.feed.id) as Feed;
+    for (const t of this.snap.twts) {
+      this.twts.set(t.hash, t);
+      if (t.state.read) this.read.add(t.hash);
+    }
+    for (const h of this.snap.bookmarks) this.bookmarks.add(h);
+    if (this.snap.held) {
+      const held = this.snap.held;
+      this.holdUntil = Date.now() + this.snap.holdIn * 1000;
+      held.state.held = { releaseAt: this.holdUntil };
+      this.twts.set(held.hash, held);
+      this.read.add(held.hash);
+      this.scheduleRelease();
+    }
+  }
+
+  // Events (the SSE stream).
+
+  subscribe(fn: (e: MockEvent) => void) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  emit(event: string, data: unknown) {
+    for (const fn of this.listeners) fn({ event, data });
+  }
+
+  // Shaping twts for the viewer.
+
+  ref(f: Feed | FeedRef): FeedRef {
+    const { id, url, nick, handle, ambiguous, avatar, colorSeed, local, bot } = f;
+    return { id, url, nick, handle, ambiguous, avatar, colorSeed, local, bot, sub: this.subs.get(id) || undefined };
+  }
+
+  private kids(): Map<string, MockTwt[]> {
+    const m = new Map<string, MockTwt[]>();
+    for (const t of this.twts.values()) {
+      if (!t.parent) continue;
+      const list = m.get(t.parent) ?? [];
+      list.push(t);
+      m.set(t.parent, list);
+    }
+    return m;
+  }
+
+  private count(hash: string, kids: Map<string, MockTwt[]>, seen = new Set<string>()): number {
+    let n = 0;
+    for (const k of kids.get(hash) ?? []) {
+      if (seen.has(k.hash)) continue;
+      seen.add(k.hash);
+      n += 1 + this.count(k.hash, kids, seen);
+    }
+    return n;
+  }
+
+  present(t: MockTwt, kids = this.kids()): Twt {
+    const { reply: _r, branchReply: _b, ...twt } = t;
+    const feed = this.feeds.get(t.feed.id);
+    return {
+      ...twt,
+      feed: this.ref(feed ?? t.feed),
+      to: t.to?.map((r) => (r.id && this.feeds.get(r.id) ? this.ref(this.feeds.get(r.id) as Feed) : r)),
+      replyCount: this.count(t.hash, kids),
+      state: {
+        ...t.state,
+        read: this.read.has(t.hash),
+        bookmarked: this.bookmarks.has(t.hash),
+        dim: false,
+      },
+    };
+  }
+
+  private visible(t: MockTwt): boolean {
+    if (this.mutes.has(t.feed.id)) return false;
+    if (this.settings.hideBots && t.feed.bot) return false;
+    return !t.state.archived || this.loadedArchives.has(t.feed.id);
+  }
+
+  private sorted(filter: (t: MockTwt) => boolean): MockTwt[] {
+    return [...this.twts.values()]
+      .filter((t) => this.visible(t) && filter(t))
+      .sort((a, b) => b.createdAt - a.createdAt || (a.hash < b.hash ? 1 : -1));
+  }
+
+  private mentionsMe(t: MockTwt): boolean {
+    if (t.state.own) return false;
+    if (t.raw.includes(` ${this.me.url}>`)) return true;
+    const parent = t.parent ? this.twts.get(t.parent) : undefined;
+    return !!parent?.state.own;
+  }
+
+  private inView(view: View, t: MockTwt): boolean {
+    switch (view) {
+      case "timeline": {
+        const sub = this.subs.get(t.feed.id);
+        return (sub === "own" || sub === "follow") && !t.state.archived;
+      }
+      case "mentions":
+        return this.mentionsMe(t);
+      case "pod":
+        return !!this.feeds.get(t.feed.id)?.local && !t.state.archived;
+      case "bookmarks":
+        return this.bookmarks.has(t.hash);
+    }
+  }
+
+  private paginate<T>(items: T[], key: (t: T) => [number, string], before?: string, limit = 30) {
+    let start = 0;
+    if (before) {
+      const [ms, hash] = before.split(":");
+      const at = Number(ms);
+      start = items.findIndex((it) => {
+        const [c, h] = key(it);
+        return c < at || (c === at && h < (hash ?? ""));
+      });
+      if (start < 0) start = items.length;
+    }
+    const slice = items.slice(start, start + limit);
+    const last = slice[slice.length - 1];
+    const next = last && start + limit < items.length ? key(last).join(":") : undefined;
+    return { slice, next };
+  }
+
+  list(view: View, before?: string, limit?: number): Page<Twt> {
+    const items = this.sorted((t) => this.inView(view, t));
+    const { slice, next } = this.paginate(items, (t) => [t.createdAt, t.hash], before, limit);
+    const kids = this.kids();
+    const page: Page<Twt> = { items: slice.map((t) => this.present(t, kids)), next };
+    if (!before && view !== "bookmarks") {
+      const fresh = items.filter((t) => t.createdAt > this.sessionEnd && !this.read.has(t.hash)).length;
+      const after = items.find((t) => t.createdAt <= this.sessionEnd);
+      if (fresh > 0 && after) page.divider = { afterHash: after.hash, count: fresh };
+    }
+    return page;
+  }
+
+  conversations(before?: string, limit?: number): Page<Conversation> {
+    const items = this.sorted((t) => this.inView("timeline", t));
+    const groups = new Map<string, MockTwt[]>();
+    for (const t of items) {
+      const g = groups.get(t.root) ?? [];
+      g.push(t);
+      groups.set(t.root, g);
+    }
+    const kids = this.kids();
+    const convs: Conversation[] = [...groups.entries()].map(([root, ts]) => {
+      const all = this.sorted((t) => t.root === root || t.hash === root);
+      const rootTwt = this.twts.get(root);
+      const latest = all.find((t) => t.hash !== root);
+      const participants: FeedRef[] = [];
+      for (const t of all) {
+        if (!participants.some((p) => p.id === t.feed.id)) participants.push(this.ref(t.feed));
+      }
+      return {
+        rootHash: root,
+        root: rootTwt ? this.present(rootTwt, kids) : undefined,
+        latest: latest ? this.present(latest, kids) : undefined,
+        replies: all.filter((t) => t.hash !== root).length,
+        unread: all.filter((t) => !this.read.has(t.hash)).length,
+        participants: participants.slice(0, 6),
+        activeAt: Math.max(...ts.map((t) => t.createdAt)),
+      };
+    });
+    convs.sort((a, b) => b.activeAt - a.activeAt);
+    const { slice, next } = this.paginate(convs, (c) => [c.activeAt, c.rootHash], before, limit);
+    return { items: slice, next };
+  }
+
+  search(q: string): Page<Twt> {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return { items: [] };
+    const from = needle.match(/^from:(\S+)\s*(.*)$/);
+    const items = this.sorted((t) => {
+      if (from) {
+        return t.feed.nick.toLowerCase() === from[1] && t.snippet.toLowerCase().includes(from[2] ?? "");
+      }
+      return t.snippet.toLowerCase().includes(needle) || t.feed.nick.toLowerCase() === needle;
+    });
+    const kids = this.kids();
+    return { items: items.slice(0, 50).map((t) => this.present(t, kids)) };
+  }
+
+  twt(hash: string): Twt | undefined {
+    const t = this.twts.get(hash);
+    return t && this.present(t);
+  }
+
+  thread(hash: string): Thread {
+    const start = this.twts.get(hash);
+    const root = start?.root ?? hash;
+    const kids = this.kids();
+    const nodes: ThreadNode[] = [];
+    const seen = new Set<string>();
+    const walk = (h: string, parent: string | undefined, depth: number) => {
+      seen.add(h);
+      const t = this.twts.get(h);
+      nodes.push({ hash: h, parent, depth, twt: t && this.visible(t) ? this.present(t, kids) : undefined });
+      const children = (kids.get(h) ?? []).filter((k) => !seen.has(k.hash) && this.visible(k)).sort((a, b) => a.createdAt - b.createdAt);
+      for (const k of children) walk(k.hash, h, depth + 1);
+    };
+    walk(root, undefined, 0);
+    return {
+      root,
+      nodes,
+      size: nodes.filter((n) => n.twt).length,
+      forked: nodes.some((n) => n.depth > 1),
+    };
+  }
+
+  replyPrefill(hash: string, branch: boolean): ReplyPrefill | undefined {
+    const t = this.twts.get(hash);
+    return t && (branch ? t.branchReply : t.reply);
+  }
+
+  // Writing.
+
+  private resolve = (nick: string, url: string): FeedRef | undefined => {
+    for (const f of this.feeds.values()) if (norm(f.url) === norm(url)) return this.ref(f);
+    for (const f of this.feeds.values()) if (nick && f.nick === nick) return this.ref(f);
+    return undefined;
+  };
+
+  private expandMentions(text: string, picked: Record<string, string> = {}): string {
+    return text.replace(/(^|[\s(])@([A-Za-z0-9_.-]+)(?![\w<@])/g, (all, pre: string, nick: string) => {
+      const url =
+        picked[nick] ??
+        [...this.feeds.values()]
+          .filter((f) => f.nick === nick)
+          .map((f) => f.url)
+          .at(0);
+      const unique = [...this.feeds.values()].filter((f) => f.nick === nick).length === 1;
+      return url && (picked[nick] || unique) ? `${pre}@<${nick} ${url}>` : all;
+    });
+  }
+
+  write(raw: string, body: string, opts: { parent?: string; root?: string; to?: FeedRef[]; at?: number; feed?: Feed }) {
+    const feed = opts.feed ?? this.me;
+    const own = feed.id === this.me.id;
+    const blocks = toBlocks(body, this.resolve);
+    const hash = randomHash();
+    const at = opts.at ?? Date.now();
+    const t: MockTwt = {
+      hash,
+      hashVersion: 2,
+      feed: this.ref(feed),
+      createdAt: at,
+      tsRaw: tsRaw(at),
+      subject: opts.parent ? { hash: opts.parent } : undefined,
+      root: opts.root ?? hash,
+      parent: opts.parent,
+      to: opts.to,
+      body: blocks,
+      snippet: snippetOf(blocks.filter((b) => b.t !== "quote")),
+      raw,
+      replyCount: 0,
+      state: { read: own, bookmarked: false, dim: false, own, present: true, archived: false },
+      // core.ReplyText: a reply in conversation keeps this twt's subject.
+      reply: { prefix: `(#${opts.parent ?? hash}) ` },
+      branchReply: { prefix: `(#${hash}) ` },
+    };
+    if (!own) {
+      t.reply.prefix += `@<${feed.nick} ${feed.url}> `;
+      t.branchReply.prefix += `@<${feed.nick} ${feed.url}> `;
+    }
+    // core.ReplyQuote: answering a reply quotes it.
+    if (opts.parent) {
+      const lines = body
+        .split(LS)
+        .filter((l) => l.trim() && !l.startsWith(">"))
+        .slice(0, 2);
+      if (lines.length) t.reply.quote = `> ${lines.join("\n> ")}\n\n`;
+    }
+    this.twts.set(hash, t);
+    if (own) this.read.add(hash);
+    return t;
+  }
+
+  post(req: PostRequest): Twt {
+    let prefix = "";
+    let parent: string | undefined;
+    let root: string | undefined;
+    let to: FeedRef[] | undefined;
+    if (req.replyTo) {
+      const x = this.twts.get(req.replyTo);
+      if (x) {
+        const pf = req.branch ? x.branchReply : x.reply;
+        prefix = pf.prefix;
+        parent = req.branch ? x.hash : (x.subject?.hash ?? x.hash);
+        root = x.root;
+        if (!x.state.own) to = [this.ref(x.feed)];
+      }
+    }
+    const text = this.expandMentions(req.text, req.picked).replace(/\r?\n/g, LS);
+    const quote = (req.quote ?? "").trim().replace(/\r?\n/g, LS);
+    const body = quote ? `${quote}${LS}${LS}${text}` : text;
+    const raw = quote ? `${prefix.trimEnd()}, re:${LS}${body}` : `${prefix}${text}`;
+    const t = this.write(raw, body, { parent, root, to });
+    if (this.settings.holdSeconds > 0) {
+      this.holdUntil = Date.now() + this.settings.holdSeconds * 1000;
+      for (const h of this.held()) h.state.held = { releaseAt: this.holdUntil };
+      t.state.held = { releaseAt: this.holdUntil };
+      this.scheduleRelease();
+    }
+    this.emitHold();
+    if (parent) this.emit("twt.updated", { hash: parent, root: root ?? parent });
+    return this.present(t);
+  }
+
+  edit(hash: string, text: string): Twt | undefined {
+    const t = this.twts.get(hash);
+    if (!t?.state.own) return undefined;
+    const body = this.expandMentions(text).replace(/\r?\n/g, LS);
+    const prefix = t.raw.slice(0, t.raw.length - (t.raw.split(") ").at(-1)?.length ?? 0));
+    t.raw = t.parent ? prefix + body : body;
+    t.body = toBlocks(body, this.resolve);
+    t.snippet = snippetOf(t.body.filter((b) => b.t !== "quote"));
+    if (t.state.held) {
+      this.holdUntil = Date.now() + this.settings.holdSeconds * 1000;
+      for (const h of this.held()) h.state.held = { releaseAt: this.holdUntil };
+      this.scheduleRelease();
+      this.emitHold();
+    }
+    this.emit("twt.updated", { hash, root: t.root, twt: this.present(t) });
+    return this.present(t);
+  }
+
+  remove(hash: string): boolean {
+    const t = this.twts.get(hash);
+    if (!t?.state.own) return false;
+    this.twts.delete(hash);
+    this.emit("twt.deleted", { hash, root: t.root });
+    if (t.state.held) this.emitHold();
+    return true;
+  }
+
+  held(): MockTwt[] {
+    return [...this.twts.values()].filter((t) => t.state.held);
+  }
+
+  private emitHold() {
+    const pending = this.held().length;
+    this.emit("hold", { pending, until: pending ? this.holdUntil : 0 });
+  }
+
+  private scheduleRelease() {
+    clearTimeout(this.holdTimer);
+    const wait = this.holdUntil - Date.now();
+    this.holdTimer = setTimeout(() => this.release(), Math.max(0, wait));
+  }
+
+  release() {
+    clearTimeout(this.holdTimer);
+    const held = this.held();
+    for (const t of held) {
+      t.state.held = undefined;
+      this.emit("twt.updated", { hash: t.hash, root: t.root, twt: this.present(t) });
+    }
+    this.holdUntil = 0;
+    this.emitHold();
+    return held.length;
+  }
+
+  setRead(hashes: string[], read: boolean) {
+    for (const h of hashes) {
+      if (read) this.read.add(h);
+      else this.read.delete(h);
+    }
+    this.emit("read", { hashes, read });
+    this.emit("counts", this.counts());
+  }
+
+  markViewRead(view: View) {
+    const hashes = this.sorted((t) => this.inView(view, t) && !this.read.has(t.hash)).map((t) => t.hash);
+    this.setRead(hashes, true);
+    return hashes.length;
+  }
+
+  setBookmark(hash: string, on: boolean) {
+    if (on) this.bookmarks.add(hash);
+    else this.bookmarks.delete(hash);
+  }
+
+  counts(): Counts {
+    const unread = (v: View) => this.sorted((t) => this.inView(v, t) && !this.read.has(t.hash)).length;
+    return { timeline: unread("timeline"), mentions: unread("mentions"), pod: unread("pod") };
+  }
+
+  // Feeds.
+
+  feed(id: number): Feed | undefined {
+    const f = this.feeds.get(id);
+    if (!f) return undefined;
+    const followsYou = (this.snap.feedFollows[String(id)] ?? []).includes(this.me.id);
+    return { ...f, ...this.ref(f), followsYou };
+  }
+
+  feedTwts(id: number, before?: string, archive = false): Page<Twt> {
+    if (archive) this.loadedArchives.add(id);
+    const items = this.sorted((t) => t.feed.id === id);
+    const { slice, next } = this.paginate(items, (t) => [t.createdAt, t.hash], before);
+    const kids = this.kids();
+    return { items: slice.map((t) => this.present(t, kids)), next };
+  }
+
+  card(id: number): Card | undefined {
+    const feed = this.feed(id);
+    if (!feed) return undefined;
+    const latest = this.sorted((t) => t.feed.id === id && !t.state.archived)[0];
+    return { feed, latest: latest && this.present(latest) };
+  }
+
+  following(): FollowItem[] {
+    return [...this.feeds.values()]
+      .filter((f) => this.subs.get(f.id) === "follow")
+      .map((f) => {
+        const ts = this.sorted((t) => t.feed.id === f.id && !t.state.archived);
+        return {
+          feed: this.ref(f),
+          status: f.status,
+          unread: ts.filter((t) => !this.read.has(t.hash)).length,
+          lastTwtAt: ts[0]?.createdAt,
+          attention: f.status === "ok" && f.error ? "redirect" : undefined,
+        };
+      })
+      .sort((a, b) => (b.lastTwtAt ?? 0) - (a.lastTwtAt ?? 0));
+  }
+
+  discover(): Suggestion[] {
+    return this.snap.suggestions
+      .filter((s) => !s.feed.id || this.subs.get(s.feed.id) !== "follow")
+      .map((s) => ({ ...s, feed: s.feed.id ? this.ref(this.feeds.get(s.feed.id) ?? s.feed) : s.feed }));
+  }
+
+  follow(req: FollowRequest): FeedRef {
+    let f = [...this.feeds.values()].find((x) => norm(x.url) === norm(req.url));
+    if (!f) {
+      const sg = this.snap.suggestions.find((s) => norm(s.feed.url) === norm(req.url));
+      const id = this.nextFeedId++;
+      const host = req.url.replace(/^\w+:\/\//, "").split(/[/:]/)[0] ?? req.url;
+      f = {
+        ...(sg?.feed ?? { url: req.url, nick: req.nick || host, handle: host, ambiguous: false, avatar: "", colorSeed: 0, local: false }),
+        id,
+        following: 0,
+        followers: 1,
+        twts: 0,
+        status: "ok",
+        hasArchive: false,
+        followsYou: false,
+      };
+      this.feeds.set(id, f);
+    }
+    this.subs.set(f.id, "follow");
+    this.emit("counts", this.counts());
+    return this.ref(f);
+  }
+
+  unfollow(id: number) {
+    this.subs.set(id, "");
+    this.emit("counts", this.counts());
+  }
+
+  mute(id: number, on: boolean) {
+    if (on) this.mutes.add(id);
+    else this.mutes.delete(id);
+  }
+
+  nicks(q: string): FeedRef[] {
+    const needle = q.toLowerCase();
+    return [...this.feeds.values()]
+      .filter((f) => f.nick.toLowerCase().startsWith(needle) && f.id !== this.me.id)
+      .sort((a, b) => {
+        const fa = this.subs.get(a.id) === "follow" ? 0 : 1;
+        const fb = this.subs.get(b.id) === "follow" ? 0 : 1;
+        return fa - fb || a.nick.localeCompare(b.nick);
+      })
+      .slice(0, 8)
+      .map((f) => this.ref(f));
+  }
+
+  updateSettings(patch: Partial<Settings>): Settings {
+    this.settings = { ...this.settings, ...patch };
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+    } catch {}
+    return this.settings;
+  }
+
+  // Simulated arrivals for the prototype: a few twts trickle in.
+
+  private script = [
+    { nick: "juniper", text: "The bread is out of the oven. The whole pod should smell it from here 🍞" },
+    { nick: "movq", replyTo: "Hot take:", text: "And `wget` when you're feeling fancy." },
+    { nick: "tomas", text: "@<ada {me}> count me in for the reading group, if it happens. I have a list." },
+    { nick: "lin", text: "Rain on the capsule roof tonight. Writing by lamplight, publishing by morning." },
+    {
+      nick: "oskar",
+      replyTo: "Wrote a tiny shell script",
+      text: "Update: it now handles multi-line notes. The trick is U+2028, naturally.",
+    },
+    { nick: "mika", text: "Moved my feed onto the pod. The closet Pi is officially a mirror now. Thanks, everyone! #selfhosting" },
+  ];
+  private scriptAt = 0;
+
+  arrive(): MockTwt | undefined {
+    const next = this.script[this.scriptAt++];
+    if (!next) return undefined;
+    const feed = [...this.feeds.values()].find((f) => f.nick === next.nick);
+    if (!feed) return undefined;
+    const text = next.text.replace("{me}", this.me.url);
+    let raw = text;
+    let parent: string | undefined;
+    let root: string | undefined;
+    let to: FeedRef[] | undefined;
+    if (next.replyTo) {
+      const target = [...this.twts.values()].find((t) => t.snippet.startsWith(next.replyTo as string));
+      if (target) {
+        parent = target.subject?.hash ?? target.hash;
+        root = target.root;
+        raw = `(#${parent}) @<${target.feed.nick} ${target.feed.url}> ${text}`;
+        to = [this.ref(target.feed)];
+      }
+    }
+    const t = this.write(raw, text, { parent, root, to, feed });
+    const views = ["timeline"];
+    if (this.mentionsMe(t)) views.push("mentions");
+    if (feed.local) views.push("pod");
+    this.emit("twts.new", { count: 1, feedIds: [feed.id], views });
+    if (this.mentionsMe(t)) this.emit("mention", this.present(t));
+    if (parent) this.emit("twt.updated", { hash: parent, root: root ?? parent });
+    this.emit("counts", this.counts());
+    return t;
+  }
+}
+
+export const db = new MockDB();

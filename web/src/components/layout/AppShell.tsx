@@ -1,0 +1,138 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { PenLine, Settings } from "lucide-react";
+import type { ReactNode } from "react";
+import { Toaster } from "sonner";
+import { useLiveEvents } from "@/api/events";
+import { countsQuery } from "@/api/queries";
+import { cn } from "@/lib/cn";
+import { useKeys } from "@/lib/keys";
+import { usePrefs } from "@/lib/prefs";
+import { useMobile, useUI, useWide } from "@/lib/ui";
+import { ComposerDialog } from "../composer/Composer";
+import { TooltipProvider } from "../ui/primitives";
+import { CommandPalette } from "./CommandPalette";
+import { HelpDialog, RawDialog } from "./Dialogs";
+import { Discovery } from "./Discovery";
+import { NavRail, Wordmark } from "./NavRail";
+import { nav } from "./nav";
+
+/**
+ * The frame: nav rail, one center column for every view (conversations
+ * included), and quiet discovery on the right when there's room. Nothing
+ * resizes as you move around.
+ */
+export function AppShell({ children }: { children: ReactNode }) {
+  const wide = useWide();
+  const mobile = useMobile();
+  const navigate = useNavigate();
+  const ui = useUI();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const { mode } = usePrefs();
+  useLiveEvents();
+
+  const go = (to: string) => () => navigate({ to });
+  useKeys({
+    n: () => ui.openCompose({ kind: "new" }),
+    "[Shift]+?": () => ui.setHelp(true),
+    "$mod+k": () => ui.setPalette(true),
+    "Control+p": () => ui.setPalette(true),
+    "[Shift]+:": () => ui.setPalette(true),
+    "/": () => navigate({ to: "/search" }),
+    g: () => (path === "/" ? navigate({ to: "/conversations" }) : path === "/conversations" ? navigate({ to: "/" }) : false),
+    ...Object.fromEntries(nav.map((n) => [n.key, go(n.to)])),
+  });
+
+  const page = path.startsWith("/t/") || path.startsWith("/settings");
+
+  return (
+    <TooltipProvider>
+      <div className="flex min-h-dvh justify-center">
+        {!mobile && <NavRail />}
+        <main className="relative w-full min-w-0 border-line pb-20 md:w-[640px] md:shrink-0 md:border-x md:pb-0">
+          {mobile && !page && !path.startsWith("/f/") && <MobileHeader />}
+          {children}
+        </main>
+        {wide && (
+          <aside className="sticky top-0 h-dvh w-[360px] shrink-0 overflow-y-auto overscroll-contain px-6" aria-label="Discover">
+            <Discovery />
+          </aside>
+        )}
+      </div>
+      {mobile && <BottomTabs />}
+      <ComposerDialog />
+      <CommandPalette />
+      <HelpDialog />
+      <RawDialog />
+      <Toaster
+        position={mobile ? "top-center" : "bottom-left"}
+        theme={mode}
+        offset={mobile ? 12 : 24}
+        toastOptions={{
+          classNames: {
+            toast: "!bg-surface !text-fg !border-line-strong !rounded-[12px] !shadow-pop !font-sans !text-small",
+            description: "!text-muted",
+          },
+        }}
+      />
+    </TooltipProvider>
+  );
+}
+
+function MobileHeader() {
+  return (
+    <div className="flex h-12 items-center justify-center border-b border-line">
+      <Link to="/" aria-label="twtxter, timeline">
+        <Wordmark />
+      </Link>
+    </div>
+  );
+}
+
+/** Phones: the five views that matter most, and a button to write. */
+function BottomTabs() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const counts = useQuery(countsQuery()).data;
+  const ui = useUI();
+  const writing = path.startsWith("/t/") || path.startsWith("/settings");
+  const tabs = [
+    ...nav.filter((n) => ["/", "/mentions", "/pod", "/search"].includes(n.to)),
+    { to: "/settings", label: "Settings", icon: Settings, key: "", count: undefined },
+  ];
+  return (
+    <>
+      {!writing && (
+        <button
+          type="button"
+          aria-label="New twt"
+          onClick={() => ui.openCompose({ kind: "new" })}
+          className="fixed right-4 bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center rounded-[16px] bg-accent text-on-accent shadow-pop active:brightness-95"
+        >
+          <PenLine className="size-6" strokeWidth={2} />
+        </button>
+      )}
+      <nav
+        aria-label="Views"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-[color-mix(in_oklab,var(--tx-canvas)_92%,transparent)] pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+      >
+        {tabs.map((t) => {
+          const on = t.to === "/" ? path === "/" : path.startsWith(t.to);
+          const n = t.count && counts ? counts[t.count] : 0;
+          const Icon = t.icon;
+          return (
+            <Link
+              key={t.to}
+              to={t.to}
+              aria-label={t.label}
+              aria-current={on ? "page" : undefined}
+              className={cn("relative flex h-14 flex-1 items-center justify-center", on ? "text-fg" : "text-faint")}
+            >
+              <Icon className="size-[23px]" strokeWidth={on ? 2.25 : 1.75} />
+              {n > 0 && <span className="absolute top-3 left-[calc(50%+7px)] size-2 rounded-full bg-unread ring-2 ring-canvas" />}
+            </Link>
+          );
+        })}
+      </nav>
+    </>
+  );
+}

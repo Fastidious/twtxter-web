@@ -1,0 +1,274 @@
+import { cva, type VariantProps } from "class-variance-authority";
+import { Dialog as D, DropdownMenu as DM, HoverCard as HC, Switch as SW, Tooltip as T } from "radix-ui";
+import { type ComponentProps, forwardRef, type ReactNode } from "react";
+import { cn } from "@/lib/cn";
+
+/*
+ * Radius hierarchy: 6px for controls, 10px for embeds and inputs, 14px for
+ * popovers and dialogs. Amber is kept for the primary action and for
+ * unread marks; everything else is quiet.
+ */
+
+export const buttonStyles = cva(
+  "inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap transition-colors disabled:opacity-45 disabled:pointer-events-none select-none",
+  {
+    variants: {
+      variant: {
+        primary: "bg-accent text-on-accent hover:brightness-110 active:brightness-95",
+        quiet: "text-muted hover:text-fg hover:bg-surface-2",
+        outline: "border border-line-strong text-fg hover:bg-surface-2",
+        danger: "bg-error text-on-accent hover:brightness-110",
+        link: "text-accent hover:underline underline-offset-4 px-0",
+      },
+      size: {
+        sm: "h-8 px-3 text-small rounded-[6px]",
+        md: "h-9 px-4 text-small rounded-[6px]",
+        lg: "h-11 px-5 text-twt rounded-[8px]",
+      },
+    },
+    defaultVariants: { variant: "quiet", size: "md" },
+  },
+);
+
+export const Button = forwardRef<HTMLButtonElement, ComponentProps<"button"> & VariantProps<typeof buttonStyles>>(
+  ({ className, variant, size, ...props }, ref) => (
+    <button ref={ref} type="button" className={cn(buttonStyles({ variant, size }), className)} {...props} />
+  ),
+);
+
+export const IconButton = forwardRef<
+  HTMLButtonElement,
+  ComponentProps<"button"> & { label: string; keys?: string; active?: boolean; tone?: string }
+>(({ className, label, keys, active, tone, children, ...props }, ref) => (
+  <Tip label={label} keys={keys}>
+    <button
+      ref={ref}
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      className={cn(
+        "inline-flex size-8 items-center justify-center rounded-[6px] text-faint transition-colors hover:bg-surface-2 hover:text-fg",
+        active && "text-accent hover:text-accent",
+        className,
+      )}
+      style={tone ? { color: tone } : undefined}
+      {...props}
+    >
+      {children}
+    </button>
+  </Tip>
+));
+
+export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <kbd
+      className={cn(
+        "inline-flex min-w-[1.5em] items-center justify-center rounded-[4px] border border-line-strong bg-surface-2 px-1 font-mono text-[11px] leading-[18px] text-muted",
+        className,
+      )}
+    >
+      {children}
+    </kbd>
+  );
+}
+
+export function Tip({
+  label,
+  keys,
+  children,
+  side,
+}: {
+  label: string;
+  keys?: string;
+  children: ReactNode;
+  side?: "top" | "bottom" | "left" | "right";
+}) {
+  return (
+    <T.Root delayDuration={450}>
+      <T.Trigger asChild>{children}</T.Trigger>
+      <T.Portal>
+        <T.Content
+          side={side ?? "bottom"}
+          sideOffset={6}
+          className="z-50 flex items-center gap-2 rounded-[6px] bg-fg px-2 py-1 text-[12.5px] text-canvas shadow-pop"
+        >
+          {label}
+          {keys && <span className="font-mono text-[11px] opacity-60">{keys}</span>}
+        </T.Content>
+      </T.Portal>
+    </T.Root>
+  );
+}
+
+export const TooltipProvider = T.Provider;
+
+// Menus.
+
+export const Menu = DM.Root;
+export const MenuTrigger = DM.Trigger;
+
+export function MenuContent({ children, align = "end" }: { children: ReactNode; align?: "start" | "end" | "center" }) {
+  return (
+    <DM.Portal>
+      <DM.Content
+        align={align}
+        sideOffset={6}
+        collisionPadding={12}
+        className="z-50 min-w-[220px] rounded-[12px] border border-line-strong bg-surface p-1.5 shadow-pop outline-none"
+      >
+        {children}
+      </DM.Content>
+    </DM.Portal>
+  );
+}
+
+export function MenuItem({
+  children,
+  icon,
+  keys,
+  danger,
+  onSelect,
+  disabled,
+}: {
+  children: ReactNode;
+  icon?: ReactNode;
+  keys?: string;
+  danger?: boolean;
+  onSelect?: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <DM.Item
+      disabled={disabled}
+      onSelect={onSelect}
+      className={cn(
+        "flex h-9 cursor-pointer select-none items-center gap-3 rounded-[7px] px-2.5 text-small text-fg outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-surface-2",
+        danger && "text-error",
+      )}
+    >
+      <span className="flex size-4 items-center justify-center text-muted [&>svg]:size-4">{icon}</span>
+      <span className="flex-1">{children}</span>
+      {keys && <span className="font-mono text-[11.5px] text-faint">{keys}</span>}
+    </DM.Item>
+  );
+}
+
+export function MenuSeparator() {
+  return <DM.Separator className="my-1.5 h-px bg-line" />;
+}
+
+// Dialogs.
+
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  children,
+  className,
+  describe,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  title: string;
+  children: ReactNode;
+  className?: string;
+  describe?: string;
+}) {
+  return (
+    <D.Root open={open} onOpenChange={onOpenChange}>
+      <D.Portal>
+        <D.Overlay className="fixed inset-0 z-40 bg-[color-mix(in_oklab,var(--tx-canvas)_70%,transparent)] backdrop-blur-[2px]" />
+        <D.Content
+          aria-describedby={describe ? undefined : undefined}
+          className={cn(
+            "fixed left-1/2 top-[12vh] z-50 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 rounded-[14px] border border-line-strong bg-surface shadow-pop outline-none",
+            className,
+          )}
+        >
+          <D.Title className="sr-only">{title}</D.Title>
+          {describe && <D.Description className="sr-only">{describe}</D.Description>}
+          {children}
+        </D.Content>
+      </D.Portal>
+    </D.Root>
+  );
+}
+
+export const DialogClose = D.Close;
+
+// Hover cards.
+
+export function Hover({ trigger, children }: { trigger: ReactNode; children: ReactNode }) {
+  return (
+    <HC.Root openDelay={420} closeDelay={120}>
+      <HC.Trigger asChild>{trigger}</HC.Trigger>
+      <HC.Portal>
+        <HC.Content
+          sideOffset={8}
+          collisionPadding={12}
+          className="z-50 w-[320px] rounded-[14px] border border-line-strong bg-surface p-4 shadow-pop outline-none"
+        >
+          {children}
+        </HC.Content>
+      </HC.Portal>
+    </HC.Root>
+  );
+}
+
+export function Spinner({ className }: { className?: string }) {
+  return (
+    <span
+      role="status"
+      aria-label="Loading"
+      className={cn("inline-block size-4 animate-spin rounded-full border-2 border-line-strong border-t-accent", className)}
+    />
+  );
+}
+
+/** A row of mutually exclusive choices. */
+export function Segmented<V extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  className,
+}: {
+  value: V;
+  options: { value: V; label: ReactNode }[];
+  onChange: (v: V) => void;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-[9px] border border-line bg-surface p-0.5", className)}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "h-8 rounded-[7px] px-3 text-small whitespace-nowrap transition-colors",
+            value === o.value ? "bg-surface-2 font-medium text-fg shadow-[0_0_0_1px_var(--tx-border-strong)]" : "text-muted hover:text-fg",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <SW.Root
+      checked={checked}
+      onCheckedChange={onChange}
+      aria-label={label}
+      className="relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors data-[state=checked]:bg-accent"
+    >
+      <SW.Thumb className="block size-5 translate-x-0.5 rounded-full bg-canvas shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+    </SW.Root>
+  );
+}
