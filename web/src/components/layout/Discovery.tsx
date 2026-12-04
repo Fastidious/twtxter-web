@@ -32,7 +32,7 @@ export function Discovery() {
           aria-label="Search twts"
           className="h-11 w-full rounded-[10px] border border-line bg-surface pr-10 pl-10 text-fg outline-none transition-colors placeholder:text-faint focus:border-accent/70"
         />
-        <Kbd className="absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
+        <Kbd className="keyhint absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
       </form>
 
       {suggestions.length > 0 && (
@@ -66,7 +66,7 @@ export function Discovery() {
       )}
 
       <footer className="mt-auto flex flex-col gap-2 text-small text-faint">
-        <p>
+        <p className="keyhint">
           Press <Kbd>?</Kbd> for keyboard shortcuts, <Kbd>⌘K</Kbd> for everything else.
         </p>
         {session && (

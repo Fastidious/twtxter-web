@@ -144,7 +144,7 @@ function Item({
     >
       <span className="flex size-4 items-center justify-center [&>svg]:size-4 [&>svg]:stroke-[1.75]">{icon}</span>
       <span className="flex-1 text-fg">{children}</span>
-      {keys && <span className="font-mono text-meta text-faint">{keys}</span>}
+      {keys && <span className="keyhint font-mono text-meta text-faint">{keys}</span>}
     </Command.Item>
   );
 }

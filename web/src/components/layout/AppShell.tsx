@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <TooltipProvider>
       <div className="flex min-h-dvh justify-center">
         {!mobile && <NavRail />}
-        <main className="relative w-full min-w-0 border-line pb-20 md:w-[640px] md:shrink-0 md:border-x md:pb-0">
+        <main className="relative w-full min-w-0 border-line pb-20 [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]">
           {mobile && !page && !path.startsWith("/f/") && <MobileHeader />}
           {children}
         </main>
@@ -82,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 function MobileHeader() {
   return (
     <div className="flex h-12 items-center justify-center border-b border-line">
-      <Link to="/" aria-label="twtxter, timeline">
+      <Link to="/" aria-label="twtxter, timeline" className="flex h-11 items-center px-3">
         <Wordmark />
       </Link>
     </div>

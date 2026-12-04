@@ -48,6 +48,21 @@ describe("thread layout", () => {
     }
   });
 
+  it("joins every zoom row to the reply above it", () => {
+    let seen = 0;
+    for (const t of all) {
+      const rows = layout(t.nodes, { folded: new Set() });
+      rows.forEach((r, i) => {
+        if (r.kind !== "more") return;
+        seen++;
+        const above = rows[i - 1];
+        expect(above?.kind === "twt" && above.node.hash === r.node.hash).toBe(true);
+        expect(above?.rails.some((x) => x.kind === "kids" && x.level === r.depth - 1)).toBe(true);
+      });
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it("runs a through rail only while a later sibling is still to come", () => {
     for (const t of all) {
       const rows = twtRows(layout(t.nodes, { folded: new Set() }));

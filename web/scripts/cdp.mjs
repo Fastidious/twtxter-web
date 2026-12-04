@@ -1,0 +1,111 @@
+// A small driver for headless Chrome over the DevTools protocol, shared by
+// the screenshot and audit scripts. No dependencies: Node's WebSocket and
+// fetch. CHROME= overrides the browser path.
+import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const dark = { theme: "twtxter", mode: "dark" };
+export const light = { theme: "twtxter", mode: "light" };
+
+export async function launch(app, out, port = 9333) {
+  const chromePath = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  mkdirSync(out, { recursive: true });
+  // A fresh profile each run: a stale one keeps an old mock service worker.
+  const profile = join(out, ".profile");
+  rmSync(profile, { recursive: true, force: true });
+  const chrome = spawn(chromePath, [
+    "--headless=new",
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${profile}`,
+    "--no-first-run",
+    "--hide-scrollbars",
+    "--force-color-profile=srgb",
+    "about:blank",
+  ]);
+
+  let ws;
+  for (let i = 0; i < 50 && !ws; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const page = list.find((t) => t.type === "page");
+      if (page) ws = new WebSocket(page.webSocketDebuggerUrl);
+    } catch {
+      await sleep(200);
+    }
+  }
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  let seq = 0;
+  const pending = new Map();
+  const errors = [];
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && pending.has(m.id)) {
+      pending.get(m.id)(m);
+      pending.delete(m.id);
+    } else if (m.method === "Runtime.exceptionThrown") {
+      errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    } else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
+      errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
+    }
+  });
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++seq;
+      pending.set(id, (m) => (m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  const evaluate = async (expr) => {
+    const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result?.value;
+  };
+  await send("Page.enable");
+  await send("Runtime.enable");
+
+  const b = {
+    send,
+    evaluate,
+    errors,
+    async size(width, height, mobile = false) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile });
+      // A touch screen, so (pointer: coarse) and (hover: none) apply as on a phone.
+      await send("Emulation.setTouchEmulationEnabled", { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
+    },
+    // Opens path with a theme and mode; mock settings persist in localStorage.
+    async go(path, look = dark) {
+      await send("Page.navigate", { url: `${app}/` });
+      await sleep(600);
+      await evaluate(`localStorage.setItem("twtxter.look", ${JSON.stringify(JSON.stringify(look))});
+        localStorage.setItem("twtxter.mock.settings", ${JSON.stringify(JSON.stringify({ ...look, ...(look.extra ?? {}) }))}); true`);
+      await send("Page.navigate", { url: app + path });
+      await b.settle();
+    },
+    async settle() {
+      for (let i = 0; i < 40; i++) {
+        await sleep(150);
+        if (await evaluate(`!!document.querySelector("main article, main h1") && !document.querySelector('[aria-busy="true"], [role=status]')`)) break;
+      }
+      await sleep(700);
+    },
+    async key(k, mods = 0) {
+      const named = { Enter: "\r", Tab: "\t", " ": " " };
+      const code = k === " " ? "Space" : k.length === 1 ? `Key${k.toUpperCase()}` : k;
+      const text = k.length === 1 ? k : named[k];
+      const vk = { Enter: 13, Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, " ": 32 }[k];
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, text, modifiers: mods, windowsVirtualKeyCode: vk });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, modifiers: mods, windowsVirtualKeyCode: vk });
+      await sleep(250);
+    },
+    async shot(name) {
+      const { data } = await send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
+    },
+    close() {
+      ws.close();
+      chrome.kill();
+    },
+  };
+  return b;
+}

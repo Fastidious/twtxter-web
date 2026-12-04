@@ -285,7 +285,7 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
         </span>
         <Button variant="primary" size="md" onClick={send} disabled={!text.trim() || busy} className="gap-2.5">
           {target.kind === "edit" ? "Save" : replyTo ? "Reply" : "Post"}
-          <span className="font-mono text-[11px] opacity-70">⌘↵</span>
+          <span className="keyhint font-mono text-[11px] opacity-70">⌘↵</span>
         </Button>
       </footer>
     </div>

@@ -13,7 +13,12 @@ function Bookmarks() {
         view="bookmarks"
         empty={
           <Empty title="No bookmarks">
-            Press <Kbd>b</Kbd> on a twt to keep it here. Only you see your bookmarks.
+            Bookmark a twt to keep it here
+            <span className="keyhint">
+              {" "}
+              (or press <Kbd>b</Kbd>)
+            </span>
+            . Only you see your bookmarks.
           </Empty>
         }
       />

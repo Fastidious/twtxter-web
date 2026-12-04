@@ -72,7 +72,7 @@ function Row({ item }: { item: FollowItem }) {
   const mute = useMute();
   const problem = item.status !== "ok" ? statusText[item.status] : undefined;
   return (
-    <li className="flex items-center gap-3.5 px-5 py-3">
+    <li className="flex items-center gap-3.5 px-(--gutter) py-3">
       <Avatar feed={item.feed} size={40} />
       <div className="min-w-0 flex-1">
         <Author feed={item.feed} />

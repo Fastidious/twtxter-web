@@ -18,7 +18,7 @@ function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="px-5 pb-16">
+      <div className="px-(--gutter) pb-16">
         <Section title="Appearance">
           <div className="grid grid-cols-2 gap-3">
             {themes.map((t) => (

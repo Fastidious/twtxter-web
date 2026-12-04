@@ -143,7 +143,7 @@ function ListBody({
   if (q.isPending) return <ListSkeleton />;
   if (q.isError) {
     return (
-      <div className="px-5 py-16 text-center text-muted">
+      <div className="px-(--gutter) py-16 text-center text-muted">
         <p>This list didn't load.</p>
         <button type="button" onClick={() => q.refetch()} className="mt-2 font-medium text-accent hover:underline underline-offset-4">
           Try again
@@ -233,7 +233,7 @@ export function ListSkeleton() {
   return (
     <div aria-busy className="divide-y divide-line">
       {[0, 1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className="flex gap-3.5 px-5 py-4">
+        <div key={i} className="flex gap-3.5 px-(--gutter) py-4">
           <div className="size-[42px] shrink-0 animate-pulse rounded-[8px] bg-surface-2" />
           <div className="flex-1 space-y-2.5 pt-1">
             <div className="h-3 w-40 animate-pulse rounded bg-surface-2" />

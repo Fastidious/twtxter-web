@@ -47,7 +47,7 @@ export const IconButton = forwardRef<
       aria-label={label}
       aria-pressed={active}
       className={cn(
-        "inline-flex size-8 items-center justify-center rounded-[6px] text-faint transition-colors hover:bg-surface-2 hover:text-fg",
+        "tap inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] text-faint transition-colors hover:bg-surface-2 hover:text-fg",
         active && "text-accent hover:text-accent",
         className,
       )}
@@ -148,7 +148,7 @@ export function MenuItem({
     >
       <span className="flex size-4 items-center justify-center text-muted [&>svg]:size-4">{icon}</span>
       <span className="flex-1">{children}</span>
-      {keys && <span className="font-mono text-[11.5px] text-faint">{keys}</span>}
+      {keys && <span className="keyhint font-mono text-[11.5px] text-faint">{keys}</span>}
     </DM.Item>
   );
 }
@@ -266,7 +266,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       checked={checked}
       onCheckedChange={onChange}
       aria-label={label}
-      className="relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors data-[state=checked]:bg-accent"
+      className="tap h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors data-[state=checked]:bg-accent"
     >
       <SW.Thumb className="block size-5 translate-x-0.5 rounded-full bg-canvas shadow transition-transform data-[state=checked]:translate-x-[18px]" />
     </SW.Root>

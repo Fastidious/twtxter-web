@@ -52,8 +52,10 @@ export function layout(nodes: ThreadNode[], opts: { zoom?: string; folded: Set<s
     }
     const children = kids.get(n.hash) ?? [];
     const folded = opts.folded.has(n.hash);
-    if (depth >= MAX_DEPTH && children.length) {
-      // Too deep to draw: a row that zooms into this branch.
+    if (depth >= MAX_DEPTH && children.length && !folded) {
+      // Too deep to draw: a row that zooms into this branch, joined to n
+      // like any child.
+      rails.push({ kind: "kids", level: depth, owner: n.hash, ink: seedOf(n.hash) });
       rows.push({ kind: "twt", node: n, depth, rails, folded: 0, childCount: children.length });
       rows.push({
         kind: "more",

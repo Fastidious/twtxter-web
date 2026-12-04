@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ChevronRight, CornerDownRight, FoldVertical, ListTree, Rows3, ZoomIn } from "lucide-react";
+import { ArrowLeft, ChevronRight, CornerDownRight, Ellipsis, FoldVertical, ListTree, Rows3, ZoomIn } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useTwtState } from "@/api/actions";
 import { sessionQuery, threadQuery } from "@/api/queries";
@@ -18,17 +18,21 @@ import { RichText } from "../twt/RichText";
 import { TimeAgo } from "../twt/TimeAgo";
 import { copy, permalink, TwtActions } from "../twt/TwtActions";
 import { HeldNote } from "../twt/TwtRow";
-import { IconButton, Spinner } from "../ui/primitives";
+import { IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from "../ui/primitives";
 import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } from "./layout";
 
 // Geometry, in px. The rail for level k runs through the center of the
 // avatars at depth k.
-const PAD = 20;
-const IND = 28;
+// Tree geometry. The gutter (--pad, the column's --gutter) and the indent
+// per level (--ind) are CSS variables, smaller on phones so four levels
+// still fit in 320px.
 const AV = 32;
 const TOP = 12;
 const CY = TOP + AV / 2;
-const railX = (level: number) => PAD + level * IND + AV / 2 - 1;
+const indent = (depth: number) => `calc(var(--pad) + ${depth} * var(--ind))`;
+const railX = (level: number) => `calc(var(--pad) + ${level} * var(--ind) + ${AV / 2 - 1}px)`;
+// From a rail to 4px short of the reply's avatar.
+const elbowW = `calc(var(--ind) - ${AV / 2 + 3}px)`;
 
 /**
  * A conversation as twtxter draws it: a tree with guide rails, tinted with
@@ -168,8 +172,14 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   const crumbs = zoom ? pathTo(nodes, zoom) : [];
 
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] px-5 backdrop-blur-md">
+    <div
+      className={cn(
+        "flex min-h-full flex-1 flex-col [--ind:24px] [--pad:var(--gutter)] md:[--ind:28px]",
+        // How much is pinned above the replies, so a reply scrolled to clears it.
+        crumbs.length > 0 && !flat ? "[--pinned:100px]" : "[--pinned:56px]",
+      )}
+    >
+      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] px-(--gutter) backdrop-blur-md">
         <IconButton label="Back" keys="esc" onClick={goBack} className="-ml-2">
           <ArrowLeft className="size-[18px]" strokeWidth={1.75} />
         </IconButton>
@@ -191,37 +201,15 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
       </header>
 
       {crumbs.length > 0 && !flat && (
-        <nav
-          aria-label="Where this branch starts"
-          className="flex flex-wrap items-center gap-1 border-b border-line px-4 py-2.5 text-small"
-        >
-          {crumbs.slice(0, -1).map((c, i) => (
-            <span key={c.hash} className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => zoomTo(i === 0 ? undefined : c.hash)}
-                className="flex items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-              >
-                {c.twt ? <Avatar feed={c.twt.feed} size={18} /> : null}
-                <span className="font-medium" style={{ color: c.twt ? inks(c.twt.feed.colorSeed) : undefined }}>
-                  {c.twt?.feed.nick ?? "unknown"}
-                </span>
-              </button>
-              <ChevronRight className="size-3.5 text-faint" />
-            </span>
-          ))}
-          <span className="px-1.5 text-faint">this branch</span>
-          <button
-            type="button"
-            onClick={() => zoomTo(byHash.get(zoom ?? "")?.parent)}
-            className="ml-auto rounded-[6px] px-2 py-1 font-medium text-accent hover:bg-surface-2"
-          >
-            Up one level <span className="font-mono text-meta text-faint">Z</span>
-          </button>
-        </nav>
+        <Crumbs
+          ancestors={crumbs.slice(0, -1)}
+          inks={inks}
+          onZoom={(c, i) => zoomTo(i === 0 ? undefined : c.hash)}
+          onUp={() => zoomTo(byHash.get(zoom ?? "")?.parent)}
+        />
       )}
 
-      <div className={cn("flex-1 pb-4", !flat && "rails-draw")} onPointerLeave={() => setHover(undefined)}>
+      <div className={cn("flex-1 pb-4", !flat && "rails-draw", replyTo && me && "max-md:pb-24")} onPointerLeave={() => setHover(undefined)}>
         {flat
           ? ordered.map((n, i) => (
               <FlatRow
@@ -259,8 +247,11 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
       {replyTo && me && (
         <div
           className={cn(
-            "sticky bottom-0 z-10 border-t border-line bg-[color-mix(in_oklab,var(--tx-canvas)_92%,transparent)] px-4 py-3 backdrop-blur-md",
-            "max-md:bottom-[calc(56px+env(safe-area-inset-bottom))]",
+            "sticky bottom-0 z-10 border-t border-line bg-[color-mix(in_oklab,var(--tx-canvas)_92%,transparent)] px-(--gutter) py-3 backdrop-blur-md",
+            // Phones: docked on the tabs. Fixed like them, because iOS Safari
+            // places sticky and fixed against different viewports while its
+            // toolbar floats, leaving a gap between the two.
+            "max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(57px+env(safe-area-inset-bottom))] max-md:z-30",
           )}
         >
           <button
@@ -272,13 +263,113 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
             <span className="flex-1 truncate">
               Reply to <span style={{ color: inks(replyTo.feed.colorSeed) }}>{replyTo.feed.nick}</span>
             </span>
-            <span className="font-mono text-meta text-faint">r</span>
+            <span className="keyhint font-mono text-meta text-faint">r</span>
           </button>
         </div>
       )}
     </div>
   );
 }
+
+type Crumb = ReturnType<typeof pathTo>[number];
+
+/**
+ * Where a zoomed branch starts, on one line: the top of the conversation,
+ * the nearest levels, and the ones between behind "…" (one nearest level
+ * on phones, two above).
+ */
+function Crumbs({
+  ancestors,
+  inks,
+  onZoom,
+  onUp,
+}: {
+  ancestors: Crumb[];
+  inks: (seed: number) => string;
+  onZoom: (c: Crumb, i: number) => void;
+  onUp: () => void;
+}) {
+  const n = ancestors.length;
+  // Indexes folded into "…": the middle ones, keeping the first and the last (phones) or last two.
+  const phone = n > 2 ? range(1, n - 1) : [];
+  const wide = n > 3 ? range(1, n - 2) : [];
+  const crumb = (c: Crumb, i: number) => (
+    <button
+      type="button"
+      onClick={() => onZoom(c, i)}
+      className="tap flex min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+    >
+      {c.twt ? <Avatar feed={c.twt.feed} size={18} /> : null}
+      <span className="min-w-[3ch] truncate font-medium" style={{ color: c.twt ? inks(c.twt.feed.colorSeed) : undefined }}>
+        {c.twt?.feed.nick ?? "unknown"}
+      </span>
+    </button>
+  );
+  const sep = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-faint" />;
+  const more = (hidden: number[], className: string) =>
+    hidden.length > 0 && (
+      <span className={cn("flex shrink-0 items-center gap-1", className)}>
+        {sep}
+        <Menu>
+          <MenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={`${hidden.length} more ${hidden.length === 1 ? "level" : "levels"}`}
+              className="tap flex h-7 items-center rounded-[6px] px-1.5 text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+            >
+              <Ellipsis className="size-4" strokeWidth={1.75} />
+            </button>
+          </MenuTrigger>
+          <MenuContent align="start">
+            {hidden.map((i) => {
+              const c = ancestors[i] as Crumb;
+              return (
+                <MenuItem key={c.hash} icon={c.twt ? <Avatar feed={c.twt.feed} size={18} /> : undefined} onSelect={() => onZoom(c, i)}>
+                  <span style={{ color: c.twt ? inks(c.twt.feed.colorSeed) : undefined }}>{c.twt?.feed.nick ?? "unknown"}</span>
+                </MenuItem>
+              );
+            })}
+          </MenuContent>
+        </Menu>
+      </span>
+    );
+
+  return (
+    <nav
+      aria-label="Where this branch starts"
+      className="sticky top-14 z-10 flex h-11 items-center gap-2 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] pr-[calc(var(--gutter)-8px)] pl-[calc(var(--gutter)-6px)] text-small backdrop-blur-md"
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden whitespace-nowrap">
+        {ancestors.map((c, i) => (
+          <span
+            key={c.hash}
+            className={cn(
+              "flex min-w-0 items-center gap-1",
+              // The nearest level keeps its name longest; the top gives way first.
+              i === n - 1 ? "max-w-[10rem] shrink-0" : i === 0 ? "shrink-[4]" : "shrink",
+              phone.includes(i) && "max-md:hidden",
+              wide.includes(i) && "md:hidden",
+            )}
+          >
+            {i > 0 && sep}
+            {crumb(c, i)}
+            {i === 0 && more(phone, "md:hidden")}
+            {i === 0 && more(wide, "max-md:hidden")}
+          </span>
+        ))}
+        <span className="flex shrink-0 items-center gap-1 max-md:hidden [@media(hover:none)]:hidden">
+          {sep}
+          <span className="px-1.5 text-faint">this branch</span>
+        </span>
+      </div>
+      <button type="button" onClick={onUp} className="tap shrink-0 rounded-[6px] px-2 py-1 font-medium text-accent hover:bg-surface-2">
+        Up<span className="max-[359px]:hidden"> one level</span> <span className="keyhint font-mono text-meta text-faint">Z</span>
+      </button>
+    </nav>
+  );
+}
+
+const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
 
 function ViewToggle({
   on,
@@ -313,7 +404,7 @@ type RowCommon = {
   inks: (seed: number) => string;
 };
 
-function Rails({ rails, index, lit, inks }: RowCommon & { rails: Rail[] }) {
+function Rails({ rails, index, lit, inks, cy = CY }: RowCommon & { rails: Rail[]; cy?: number }) {
   return (
     <>
       {rails.map((r) => {
@@ -342,19 +433,18 @@ function Rails({ rails, index, lit, inks }: RowCommon & { rails: Rail[] }) {
         }
         // An elbow lights up only into the node on the path; for an
         // earlier sibling, only the line running past it does.
-        const to = PAD + (r.level + 1) * IND;
         return (
           <span key={`e${r.level}`}>
             <span
               aria-hidden
               className={cn("rail-elbow", state === 1 && "branch-hot")}
-              style={{ ...style, left: x, top: 0, height: CY + 1, width: Math.max(8, to - x - 6) }}
+              style={{ ...style, left: x, top: 0, height: cy + 1, width: elbowW }}
             />
             {r.continues && (
               <span
                 aria-hidden
                 className={cn("rail", state === 2 && "branch-hot")}
-                style={{ ...style, left: x, top: state === 2 ? 0 : CY - 2, bottom: 0 }}
+                style={{ ...style, left: x, top: state === 2 ? 0 : cy - 2, bottom: 0 }}
               />
             )}
           </span>
@@ -390,7 +480,7 @@ function TreeRow({
       ref={(el) => {
         if (el) refs.set(row.node.hash, el);
       }}
-      className="relative scroll-mt-20 scroll-mb-24"
+      className="relative scroll-mt-[calc(var(--pinned)+16px)] scroll-mb-24"
       style={{ "--row": index } as CSSProperties}
       onPointerEnter={() => onHover(true)}
     >
@@ -400,10 +490,10 @@ function TreeRow({
         onClick={onFocus}
         onKeyDown={() => {}}
         className={cn(
-          "group/trow relative flex gap-3 pt-3 pr-5 pb-1 transition-colors",
+          "group/trow relative flex gap-3 pt-3 pr-(--gutter) pb-1 transition-colors",
           focused ? "bg-sel" : "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_45%,transparent)]",
         )}
-        style={{ paddingLeft: PAD + row.depth * IND }}
+        style={{ paddingLeft: indent(row.depth) }}
       >
         {t ? <Avatar feed={t.feed} size={AV} /> : <Missing />}
         <div className="min-w-0 flex-1 pb-1">
@@ -425,7 +515,7 @@ function TreeRow({
                     e.stopPropagation();
                     onFold(true);
                   }}
-                  className="mt-0.5 opacity-0 transition-opacity group-hover/trow:opacity-100 focus-visible:opacity-100"
+                  className="mt-0.5 opacity-0 transition-opacity group-hover/trow:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                 >
                   <FoldVertical className="size-4" strokeWidth={1.75} />
                 </IconButton>
@@ -478,16 +568,20 @@ function Missing() {
 function MoreRow({ row, index, lit, inks, onZoom }: RowCommon & { row: Extract<Row, { kind: "more" }>; onZoom: () => void }) {
   return (
     <div className="relative" style={{ "--row": index } as CSSProperties}>
-      <Rails rails={row.rails} index={index} lit={lit} inks={inks} />
-      <div style={{ paddingLeft: PAD + row.depth * IND }} className="py-2 pr-5">
+      {/* The elbow meets the button's middle: py-2 plus half of h-8. */}
+      <Rails rails={row.rails} index={index} lit={lit} inks={inks} cy={8 + 16} />
+      <div style={{ paddingLeft: indent(row.depth) }} className="py-2 pr-(--gutter)">
         <button
           type="button"
           onClick={onZoom}
-          className="flex h-8 items-center gap-2 rounded-[8px] border border-line-strong px-3 text-small font-medium text-fg transition-colors hover:border-accent/60 hover:bg-surface"
+          className="flex h-8 max-w-full items-center gap-2 rounded-[8px] border border-line-strong px-3 text-small font-medium whitespace-nowrap text-fg transition-colors hover:border-accent/60 hover:bg-surface"
         >
-          <ZoomIn className="size-4 text-accent" strokeWidth={1.75} />
-          {row.hidden} more {row.hidden === 1 ? "reply" : "replies"} in this branch
-          <span className="font-mono text-meta text-faint">z</span>
+          <ZoomIn className="size-4 shrink-0 text-accent" strokeWidth={1.75} />
+          <span className="truncate">
+            {row.hidden} more {row.hidden === 1 ? "reply" : "replies"}
+            <span className="max-md:hidden"> in this branch</span>
+          </span>
+          <span className="keyhint font-mono text-meta text-faint">z</span>
         </button>
       </div>
     </div>
@@ -525,7 +619,7 @@ function FlatRow({
       onClick={onFocus}
       onKeyDown={() => {}}
       className={cn(
-        "flex scroll-mt-20 scroll-mb-24 gap-3 border-b border-line px-5 pt-3 pb-1",
+        "flex scroll-mt-[calc(var(--pinned)+16px)] scroll-mb-24 gap-3 border-b border-line px-(--gutter) pt-3 pb-1",
         focused ? "bg-sel" : "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_45%,transparent)]",
       )}
     >

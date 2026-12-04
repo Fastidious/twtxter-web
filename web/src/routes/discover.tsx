@@ -22,7 +22,7 @@ function Discover() {
   return (
     <>
       <PageHeader title="Discover" />
-      <section className="border-b border-line px-5 py-5">
+      <section className="border-b border-line px-(--gutter) py-5">
         <h2 className="font-semibold text-fg">Follow a feed by its address</h2>
         <p className="mt-0.5 text-small text-muted">Any twtxt.txt over https, Gemini or Gopher.</p>
         <form
@@ -54,8 +54,8 @@ function Discover() {
         {error && <p className="mt-2 text-small text-error">{error}</p>}
       </section>
 
-      <h2 className="px-5 pt-5 pb-1 font-semibold text-fg">Followed by people you follow</h2>
-      <p className="px-5 pb-2 text-small text-muted">Found in the follow lists of feeds you read, most shared first.</p>
+      <h2 className="px-(--gutter) pt-5 pb-1 font-semibold text-fg">Followed by people you follow</h2>
+      <p className="px-(--gutter) pb-2 text-small text-muted">Found in the follow lists of feeds you read, most shared first.</p>
       {list.isPending ? (
         <div className="flex justify-center py-12">
           <Spinner />
@@ -69,7 +69,7 @@ function Discover() {
       ) : (
         <ul className="divide-y divide-line">
           {list.data.map((s) => (
-            <li key={s.feed.url} className="flex gap-3.5 px-5 py-4">
+            <li key={s.feed.url} className="flex gap-3.5 px-(--gutter) py-4">
               <Avatar feed={s.feed} size={42} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-3">

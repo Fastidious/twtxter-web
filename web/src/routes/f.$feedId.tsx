@@ -44,7 +44,7 @@ function Profile() {
       <PageHeader title={f.nick} sub={`${f.twts} twts`} back />
       <Header feed={f} />
       {problems[f.status] && (
-        <p className="flex items-start gap-2.5 border-b border-line bg-[color-mix(in_oklab,var(--tx-warn)_8%,transparent)] px-5 py-3 text-small text-fg">
+        <p className="flex items-start gap-2.5 border-b border-line bg-[color-mix(in_oklab,var(--tx-warn)_8%,transparent)] px-(--gutter) py-3 text-small text-fg">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={2} />
           <span>
             {problems[f.status]}
@@ -52,7 +52,7 @@ function Profile() {
           </span>
         </p>
       )}
-      <div className="flex items-center border-b border-line px-5 py-2.5">
+      <div className="flex items-center border-b border-line px-(--gutter) py-2.5">
         <Segmented
           label="Show"
           value={tab}
@@ -84,7 +84,7 @@ function Header({ feed: f }: { feed: Feed }) {
   const mute = useMute();
   const following = f.sub === "follow";
   return (
-    <section className="relative border-b border-line px-5 pt-6 pb-5">
+    <section className="relative border-b border-line px-(--gutter) pt-6 pb-5">
       <div className="flex items-start gap-5">
         <Avatar feed={f} size={88} />
         <div className="min-w-0 flex-1 pt-1">
@@ -192,7 +192,7 @@ function RawFeed({ id }: { id: number }) {
   }
   const lines = (raw.data ?? "").split("\n");
   return (
-    <pre className="overflow-x-auto px-5 py-4 font-mono text-[12.5px] leading-[1.7] text-fg">
+    <pre className="overflow-x-auto px-(--gutter) py-4 font-mono text-[12.5px] leading-[1.7] text-fg">
       {lines.map((line, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: lines of a file
         <div key={i} className={line.startsWith("#") ? "text-faint" : undefined}>

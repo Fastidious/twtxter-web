@@ -92,6 +92,26 @@
   }
 }
 
+/* On touch screens, a hit area of at least 44x44 around a small control,
+   without changing the layout. */
+@utility tap {
+  position: relative;
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: min(0px, calc((100% - 44px) / 2)) min(0px, calc((100% - 44px) / 2));
+    }
+  }
+}
+
+/* Keyboard hints mean nothing without a keyboard: hidden on touch screens. */
+@utility keyhint {
+  @media (hover: none) {
+    display: none;
+  }
+}
+
 @layer components {
   /* Generated avatars are 8x8 pixel art: keep their edges hard. */
   .pixelated {

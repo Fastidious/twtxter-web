@@ -27,7 +27,7 @@ function SearchPage() {
           e.preventDefault();
           navigate({ to: "/search", search: { q: draft.trim() || undefined } });
         }}
-        className="border-b border-line px-5 py-4"
+        className="border-b border-line px-(--gutter) py-4"
       >
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-faint" strokeWidth={2} />
@@ -48,14 +48,18 @@ function SearchPage() {
       {!q ? (
         <div className="px-6 py-16">
           <Empty title="Search twts">
-            Type and press <Kbd>enter</Kbd>. Press <Kbd>/</Kbd> anywhere to come back here.
+            Search the text of every twt this pod has seen.
+            <span className="keyhint">
+              {" "}
+              Press <Kbd>/</Kbd> anywhere to come back here.
+            </span>
           </Empty>
         </div>
       ) : results.isPending ? (
         <ListSkeleton />
       ) : results.data?.items.length ? (
         <>
-          <p className="px-5 pt-3 pb-1 text-small text-faint">
+          <p className="px-(--gutter) pt-3 pb-1 text-small text-faint">
             {results.data.items.length} {results.data.items.length === 1 ? "twt" : "twts"} match “{q}”
           </p>
           <div className="divide-y divide-line">

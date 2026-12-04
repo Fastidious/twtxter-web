@@ -42,7 +42,7 @@ export function HeldNote({ until }: { until: number }) {
       <span className="text-muted">
         Not published yet. Sends in <span className="font-mono tabular-nums text-accent">{countdown(until)}</span>
       </span>
-      <button type="button" onClick={() => release.mutate()} className="font-medium text-accent hover:underline underline-offset-4">
+      <button type="button" onClick={() => release.mutate()} className="tap font-medium text-accent hover:underline underline-offset-4">
         Send now
       </button>
     </div>
@@ -72,7 +72,7 @@ export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, s
       onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && activate()}
       tabIndex={-1}
       className={cn(
-        "group/row relative flex scroll-mt-16 scroll-mb-4 cursor-pointer gap-3.5 px-5 pt-3.5 pb-2 outline-none transition-colors duration-150",
+        "group/row relative flex scroll-mt-16 scroll-mb-4 cursor-pointer gap-3.5 px-(--gutter) pt-3.5 pb-2 outline-none transition-colors duration-150",
         "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_55%,transparent)]",
         selected && "bg-sel hover:bg-sel",
       )}
@@ -135,7 +135,7 @@ export const ConversationRow = forwardRef<HTMLElement, { conv: Conversation; sel
       ) : null;
     if (!conv.root) {
       return (
-        <article ref={ref} className="px-5 py-3">
+        <article ref={ref} className="px-(--gutter) py-3">
           <div className="rounded-[10px] border border-dashed border-line-strong px-3.5 py-3 text-small text-muted">
             A conversation that starts with a twt we haven't seen. <span className="font-mono text-faint">#{conv.rootHash}</span>
           </div>
@@ -150,7 +150,7 @@ export const ConversationRow = forwardRef<HTMLElement, { conv: Conversation; sel
 /** Where the viewer stopped reading. */
 export function Divider({ count }: { count: number }) {
   return (
-    <div role="separator" className="flex items-center gap-3 px-5 py-2">
+    <div role="separator" className="flex items-center gap-3 px-(--gutter) py-2">
       <span className="h-px flex-1 bg-[color-mix(in_oklab,var(--tx-unread)_45%,transparent)]" />
       <span className="text-small font-medium text-unread">{count} new since you left</span>
       <span className="h-px w-8 bg-[color-mix(in_oklab,var(--tx-unread)_45%,transparent)]" />
