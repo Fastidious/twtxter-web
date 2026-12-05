@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -33,6 +34,7 @@ type Config struct {
 	TrustedProxies []string `toml:"trusted_proxies"`
 
 	Fetch Fetch `toml:"fetch"`
+	Sync  Sync  `toml:"sync"`
 
 	// Filled by Finish.
 	Public  *url.URL       `toml:"-"`
@@ -49,11 +51,39 @@ type Fetch struct {
 	Private []netip.Prefix `toml:"-"`
 }
 
+// Sync configures fetching the feeds people on the pod follow.
+type Sync struct {
+	// Interval is how often each feed is fetched, however many people
+	// follow it. A feed's "# refresh" can only make it longer.
+	Interval Duration `toml:"interval"`
+	// Contact is how a feed's owner reaches whoever runs the pod, sent in
+	// the User-Agent once several people here follow the feed: an email
+	// address or a URL. The pod's own URL by default.
+	Contact string `toml:"contact"`
+}
+
+// Duration is a time.Duration written as a string, such as "5m".
+type Duration struct{ time.Duration }
+
+// UnmarshalText reads "90s", "5m", "1h".
+func (d *Duration) UnmarshalText(b []byte) error {
+	v, err := time.ParseDuration(string(b))
+	if err != nil {
+		return err
+	}
+	d.Duration = v
+	return nil
+}
+
+// MinInterval is the shortest sync interval a pod may use.
+const MinInterval = 10 * time.Second
+
 // Defaults.
 const (
-	DefaultListen  = "127.0.0.1:8080"
-	DefaultDataDir = "data"
-	DefaultName    = "twtxter"
+	DefaultInterval = 5 * time.Minute
+	DefaultListen   = "127.0.0.1:8080"
+	DefaultDataDir  = "data"
+	DefaultName     = "twtxter"
 )
 
 // Load reads the file at path, rejecting keys it doesn't know, so a typo
@@ -96,6 +126,12 @@ func (c *Config) Finish() error {
 	if c.Name == "" {
 		c.Name = DefaultName
 	}
+	if c.Sync.Interval.Duration == 0 {
+		c.Sync.Interval.Duration = DefaultInterval
+	}
+	if c.Sync.Interval.Duration < MinInterval {
+		return fmt.Errorf("sync.interval %s: at least %s", c.Sync.Interval.Duration, MinInterval)
+	}
 	if c.TrustedProxies == nil {
 		c.TrustedProxies = []string{"127.0.0.1", "::1"}
 	}
@@ -122,6 +158,9 @@ func (c *Config) Finish() error {
 	}
 	c.Public = u
 	c.PublicURL = u.String()
+	if c.Sync.Contact == "" {
+		c.Sync.Contact = c.PublicURL
+	}
 
 	if c.Proxies, err = prefixes(c.TrustedProxies); err != nil {
 		return fmt.Errorf("trusted_proxies: %w", err)

@@ -87,6 +87,12 @@ func (s *Store) SetAdmin(ctx context.Context, id int64, admin bool) error {
 }
 
 // SetInviteQuota sets how many more people an account may invite.
+// SetFollowsPublic says whether others may know whom a user follows: the
+// feeds they follow, through the pod's User-Agent and whoFollows.
+func (s *Store) SetFollowsPublic(ctx context.Context, id int64, public bool) error {
+	return s.exec1(ctx, "UPDATE users SET follows_public = ? WHERE id = ?", public, id)
+}
+
 func (s *Store) SetInviteQuota(ctx context.Context, id int64, n int) error {
 	return s.exec1(ctx, "UPDATE users SET invite_quota = ? WHERE id = ?", max(0, n), id)
 }

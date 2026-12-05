@@ -1,0 +1,214 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+)
+
+// twoUsers is a store with ada and bob, each with a local feed.
+func twoUsers(t *testing.T) (*Store, User, User) {
+	t.Helper()
+	s := open(t, t.TempDir())
+	ctx := context.Background()
+	if err := s.SetKV(ctx, SetupTokenKey, []byte("tok")); err != nil {
+		t.Fatal(err)
+	}
+	ada, err := s.Setup(ctx, []byte("tok"), "ada", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateInvite(ctx, []byte("code"), ada, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	bob, err := s.Join(ctx, []byte("code"), "bob", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []User{ada, bob} {
+		url := "https://pod.test/~" + u.Nick + "/twtxt.txt"
+		if _, err := s.EnsureLocalFeed(ctx, u.ID, url, url, u.Nick, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s, ada, bob
+}
+
+func newTwt(hash string, at time.Time, text, parent string, mentions ...string) NewTwt {
+	return NewTwt{Hash: hash, Version: 1, Created: at, TsRaw: at.Format(time.RFC3339), Text: text, Parent: parent, Mentions: mentions}
+}
+
+func (s *Store) unreadHashes(t *testing.T, userID int64) map[string]bool {
+	t.Helper()
+	rows, err := s.r.Query("SELECT t.hash FROM unread x JOIN twts t ON t.id = x.twt_id WHERE x.user_id = ?", userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var h string
+		rows.Scan(&h)
+		out[h] = true
+	}
+	return out
+}
+
+func keys(m map[string]bool) string { return fmt.Sprint(m) }
+
+// What's unread is what reached someone after they were there to see it:
+// a feed's history arrives read, but for recent mentions and replies.
+func TestUnread(t *testing.T) {
+	s, ada, bob := twoUsers(t)
+	ctx := context.Background()
+	now := time.Now().Truncate(time.Second)
+	f, err := s.EnsureFeed(ctx, "https://zed.example/twtxt.txt", "https://zed.example/twtxt.txt", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Subscribe(ctx, ada.ID, f.ID, "zed", now); err != nil {
+		t.Fatal(err)
+	}
+	adaURL := "https://pod.test/~ada/twtxt.txt"
+	bobURL := "https://pod.test/~bob/twtxt.txt"
+	var feed []NewTwt // a fetch is the whole feed
+	apply := func(first bool, twts ...NewTwt) Applied {
+		t.Helper()
+		feed = append(feed, twts...)
+		a, err := s.ApplyFeed(ctx, f.ID, FeedMeta{Nick: "zed"}, feed, Fetched{Body: []byte("x"), At: now, Next: now.Add(time.Hour), First: first})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	// Ada's own twt, for zed to answer.
+	own, _ := s.LocalFeed(ctx, ada.ID)
+	if _, err := s.ApplyFeed(ctx, own.ID, FeedMeta{Nick: "ada"}, []NewTwt{newTwt("adaown", now.Add(-30*24*time.Hour), "hello", "")},
+		Fetched{Body: []byte("x"), At: now, Next: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	old, recent := now.Add(-30*24*time.Hour), now.Add(-time.Hour)
+	apply(true,
+		newTwt("old", old, "an old twt", ""),
+		newTwt("oldmention", old, "@ada long ago", "", adaURL),
+		newTwt("recentmention", recent, "@ada lately", "", adaURL),
+		newTwt("recentreply", recent, "(#adaown) a reply", "adaown"),
+		newTwt("bobmention", recent, "@bob lately", "", bobURL),
+	)
+	got := s.unreadHashes(t, ada.ID)
+	if len(got) != 2 || !got["recentmention"] || !got["recentreply"] {
+		t.Errorf("ada after the first fetch: %s, want the recent mention and reply", keys(got))
+	}
+	// Bob doesn't follow zed, but a recent mention reaches him anyway; and
+	// ada's twt, in the Pod view.
+	if got := s.unreadHashes(t, bob.ID); len(got) != 2 || !got["bobmention"] || !got["adaown"] {
+		t.Errorf("bob after the first fetch: %s", keys(got))
+	}
+
+	// Later fetches are news for followers.
+	apply(false, newTwt("news", now, "something new", ""))
+	if got := s.unreadHashes(t, ada.ID); !got["news"] {
+		t.Errorf("a new twt isn't unread for its follower: %s", keys(got))
+	}
+	if got := s.unreadHashes(t, bob.ID); got["news"] {
+		t.Error("a new twt is unread for someone who doesn't follow it")
+	}
+	n, err := s.Unread(ctx, List{UserID: ada.ID, View: "timeline"})
+	if err != nil || n != 3 {
+		t.Errorf("ada's timeline unread = %d %v, want 3", n, err)
+	}
+	if n, _ := s.Unread(ctx, List{UserID: ada.ID, View: "mentions"}); n != 2 {
+		t.Errorf("ada's mentions unread = %d, want 2", n)
+	}
+
+	// Reading, unreading, and marking a view read.
+	changed, err := s.SetRead(ctx, ada.ID, []string{"news", "old"}, true)
+	if err != nil || len(changed) != 1 || changed[0] != "news" {
+		t.Errorf("read news and old: %v %v, want only news to change", changed, err)
+	}
+	if changed, _ := s.SetRead(ctx, ada.ID, []string{"old"}, false); len(changed) != 1 {
+		t.Errorf("unread old: %v", changed)
+	}
+	marked, err := s.MarkListRead(ctx, List{UserID: ada.ID, View: "mentions"})
+	if err != nil || len(marked) != 2 {
+		t.Errorf("mark mentions read: %v %v", marked, err)
+	}
+	if got := s.unreadHashes(t, ada.ID); len(got) != 1 || !got["old"] {
+		t.Errorf("after marking mentions read: %s", keys(got))
+	}
+
+	// Unfollowing drops what was news, but not mentions.
+	apply(false, newTwt("news2", now.Add(time.Second), "more", ""), newTwt("mention2", now.Add(time.Second), "@ada again", "", adaURL))
+	if err := s.Unsubscribe(ctx, ada.ID, f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.unreadHashes(t, ada.ID); len(got) != 1 || !got["mention2"] {
+		t.Errorf("after unfollowing: %s, want only the mention", keys(got))
+	}
+
+	// Marks: read is "not unread".
+	tw, _ := s.TwtByHash(ctx, "mention2")
+	tw2, _ := s.TwtByHash(ctx, "news2")
+	m, err := s.MarksOf(ctx, ada.ID, []int64{tw.ID, tw2.ID})
+	if err != nil || m.Read[tw.ID] || !m.Read[tw2.ID] {
+		t.Errorf("marks: %+v %v", m, err)
+	}
+}
+
+// Replies find their conversation's root whichever order they arrive in,
+// and twts that leave a feed stop being shown.
+func TestRootsAndPresence(t *testing.T) {
+	s, ada, _ := twoUsers(t)
+	ctx := context.Background()
+	now := time.Now().Truncate(time.Second)
+	f, _ := s.EnsureFeed(ctx, "https://zed.example/twtxt.txt", "https://zed.example/twtxt.txt", now)
+	g, _ := s.EnsureFeed(ctx, "https://yan.example/twtxt.txt", "https://yan.example/twtxt.txt", now)
+	for _, id := range []int64{f.ID, g.ID} {
+		s.Subscribe(ctx, ada.ID, id, "", now)
+	}
+	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
+	fetched := Fetched{Body: []byte("x"), At: now, Next: now}
+	// The reply to the reply arrives first, from another feed.
+	if _, err := s.ApplyFeed(ctx, g.ID, FeedMeta{}, []NewTwt{newTwt("c", at(3), "(#b) c", "b")}, fetched); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyFeed(ctx, f.ID, FeedMeta{}, []NewTwt{
+		newTwt("b", at(2), "(#a) b", "a"),
+		newTwt("a", at(1), "a", ""),
+	}, fetched); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{"a", "b", "c"} {
+		tw, err := s.TwtByHash(ctx, h)
+		if err != nil || tw.Root != "a" {
+			t.Errorf("%s: root %q %v, want a", h, tw.Root, err)
+		}
+	}
+	th, _ := s.Thread(ctx, "a", ada.ID)
+	if len(th) != 3 {
+		t.Errorf("thread has %d twts", len(th))
+	}
+	rc, _ := s.ReplyCounts(ctx, []string{"a", "b", "c"})
+	if rc["a"] != 2 || rc["b"] != 1 || rc["c"] != 0 {
+		t.Errorf("reply counts %v", rc)
+	}
+
+	// b is deleted from its feed: not shown, its hash still threads.
+	a, err := s.ApplyFeed(ctx, f.ID, FeedMeta{}, []NewTwt{newTwt("a", at(1), "a", "")}, fetched)
+	if err != nil || a.Gone != 1 || len(a.New) != 0 {
+		t.Fatalf("refetch without b: %+v %v", a, err)
+	}
+	ts, _, _ := s.Twts(ctx, List{UserID: ada.ID, View: "timeline"})
+	for _, tw := range ts {
+		if tw.Hash == "b" {
+			t.Error("a twt gone from its feed is still in the timeline")
+		}
+	}
+	// And it comes back.
+	a, _ = s.ApplyFeed(ctx, f.ID, FeedMeta{}, []NewTwt{newTwt("a", at(1), "a", ""), newTwt("b", at(2), "(#a) b", "a")}, fetched)
+	if ts, _, _ := s.Twts(ctx, List{UserID: ada.ID, View: "timeline"}); len(ts) != 3 || len(a.New) != 0 {
+		t.Errorf("after b came back: %d twts, %d new", len(ts), len(a.New))
+	}
+}
