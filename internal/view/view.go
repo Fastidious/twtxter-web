@@ -283,10 +283,10 @@ func (p *Presenter) twts(ctx context.Context, v Viewer, ts []store.Twt, withEmbe
 		if t.Held && own {
 			tw.State.Held = held
 		}
-		if s := twtxt.SubjectOf(t.Text); s != nil {
-			tw.Subject = &api.Subject{Hash: s.Hash, Text: s.Text}
+		if s := twtxt.SubjectOf(t.Text); s != nil && s.Hash != "" {
+			tw.Subject = &api.Subject{Hash: s.Hash}
 		}
-		prefix, _ := twtxt.SplitAddressing(t.Text)
+		prefix, _ := richtext.Addressing(t.Text)
 		for _, m := range twtxt.MentionsOf(prefix) {
 			tw.To = append(tw.To, p.mentionRef(n, v, m, feeds))
 		}

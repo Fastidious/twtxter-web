@@ -485,10 +485,10 @@ func (w *world) dto(t *twt, sessionEnd time.Time, marks map[string]bool) mockTwt
 			Own: own, Present: true, Archived: t.archived,
 		},
 	}
-	if t.subject != nil {
-		out.Subject = &api.Subject{Hash: t.subject.Hash, Text: t.subject.Text}
+	if t.subject != nil && t.subject.Hash != "" {
+		out.Subject = &api.Subject{Hash: t.subject.Hash}
 	}
-	prefix, _ := twtxt.SplitAddressing(t.text)
+	prefix, _ := richtext.Addressing(t.text)
 	for _, m := range twtxt.MentionsOf(prefix) {
 		out.To = append(out.To, w.refFor(m))
 	}

@@ -29,8 +29,18 @@ func Build(toks []twtxt.Token, r Resolver) []api.Block {
 	return []api.Block{}
 }
 
-// Body is the rich text of a twt without its addressing (the subject and the
-// mentions a reply starts with, see twtxt.SplitAddressing).
+// Addressing separates a reply's addressing (its subject and the mentions
+// around it) from its body, as twtxt.SplitAddressing does. Only a subject
+// with a hash makes a reply, as ingest threads twts: a free-text one, such
+// as "(This is a test.)", answers no twt, so the whole twt is body.
+func Addressing(raw string) (prefix, body string) {
+	if s := twtxt.SubjectOf(raw); s == nil || s.Hash == "" {
+		return "", raw
+	}
+	return twtxt.SplitAddressing(raw)
+}
+
+// Body is the rich text of a twt without its addressing (see Addressing).
 func Body(raw string, r Resolver) []api.Block {
 	return Build(bodyTokens(raw), r)
 }
@@ -53,10 +63,11 @@ const shield = "x"
 
 // bodyTokens tokenizes a twt without its addressing. ParseText takes a
 // parenthesized group at the start of what it reads for the subject, but a
-// body's subject went with the addressing: in "(#hash) (an aside)" the
-// aside is the whole message, and a second search would swallow it.
+// body has none: a reply's went with the addressing, so in "(#hash) (an
+// aside)" the aside is the whole message, and a free-text subject is part
+// of the body.
 func bodyTokens(raw string) []twtxt.Token {
-	_, body := twtxt.SplitAddressing(raw)
+	_, body := Addressing(raw)
 	if twtxt.SubjectOf(body) == nil {
 		return twtxt.ParseText(body).Tokens
 	}

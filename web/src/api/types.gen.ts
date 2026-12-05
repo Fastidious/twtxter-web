@@ -339,14 +339,11 @@ export interface FeedRef {
   bot?: boolean;
 }
 /**
- * Subject is what a reply answers: the hash of the twt it threads under.
+ * Subject is what a reply answers: the hash of the twt it threads under. A
+ * free-text subject, which answers no twt, is left in the body instead.
  */
 export interface Subject {
-  hash?: string;
-  /**
-   * Text is set instead of Hash for the rare free-text subject.
-   */
-  text?: string;
+  hash: string;
 }
 /**
  * Held is set on the viewer's own twts that are waiting to be published.

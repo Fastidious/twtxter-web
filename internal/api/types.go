@@ -28,11 +28,10 @@ type FeedRef struct {
 	Bot bool `json:"bot,omitempty"`
 }
 
-// Subject is what a reply answers: the hash of the twt it threads under.
+// Subject is what a reply answers: the hash of the twt it threads under. A
+// free-text subject, which answers no twt, is left in the body instead.
 type Subject struct {
-	Hash string `json:"hash,omitempty"`
-	// Text is set instead of Hash for the rare free-text subject.
-	Text string `json:"text,omitempty"`
+	Hash string `json:"hash"`
 }
 
 // Held is set on the viewer's own twts that are waiting to be published.

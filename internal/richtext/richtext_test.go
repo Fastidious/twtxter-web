@@ -85,6 +85,29 @@ func TestReplyThatIsAnAside(t *testing.T) {
 	}
 }
 
+// A free-text subject answers no twt: it stays in the body, and the mentions
+// around it are the body's too, not a reply's addressing.
+func TestFreeTextSubjectIsBody(t *testing.T) {
+	raw := "(This is a test. Will this work as it should?)"
+	if p, _ := Addressing(raw); p != "" {
+		t.Errorf("prefix = %q", p)
+	}
+	body := Body(raw, testResolver{})
+	if j := js(t, body); j != `[{"t":"p","c":[{"t":"text","v":"(This is a test. Will this work as it should?)"}]}]` {
+		t.Errorf("body = %s", j)
+	}
+	if s := Snippet(raw, nil); s != raw {
+		t.Errorf("snippet = %q", s)
+	}
+	raw = "@<lyse https://lyse.example/twtxt.txt> (re: lunch) Pizza?"
+	if p, _ := Addressing(raw); p != "" {
+		t.Errorf("prefix = %q", p)
+	}
+	if j := js(t, Body(raw, testResolver{})); j != `[{"t":"p","c":[{"t":"mention","nick":"lyse","url":"https://lyse.example/twtxt.txt"},{"t":"text","v":" (re: lunch) Pizza?"}]}]` {
+		t.Errorf("body = %s", j)
+	}
+}
+
 // The client maps over the body, every paragraph and every list item, so
 // none of them may come out as JSON null.
 func TestNoNulls(t *testing.T) {
