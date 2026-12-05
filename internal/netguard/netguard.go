@@ -53,7 +53,8 @@ func mustPrefixes(ss ...string) []netip.Prefix {
 
 // Guard decides which addresses the pod may connect to.
 type Guard struct {
-	allow []netip.Prefix
+	allow    []netip.Prefix
+	resolver *net.Resolver // nil: the system's; tests bring their own DNS
 }
 
 // New returns a Guard that also allows the given private prefixes, for
@@ -99,7 +100,7 @@ func (g *Guard) Control(network, address string, _ syscall.RawConn) error {
 
 // Dialer returns a dialer that only connects where Check allows.
 func (g *Guard) Dialer() *net.Dialer {
-	return &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: g.Control}
+	return &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: g.Control, Resolver: g.resolver}
 }
 
 // DialContext dials only where Check allows; for protocols that bring
