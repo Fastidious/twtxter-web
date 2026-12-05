@@ -204,6 +204,9 @@ function ProfileForm({ profile }: { profile: Profile }) {
                 value={l.url}
                 placeholder="https://"
                 inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 onChange={(e) => setLink(i, { url: e.target.value })}
                 className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 pointer-coarse:text-read"
               />
@@ -428,6 +431,7 @@ function AddDomainDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
           autoFocus
           error={fields.host}
           inputMode="url"
+          verbatim
         />
         <TextField
           label="Feed path"
@@ -435,6 +439,7 @@ function AddDomainDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
           onChange={setPath}
           placeholder="/twtxt.txt"
           error={fields.path}
+          verbatim
           hint="Where on the domain your feed lives. Moving an existing feed here? Use its path, so its twts keep their hashes."
         />
         <FormError>{message}</FormError>
@@ -529,6 +534,7 @@ function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           placeholder="https://example.com/twtxt.txt"
           autoFocus
           inputMode="url"
+          verbatim
           error={fields.url}
           disabled={running || p?.stage === "done"}
           hint="Its first # url stays its identity; this pod's address is added after it."

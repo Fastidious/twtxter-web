@@ -615,6 +615,7 @@ function AddPodDomain({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           autoFocus
           error={fields.host}
           inputMode="url"
+          verbatim
           hint="Point it at the pod first. Everyone here can then serve their feed there, at /~nick/twtxt.txt."
         />
         <FormError>{message}</FormError>

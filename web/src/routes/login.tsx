@@ -71,9 +71,7 @@ function LoginPage() {
           value={nick}
           onChange={setNick}
           autoComplete={passkeys ? "username webauthn" : "username"}
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
+          verbatim
           autoFocus
           required
         />

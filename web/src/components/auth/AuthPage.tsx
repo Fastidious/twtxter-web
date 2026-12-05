@@ -39,14 +39,18 @@ type FieldProps = Omit<ComponentProps<"input">, "onChange"> & {
   keepHint?: boolean;
   error?: string;
   onChange: (v: string) => void;
+  /** Typed exactly: no capital to start, no autocorrect or spellcheck, as for a nick or an address. Passwords always are. */
+  verbatim?: boolean;
 };
 
 /** A labelled input, its hint, and what's wrong with it. */
-export function TextField({ label, hint: hintIn, keepHint, error, onChange, type = "text", className, ...props }: FieldProps) {
+export function TextField({ label, hint: hintIn, keepHint, error, onChange, type = "text", verbatim, className, ...props }: FieldProps) {
   const id = useId();
   const hint = error && !keepHint ? undefined : hintIn;
   const [shown, setShown] = useState(false);
   const password = type === "password";
+  // A password too: shown, it's a text field, which phones would capitalize and correct.
+  const exact = verbatim || password ? ({ autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const) : {};
   const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ") || undefined;
   return (
     <div className={className}>
@@ -67,6 +71,7 @@ export function TextField({ label, hint: hintIn, keepHint, error, onChange, type
             error ? "border-error" : "border-line-strong",
             password && "pr-12",
           )}
+          {...exact}
           {...props}
         />
         {password && (
@@ -130,9 +135,7 @@ export function AccountFields({
         value={nick}
         onChange={(v) => onNick(v.toLowerCase())}
         autoComplete="username"
-        autoCapitalize="none"
-        autoCorrect="off"
-        spellCheck={false}
+        verbatim
         maxLength={32}
         required
         error={errors.nick}
