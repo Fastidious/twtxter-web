@@ -367,7 +367,10 @@ export class MockDB {
     // The pod re-encodes WebP as JPEG (Go has no WebP encoder).
     const ext = file.type === "image/png" ? "png" : file.type === "image/gif" ? "gif" : "jpg";
     const id = randomHash() + randomHash();
-    const u = { id, url: `${location.origin}/media/${id}.${ext}`, type: ext === "jpg" ? "image/jpeg" : `image/${ext}`, width, height };
+    // Without a service worker nothing answers an <img> asking for /media,
+    // so the twt points at the file itself.
+    const url = "serviceWorker" in navigator ? `${location.origin}/media/${id}.${ext}` : URL.createObjectURL(file);
+    const u = { id, url, type: ext === "jpg" ? "image/jpeg" : `image/${ext}`, width, height };
     this.uploads.set(id, { ...u, blob: file });
     return u;
   }

@@ -11,7 +11,7 @@ LDFLAGS   := -s -w $(if $(VERSION),-X main.version=$(VERSION))
 TWTXTER   ?= ../twtxter
 
 .DEFAULT_GOAL := build
-.PHONY: help work web-deps web types mocksnap emoji build dev-mock prototype check test vet fmt fmt-check lint clean
+.PHONY: help work web-deps web types mocksnap emoji build dev-mock dev-phone prototype check test vet fmt fmt-check lint clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -41,6 +41,9 @@ build: ## Build bin/twtxter-web (with the web client if `make web` ran)
 
 dev-mock: web-deps ## Run the web client on the mock API, no Go server
 	$(NPM) --prefix $(WEB) run dev:mock
+
+dev-phone: web-deps ## Like dev-mock, but open to a phone on the same Wi-Fi (it prints the address)
+	$(NPM) --prefix $(WEB) run dev:mock -- --host 0.0.0.0
 
 prototype: web-deps ## Build the static clickable prototype into web/dist-prototype
 	$(NPM) --prefix $(WEB) run build:prototype

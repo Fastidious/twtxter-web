@@ -59,15 +59,18 @@ export function Gallery({ theme, view, onChange }: { theme: Theme; view: View; o
             <Wordmark />
           </Link>
           <h1 className="text-small font-medium text-muted">Design system</h1>
-          <div className="flex flex-wrap gap-2 sm:ml-auto">
+          <div className="flex flex-wrap gap-2 max-sm:w-full sm:ml-auto">
+            {/* Four themes don't fit a phone in one row: two by two there. */}
             <Segmented
               label="Theme"
+              className="max-sm:grid max-sm:w-full max-sm:grid-cols-2"
               value={theme}
               options={themes.map((t) => ({ value: t.id, label: t.name }))}
               onChange={(v) => onChange({ theme: v })}
             />
             <Segmented
               label="Mode"
+              className="max-sm:grid max-sm:w-full max-sm:grid-cols-3"
               value={view}
               options={[
                 { value: "dark", label: "Dark" },
