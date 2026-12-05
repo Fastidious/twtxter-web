@@ -60,6 +60,10 @@ func TestDomains(t *testing.T) {
 	if code := p.ask("feed.example.com"); code != 404 {
 		t.Errorf("ask before verifying: %d", code)
 	}
+	// Relayed by the proxy from someone else, it isn't the proxy asking.
+	if code, _, _ := p.get("/_caddy/ask?domain=pod.test", "X-Forwarded-For", "203.0.113.9"); code != 403 {
+		t.Errorf("ask relayed from elsewhere = %d, want 403", code)
+	}
 	if code := p.ask("pod.test"); code != 200 {
 		t.Errorf("ask for the pod itself: %d", code)
 	}

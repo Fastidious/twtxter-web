@@ -231,10 +231,12 @@ func (s *Server) reconcileDomains(ctx context.Context, userID int64) error {
 
 // caddyAsk tells Caddy which domains to get certificates for: the pod's
 // own and verified custom domains. Only Caddy may ask: loopback or a
-// trusted proxy.
+// trusted proxy, asking for itself. A request it relays carries forwarding
+// headers, and comes from someone else.
 func (s *Server) caddyAsk(w http.ResponseWriter, r *http.Request) {
 	ap, err := netip.ParseAddrPort(r.RemoteAddr)
-	if err != nil || !(ap.Addr().Unmap().IsLoopback() || s.trusted(ap.Addr().Unmap())) {
+	relayed := r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != ""
+	if err != nil || relayed || !(ap.Addr().Unmap().IsLoopback() || s.trusted(ap.Addr().Unmap())) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
