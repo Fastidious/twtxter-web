@@ -1,6 +1,7 @@
 import { delay, HttpResponse, http, sse } from "msw";
-import type { EditRequest, FollowRequest, PostRequest, Problem, Session, Settings } from "@/api/types.gen";
+import type { EditRequest, FollowRequest, PostRequest, Problem, Settings } from "@/api/types.gen";
 import { IMAGE_TYPES, MaxUploadBytes } from "@/lib/attach";
+import { accountHandlers } from "./account";
 import { db } from "./db";
 
 /**
@@ -24,9 +25,7 @@ const notFound = () => problem(404, "not_found", "Not found");
 const before = (req: Request) => new URL(req.url).searchParams.get("before") ?? undefined;
 
 export const handlers = [
-  http.get("/api/session", () =>
-    HttpResponse.json<Session>({ pod: db.snap.pod, user: db.snap.user, settings: db.settings, setupNeeded: false }),
-  ),
+  ...accountHandlers,
   http.put("/api/me/settings", async ({ request }) =>
     HttpResponse.json<Settings>(db.updateSettings((await request.json()) as Partial<Settings>)),
   ),

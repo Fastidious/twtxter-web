@@ -41,9 +41,10 @@ export function setHold(h: HoldState) {
   notify();
 }
 
-export function useLiveEvents(onMention?: (t: Twt) => void) {
+export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
   const qc = useQueryClient();
   useEffect(() => {
+    if (!enabled) return;
     const es = new EventSource("/api/events");
     const on = <T>(name: string, fn: (data: T) => void) =>
       es.addEventListener(name, (e) => {
@@ -80,5 +81,5 @@ export function useLiveEvents(onMention?: (t: Twt) => void) {
       toast(`${t.feed.nick} mentioned you`, { description: t.snippet.slice(0, 120) });
     });
     return () => es.close();
-  }, [qc, onMention]);
+  }, [qc, onMention, enabled]);
 }

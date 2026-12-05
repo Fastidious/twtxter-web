@@ -1,13 +1,36 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
+import { setNonce } from "get-nonce";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { signedOut } from "./api/account";
+import { ApiError } from "./api/client";
+import type { Session } from "./api/types.gen";
 import { bootLook } from "./lib/prefs";
 import { routeTree } from "./routeTree.gen";
+import "sonner/dist/styles.css";
 import "./styles/app.css";
 
+// The session ended (it expired, or was signed out elsewhere): sign in
+// again, coming back here after.
+function onError(e: unknown) {
+  if (!(e instanceof ApiError) || e.code !== "signed_out") return;
+  if (!queryClient.getQueryData<Session>(["session"])?.user) return;
+  signedOut(queryClient);
+  void router.navigate({ to: "/login", search: { next: location.pathname + location.search }, replace: true });
+}
+
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false } },
+  queryCache: new QueryCache({ onError }),
+  mutationCache: new MutationCache({ onError }),
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+      // Asking again won't change the pod's mind about a 4xx.
+      retry: (n, e) => n < 3 && !(e instanceof ApiError && e.problem.status >= 400 && e.problem.status < 500),
+    },
+  },
 });
 
 const router = createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", scrollRestoration: true });
@@ -19,6 +42,10 @@ declare module "@tanstack/react-router" {
 }
 
 async function start() {
+  // The pod's content security policy admits a <style> only with this
+  // page's nonce: Radix's scroll lock adds one while a dialog is open.
+  const nonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content;
+  if (nonce) setNonce(nonce);
   bootLook();
   if (import.meta.env.VITE_MOCK === "1") {
     const { startMocks } = await import("./mocks/start");

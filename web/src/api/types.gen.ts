@@ -369,6 +369,10 @@ export interface User {
   nick: string;
   isAdmin: boolean;
   feed: FeedRef;
+  /**
+   * InviteQuota is how many more people the user may invite; -1 for no
+   * limit (admins).
+   */
   inviteQuota: number /* int */;
 }
 /**
@@ -404,6 +408,86 @@ export interface Session {
    * SetupNeeded is true until the first admin exists.
    */
   setupNeeded: boolean;
+}
+/**
+ * LoginRequest signs in: POST /api/login, answered with the Session.
+ * Errors: 401 bad_credentials, 429 rate_limited.
+ */
+export interface LoginRequest {
+  nick: string;
+  password: string;
+}
+/**
+ * SetupRequest creates the first account, an admin: POST /api/setup,
+ * answered with the Session. The token comes from the setup link the pod
+ * logs when it starts with no accounts. Errors: 403 bad_token,
+ * 409 setup_done, 422 invalid (Fields: nick, password).
+ */
+export interface SetupRequest {
+  token: string;
+  nick: string;
+  password: string;
+}
+/**
+ * JoinRequest creates an account with an invite: POST /api/join, answered
+ * with the Session. Errors: 410 invite_invalid, 409 nick_taken,
+ * 422 invalid (Fields: nick, password).
+ */
+export interface JoinRequest {
+  code: string;
+  nick: string;
+  password: string;
+}
+/**
+ * InviteInfo is what an invite link shows before signing up:
+ * GET /api/invites/{code}. Errors: 404 invite_invalid, 410 invite_used,
+ * invite_revoked or invite_expired.
+ */
+export interface InviteInfo {
+  inviter: string;
+  expiresAt: number /* int64 */;
+  pod: Pod;
+}
+/**
+ * Invite is one of the viewer's invites. GET /api/me/invites lists them;
+ * POST /api/me/invites makes one (403 no_invites when none are left);
+ * DELETE /api/me/invites/{id} withdraws an unused one, giving it back.
+ */
+export interface Invite {
+  id: number /* int64 */;
+  status: string; // open | used | revoked | expired
+  createdAt: number /* int64 */;
+  expiresAt: number /* int64 */;
+  usedBy?: string;
+  usedAt?: number /* int64 */;
+  /**
+   * URL is the link to send. Only the pod's answer to making the invite
+   * has it: the pod keeps only a hash of the code.
+   */
+  url?: string;
+}
+/**
+ * Invites are the viewer's invites, newest first.
+ */
+export interface Invites {
+  items: Invite[];
+  /**
+   * Left is how many more the viewer may make; -1 for no limit.
+   */
+  left: number /* int */;
+}
+/**
+ * InviteDays is how long an invite link works.
+ */
+export const InviteDays = 7;
+/**
+ * PasswordRequest changes the viewer's password: PUT /api/me/password. It
+ * signs out the viewer's other sessions. Errors: 403 bad_credentials,
+ * 422 invalid (Fields: new).
+ */
+export interface PasswordRequest {
+  current: string;
+  new: string;
 }
 /**
  * PostRequest writes a new twt or a reply.

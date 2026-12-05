@@ -1,0 +1,55 @@
+# twtxter-web's release archives. `make snapshot` builds them into dist/
+# without publishing anything. Each binary carries the web client: the
+# before hook builds it into internal/webui/dist, which the binary embeds.
+version: 2
+
+project_name: twtxter-web
+
+force_token: gitea
+
+before:
+  hooks:
+    - make web VERSION={{ .Version }}
+
+builds:
+  - id: twtxter-web
+    binary: twtxter-web
+    main: ./cmd/twtxter-web
+    env:
+      - CGO_ENABLED=0
+      # Releases build against the twtxter version go.mod names, never a
+      # checkout next to this one.
+      - GOWORK=off
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    # Files dated by the commit, so the same tag builds the same archives.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - formats:
+      - tar.gz
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
+
+changelog:
+  use: git
+  sort: asc
+
+release:
+  gitea:
+    owner: fastidious
+    name: twtxter-web
+  name_template: "{{ .Tag }}"
+
+gitea_urls:
+  api: https://git.mills.io/api/v1/
+  download: https://git.mills.io

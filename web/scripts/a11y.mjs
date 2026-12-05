@@ -28,6 +28,10 @@ const routes = [
   "/f/5",
   "/settings",
   "/_design",
+  // Signed out (the mock's scenarios).
+  "/login?scenario=signedout",
+  "/join/demo?scenario=signedout",
+  "/setup?scenario=setup#token=demo",
 ];
 const overlays = [
   ["composer", "n", 0],

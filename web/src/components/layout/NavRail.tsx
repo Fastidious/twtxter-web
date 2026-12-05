@@ -1,6 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Keyboard, Moon, PenLine, Settings, Sun } from "lucide-react";
+import { Keyboard, LogOut, Moon, PenLine, Settings, Sun } from "lucide-react";
+import { toast } from "sonner";
+import { logout } from "@/api/account";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { usePrefs } from "@/lib/prefs";
@@ -26,6 +28,7 @@ export function NavRail() {
   const ui = useUI();
   const { mode, update, settings } = usePrefs();
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
   return (
     <nav
@@ -129,6 +132,18 @@ export function NavRail() {
               </MenuItem>
               <MenuItem icon={<Settings />} onSelect={() => navigate({ to: "/settings" })}>
                 Settings
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem
+                icon={<LogOut />}
+                onSelect={() =>
+                  logout(qc).then(
+                    () => navigate({ to: "/login", replace: true }),
+                    () => toast.error("Couldn't sign out. Try again."),
+                  )
+                }
+              >
+                Sign out
               </MenuItem>
             </MenuContent>
           </Menu>

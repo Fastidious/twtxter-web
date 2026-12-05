@@ -3,8 +3,9 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { PenLine, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Toaster } from "sonner";
+import { signedOutPage } from "@/api/account";
 import { useLiveEvents } from "@/api/events";
-import { countsQuery } from "@/api/queries";
+import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
@@ -29,23 +30,30 @@ export function AppShell({ children }: { children: ReactNode }) {
   const ui = useUI();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { mode } = usePrefs();
-  useLiveEvents();
+  const me = useQuery(sessionQuery()).data?.user;
+  // Signing in, setting up, joining: none of the app, nor its keys.
+  const outside = signedOutPage(path);
+  useLiveEvents(undefined, !!me);
 
   const go = (to: string) => () => navigate({ to });
-  useKeys({
-    n: () => ui.openCompose({ kind: "new" }),
-    "[Shift]+?": () => ui.setHelp(true),
-    "$mod+k": () => ui.setPalette(true),
-    "Control+p": () => ui.setPalette(true),
-    "[Shift]+:": () => ui.setPalette(true),
-    "/": () => navigate({ to: "/search" }),
-    g: () => (path === "/" ? navigate({ to: "/conversations" }) : path === "/conversations" ? navigate({ to: "/" }) : false),
-    ...Object.fromEntries(nav.map((n) => [n.key, go(n.to)])),
-  });
+  useKeys(
+    {
+      n: () => ui.openCompose({ kind: "new" }),
+      "[Shift]+?": () => ui.setHelp(true),
+      "$mod+k": () => ui.setPalette(true),
+      "Control+p": () => ui.setPalette(true),
+      "[Shift]+:": () => ui.setPalette(true),
+      "/": () => navigate({ to: "/search" }),
+      g: () => (path === "/" ? navigate({ to: "/conversations" }) : path === "/conversations" ? navigate({ to: "/" }) : false),
+      ...Object.fromEntries(nav.map((n) => [n.key, go(n.to)])),
+    },
+    !outside,
+  );
 
   const page = path.startsWith("/t/") || path.startsWith("/settings");
-  // The design gallery has the whole window: no rail, column or tabs.
-  const bare = path.startsWith("/_design");
+  // The design gallery and the signed-out pages have the whole window: no
+  // rail, column or tabs.
+  const bare = outside || path.startsWith("/_design");
 
   return (
     <TooltipProvider>

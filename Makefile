@@ -9,9 +9,12 @@ DIST      := internal/webui/dist
 VERSION   ?= $(shell git describe --tags --exact-match 2>/dev/null | sed 's/^v//')
 LDFLAGS   := -s -w $(if $(VERSION),-X main.version=$(VERSION))
 TWTXTER   ?= ../twtxter
+# The goreleaser `make snapshot` runs, pinned as in twtxter; GORELEASER=goreleaser
+# uses one on the PATH instead.
+GORELEASER ?= $(GO) run github.com/goreleaser/goreleaser/v2@v2.20.2
 
 .DEFAULT_GOAL := build
-.PHONY: help work web-deps web types mocksnap emoji build dev-mock dev-phone prototype check test vet fmt fmt-check lint clean
+.PHONY: help work web-deps web types mocksnap emoji build dev-mock dev-phone prototype snapshot check test vet fmt fmt-check lint clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -48,6 +51,9 @@ dev-phone: web-deps ## Like dev-mock, but open to a phone on the same Wi-Fi (it 
 prototype: web-deps ## Build the static clickable prototype into web/dist-prototype
 	$(NPM) --prefix $(WEB) run build:prototype
 
+snapshot: ## Build every release archive into dist/, web client included, publishing nothing
+	$(GORELEASER) release --snapshot --clean
+
 test: ## Run the Go and web tests
 	$(GO) test -race ./...
 	$(NPM) --prefix $(WEB) test
@@ -76,6 +82,6 @@ ui-check: ## Check the running prototype (make dev-mock) in headless Chrome: wid
 	cd $(WEB) && node scripts/a11y.mjs $(MOCK_URL) shots
 	cd $(WEB) && node scripts/keys.mjs $(MOCK_URL) shots
 
-clean: ## Remove build output
-	rm -rf $(BIN) $(WEB)/dist-prototype
+clean: ## Remove build output and release archives
+	rm -rf $(BIN) dist $(WEB)/dist-prototype
 	@find $(DIST) -mindepth 1 ! -name .keep -delete

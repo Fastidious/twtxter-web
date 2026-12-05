@@ -205,11 +205,13 @@ type Counts struct {
 
 // User is a pod account.
 type User struct {
-	ID          int64   `json:"id"`
-	Nick        string  `json:"nick"`
-	IsAdmin     bool    `json:"isAdmin"`
-	Feed        FeedRef `json:"feed"`
-	InviteQuota int     `json:"inviteQuota"`
+	ID      int64   `json:"id"`
+	Nick    string  `json:"nick"`
+	IsAdmin bool    `json:"isAdmin"`
+	Feed    FeedRef `json:"feed"`
+	// InviteQuota is how many more people the user may invite; -1 for no
+	// limit (admins).
+	InviteQuota int `json:"inviteQuota"`
 }
 
 // Settings are a user's preferences, kept on the server.
@@ -239,6 +241,74 @@ type Session struct {
 	Settings *Settings `json:"settings,omitempty"`
 	// SetupNeeded is true until the first admin exists.
 	SetupNeeded bool `json:"setupNeeded"`
+}
+
+// LoginRequest signs in: POST /api/login, answered with the Session.
+// Errors: 401 bad_credentials, 429 rate_limited.
+type LoginRequest struct {
+	Nick     string `json:"nick"`
+	Password string `json:"password"`
+}
+
+// SetupRequest creates the first account, an admin: POST /api/setup,
+// answered with the Session. The token comes from the setup link the pod
+// logs when it starts with no accounts. Errors: 403 bad_token,
+// 409 setup_done, 422 invalid (Fields: nick, password).
+type SetupRequest struct {
+	Token    string `json:"token"`
+	Nick     string `json:"nick"`
+	Password string `json:"password"`
+}
+
+// JoinRequest creates an account with an invite: POST /api/join, answered
+// with the Session. Errors: 410 invite_invalid, 409 nick_taken,
+// 422 invalid (Fields: nick, password).
+type JoinRequest struct {
+	Code     string `json:"code"`
+	Nick     string `json:"nick"`
+	Password string `json:"password"`
+}
+
+// InviteInfo is what an invite link shows before signing up:
+// GET /api/invites/{code}. Errors: 404 invite_invalid, 410 invite_used,
+// invite_revoked or invite_expired.
+type InviteInfo struct {
+	Inviter   string `json:"inviter"`
+	ExpiresAt int64  `json:"expiresAt"`
+	Pod       Pod    `json:"pod"`
+}
+
+// Invite is one of the viewer's invites. GET /api/me/invites lists them;
+// POST /api/me/invites makes one (403 no_invites when none are left);
+// DELETE /api/me/invites/{id} withdraws an unused one, giving it back.
+type Invite struct {
+	ID        int64  `json:"id"`
+	Status    string `json:"status"` // open | used | revoked | expired
+	CreatedAt int64  `json:"createdAt"`
+	ExpiresAt int64  `json:"expiresAt"`
+	UsedBy    string `json:"usedBy,omitempty"`
+	UsedAt    int64  `json:"usedAt,omitempty"`
+	// URL is the link to send. Only the pod's answer to making the invite
+	// has it: the pod keeps only a hash of the code.
+	URL string `json:"url,omitempty"`
+}
+
+// Invites are the viewer's invites, newest first.
+type Invites struct {
+	Items []Invite `json:"items"`
+	// Left is how many more the viewer may make; -1 for no limit.
+	Left int `json:"left"`
+}
+
+// InviteDays is how long an invite link works.
+const InviteDays = 7
+
+// PasswordRequest changes the viewer's password: PUT /api/me/password. It
+// signs out the viewer's other sessions. Errors: 403 bad_credentials,
+// 422 invalid (Fields: new).
+type PasswordRequest struct {
+	Current string `json:"current"`
+	New     string `json:"new"`
 }
 
 // PostRequest writes a new twt or a reply.
