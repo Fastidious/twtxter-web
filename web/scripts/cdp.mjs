@@ -28,6 +28,12 @@ export async function launch(app, out, port = 9333) {
   // A fresh profile each run: a stale one keeps an old mock service worker.
   const profile = join(out, ".profile");
   rmSync(profile, { recursive: true, force: true });
+  // A Chrome already on the port would be driven instead of this one.
+  const taken = await fetch(`http://127.0.0.1:${port}/json/version`).then(
+    () => true,
+    () => false,
+  );
+  if (taken) throw new Error(`port ${port} is taken: another Chrome is still running there`);
   const chrome = spawn(chromePath, [
     "--headless=new",
     `--remote-debugging-port=${port}`,
@@ -38,6 +44,8 @@ export async function launch(app, out, port = 9333) {
     "--force-color-profile=srgb",
     "about:blank",
   ]);
+  // However the run ends, its Chrome goes with it.
+  process.on("exit", () => chrome.kill("SIGKILL"));
 
   let ws;
   for (let i = 0; i < 50 && !ws; i++) {
@@ -53,6 +61,8 @@ export async function launch(app, out, port = 9333) {
   let seq = 0;
   const pending = new Map();
   const errors = [];
+  // What the page's Content-Security-Policy refused, from Chrome's log.
+  const violations = [];
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(e.data);
     if (m.id && pending.has(m.id)) {
@@ -60,6 +70,8 @@ export async function launch(app, out, port = 9333) {
       pending.delete(m.id);
     } else if (m.method === "Runtime.exceptionThrown") {
       errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    } else if (m.method === "Log.entryAdded" && /Content Security Policy/i.test(m.params.entry.text)) {
+      violations.push(m.params.entry.text);
     } else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
       errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
     }
@@ -77,11 +89,13 @@ export async function launch(app, out, port = 9333) {
   };
   await send("Page.enable");
   await send("Runtime.enable");
+  await send("Log.enable");
 
   const b = {
     send,
     evaluate,
     errors,
+    violations,
     async size(width, height, mobile = false) {
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile });
       // A touch screen, so (pointer: coarse) and (hover: none) apply as on a phone.

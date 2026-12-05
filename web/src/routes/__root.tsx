@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, Outlet, redirect } from "@tanstack/react-router";
 import { signedOutPage } from "@/api/account";
+import { publicPage } from "@/api/public";
 import { sessionQuery } from "@/api/queries";
 import type { Session } from "@/api/types.gen";
 import { AppShell } from "@/components/layout/AppShell";
@@ -8,8 +9,8 @@ import { PrefsProvider } from "@/lib/prefs";
 import { UIProvider } from "@/lib/ui";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  // Signed out, every page but those leads to signing in; a new pod, to
-  // setting it up. Signed in, those pages lead home.
+  // Signed out, every page but those and the public ones leads to signing
+  // in; a new pod, to setting it up. Signed in, those pages lead home.
   beforeLoad: async ({ context, location }) => {
     const path = location.pathname;
     if (path.startsWith("/_design")) return;
@@ -23,7 +24,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       if (signedOutPage(path)) throw redirect({ to: "/", replace: true });
     } else if (s.setupNeeded) {
       if (path !== "/setup") throw redirect({ to: "/setup", replace: true });
-    } else if (!signedOutPage(path) || path === "/setup") {
+    } else if ((!signedOutPage(path) && !publicPage(path)) || path === "/setup") {
       const next = path === "/" || path === "/setup" ? undefined : location.href;
       throw redirect({ to: "/login", search: { next }, replace: true });
     }

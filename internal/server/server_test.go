@@ -18,6 +18,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/auth"
 	"git.mills.io/fastidious/twtxter-web/internal/config"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/webui"
 	"git.mills.io/fastidious/twtxter/avatar"
 )
 
@@ -47,7 +48,12 @@ func newPod(t *testing.T, dir string, opts ...func(*config.Config)) *testPod {
 	if err != nil {
 		t.Fatal(err)
 	}
-	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "<!doctype html>app") })
+	// The web client's page, with what the pod adds to its head.
+	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h, status := webui.HeadOf(r)
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, "<!doctype html><head>"+h+"</head>app")
+	})
 	var logTo io.Writer = io.Discard
 	if os.Getenv("POD_TEST_LOG") != "" {
 		logTo = os.Stderr

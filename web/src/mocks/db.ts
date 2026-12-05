@@ -742,6 +742,11 @@ export class MockDB {
     return true;
   }
 
+  /** The feed of the person on the pod with this nick. */
+  localFeed(nick: string): Feed | undefined {
+    return [...this.feeds.values()].find((f) => f.local && f.nick === nick);
+  }
+
   nicks(q: string): FeedRef[] {
     const needle = q.toLowerCase();
     return [...this.feeds.values()]

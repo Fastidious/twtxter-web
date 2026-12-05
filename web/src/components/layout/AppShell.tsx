@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Toaster } from "sonner";
 import { signedOutPage } from "@/api/account";
 import { useLiveEvents } from "@/api/events";
+import { publicPage } from "@/api/public";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
@@ -31,8 +32,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { mode } = usePrefs();
   const me = useQuery(sessionQuery()).data?.user;
-  // Signing in, setting up, joining: none of the app, nor its keys.
-  const outside = signedOutPage(path);
+  // Signing in, setting up, joining, and public pages signed out: none of
+  // the app, nor its keys.
+  const outside = signedOutPage(path) || (!me && publicPage(path));
   useLiveEvents(undefined, !!me);
 
   const go = (to: string) => () => navigate({ to });

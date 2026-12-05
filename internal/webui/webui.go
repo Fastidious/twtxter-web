@@ -3,12 +3,14 @@ package webui
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/base64"
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -38,6 +40,30 @@ func CSP(nonce string) string {
 
 // headMark is where index.html takes what the pod adds to each page.
 const headMark = "<!--app-head-->"
+
+// appTitle is index.html's own title, which a page's head replaces.
+var appTitle = regexp.MustCompile(`<title>[^<]*</title>\s*`)
+
+type headKey struct{}
+
+type pageHead struct {
+	html   string
+	status int
+}
+
+// WithHead gives the page served for r more of a head (already escaped
+// HTML, such as a public page's title and OpenGraph tags) and its status.
+func WithHead(r *http.Request, html string, status int) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), headKey{}, pageHead{html, status}))
+}
+
+// HeadOf is what WithHead gave r: the HTML and the status, 200 if none.
+func HeadOf(r *http.Request) (string, int) {
+	if h, ok := r.Context().Value(headKey{}).(pageHead); ok {
+		return h.html, h.status
+	}
+	return "", http.StatusOK
+}
 
 // Handler serves the web client's files, and index.html for any other path
 // so that the client's router can handle it.
@@ -78,13 +104,19 @@ func page(w http.ResponseWriter, r *http.Request, index []byte) {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	nonce := base64.RawStdEncoding.EncodeToString(b)
-	head := `<meta name="csp-nonce" content="` + nonce + `">`
+	extra, status := HeadOf(r)
+	head := extra + `<meta name="csp-nonce" content="` + nonce + `">`
+	if strings.Contains(extra, "<title>") {
+		// The page's own title, not the app's.
+		index = appTitle.ReplaceAll(index, nil)
+	}
 	out := bytes.Replace(index, []byte(headMark), []byte(head), 1)
 
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store") // the nonce is this response's only
 	h.Set("Content-Security-Policy", CSP(nonce))
+	w.WriteHeader(status)
 	if r.Method == http.MethodHead {
 		return
 	}

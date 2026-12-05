@@ -218,6 +218,21 @@ export const handlers = [
       ? new HttpResponse(null, { status: 204 })
       : problem(404, "not_found", "No certificate is waiting for review there");
   }),
+  // Public pages: the people on the pod and their twts, signed out too.
+  http.get("/api/public/users/:nick", ({ params }) => {
+    const f = db.localFeed(String(params.nick));
+    return f ? HttpResponse.json(db.feed(f.id)) : problem(404, "not_found", "Nobody here goes by that name");
+  }),
+  http.get("/api/public/users/:nick/twts", ({ params, request }) => {
+    const f = db.localFeed(String(params.nick));
+    if (!f) return problem(404, "not_found", "Nobody here goes by that name");
+    const page = db.feedTwts(f.id, before(request), false);
+    return HttpResponse.json({ ...page, items: page.items.filter((t) => !t.state.held) });
+  }),
+  http.get("/api/public/twts/:hash", ({ params }) => {
+    const t = db.twt(String(params.hash));
+    return t?.feed.local && !t.state.held ? HttpResponse.json(t) : problem(404, "not_found", "No such twt here");
+  }),
   http.get("/api/nicks", ({ request }) => HttpResponse.json(db.nicks(new URL(request.url).searchParams.get("q") ?? ""))),
 
   sse("/api/events", ({ client, request }) => {

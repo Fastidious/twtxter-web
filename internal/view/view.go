@@ -92,6 +92,10 @@ type Viewer struct {
 // Viewer gathers what shaping things for a user needs.
 func (p *Presenter) Viewer(ctx context.Context, userID int64, hideBots bool) (Viewer, error) {
 	v := Viewer{UserID: userID, HideBots: hideBots}
+	if userID == 0 {
+		// Anyone, signed out, on a public page: nothing of their own.
+		return v, nil
+	}
 	var err error
 	if v.Own, err = p.st.LocalFeed(ctx, userID); err != nil {
 		return v, err

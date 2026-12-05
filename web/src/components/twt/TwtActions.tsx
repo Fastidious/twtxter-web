@@ -24,8 +24,12 @@ import { cn } from "@/lib/cn";
 import { useUI } from "@/lib/ui";
 import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../ui/primitives";
 
+/**
+ * A twt's link: for one by someone on the pod, its public page, which
+ * anyone can open and chat apps unfurl; else its conversation here.
+ */
 export function permalink(t: Twt) {
-  return `${location.origin}/t/${t.hash}`;
+  return t.feed.local ? `${location.origin}/~${t.feed.nick}/${t.hash}` : `${location.origin}/t/${t.hash}`;
 }
 
 export function copy(text: string, what: string) {

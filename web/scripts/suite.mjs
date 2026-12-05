@@ -43,14 +43,17 @@ const click = (expr) => evaluate(`(() => { const el = ${expr}; if (!el) return f
 const articleWith = (words) => `[...document.querySelectorAll("main article[data-hash]")].find((a) => a.innerText.includes(${JSON.stringify(words)}))`;
 
 // Sign in, where the app asks: the real pod does, the mock is signed in.
-await b.send("Page.navigate", { url: `${app}/` });
-await until(`location.pathname === "/login" || !!document.querySelector("main article")`, 10000);
-if ((await path()) === "/login") {
+const signIn = async (to = "/") => {
   await fill('input[autocomplete="username"]', nick);
   await fill('input[type="password"]', password);
   await click(`document.querySelector('main button[type="submit"], form button[type="submit"]')`);
-  check("signs in", await until(`location.pathname === "/" && !!document.querySelector("main article")`, 10000));
-}
+  return until(`${to}.test(location.pathname) && !!document.querySelector("main article")`, 10000);
+};
+await b.send("Page.navigate", { url: `${app}/` });
+await until(`location.pathname === "/login" || !!document.querySelector("main article")`, 10000);
+if ((await path()) === "/login") check("signs in", await signIn("/^\\/$/"));
+// The mock is the API MSW's service worker answers; else it's a pod.
+const real = !(await evaluate(`!!navigator.serviceWorker?.controller?.scriptURL.includes("mockServiceWorker")`));
 
 // The timeline: newest first, every twt once.
 await b.go("/", dark);
@@ -299,10 +302,32 @@ if (pill) {
   check("the pill brings them in at the top", moved);
 }
 
+// Public pages: a person's profile and one of their twts, for anyone with
+// the link; signing in from one leads into the app.
+const shared = await evaluate(`fetch("/api/public/users/${nick}/twts").then((r) => r.json()).then((p) => p.items[0]?.hash ?? "")`);
+await evaluate(`fetch("/api/logout", { method: "POST" }).then((r) => r.ok)`);
+await b.send("Page.navigate", { url: `${app}/~${nick}` });
+check(
+  "a person's page opens signed out",
+  await until(`document.querySelector("main h1")?.innerText === ${JSON.stringify(nick)} && document.querySelectorAll("main article").length >= 1 && !document.querySelector('nav a[href="/mentions"]')`),
+);
+await b.send("Page.navigate", { url: `${app}/~${nick}/${shared}` });
+check("and so does one of their twts", await until(`document.querySelectorAll("main article").length === 1 && document.querySelector("main")?.innerText.includes("#${shared}")`), shared);
+if (real) {
+  // What a chat app reads when the link is pasted, without running the page.
+  const html = await (await fetch(`${app}/~${nick}/${shared}`)).text();
+  const og = Object.fromEntries([...html.matchAll(/<meta property="(og:[a-z:]+)" content="([^"]*)">/g)].map((m) => [m[1], m[2]]));
+  check("its page carries OpenGraph tags", og["og:type"] === "article" && og["og:url"]?.endsWith(`/~${nick}/${shared}`) && !!og["og:image"] && !!og["og:description"], JSON.stringify(og).slice(0, 160));
+}
+await click(`[...document.querySelectorAll("header a")].find((a) => a.innerText.trim() === "Sign in")`);
+await until(`location.pathname === "/login" && !!document.querySelector('input[autocomplete="username"]')`);
+check("signing in from it opens the twt in the app", await signIn(`/^\\/t\\/${shared}$/`));
+
 // msw updates its worker without catching the promise, which rejects when
 // Chrome swaps the registration: the mock's plumbing, not the app.
 const errors = b.errors.filter((e) => !e.includes("mockServiceWorker.js"));
 check("no errors in the console", errors.length === 0, errors.slice(0, 3).join(" | "));
+check("nothing broke the Content-Security-Policy", b.violations.length === 0, b.violations.slice(0, 2).join(" | "));
 await b.shot("end");
 b.close();
 const failed = results.filter((r) => !r.ok);

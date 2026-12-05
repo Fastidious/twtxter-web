@@ -158,14 +158,18 @@ func (s *Server) Handler() http.Handler {
 	s.reads(mux)
 	s.reading(mux)
 	s.uploads(mux)
+	s.public(mux)
 	s.social(mux)
 	s.writes(mux)
 	s.domains(mux)
 
 	// Public: for feed owners and the pod's pages.
 	mux.HandleFunc("GET /whoFollows", s.whoFollows)
-	mux.HandleFunc("GET /av/{id}", s.authed(s.avatar))
-	mux.HandleFunc("GET /img", s.authed(s.image))
+	// Avatars and images, for anyone, since public pages show them too:
+	// /av fetches only the avatars feeds name, /img only the images whose
+	// URL the pod signed when it showed a twt.
+	mux.HandleFunc("GET /av/{id}", s.avatar)
+	mux.HandleFunc("GET /img", s.image)
 
 	mux.HandleFunc("/api/", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, http.StatusNotFound, "not_found", "No such API", "")
@@ -176,10 +180,10 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if s.serveFeedFile(w, r) {
+		if s.serveFeedFile(w, r) || s.publicAvatar(w, r) {
 			return
 		}
-		s.web.ServeHTTP(w, r)
+		s.web.ServeHTTP(w, s.withPublicHead(r))
 	})
 
 	var h http.Handler = mux
