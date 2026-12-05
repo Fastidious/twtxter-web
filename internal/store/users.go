@@ -18,9 +18,12 @@ type User struct {
 	InviteQuota  int
 	CreatedAt    time.Time
 	Disabled     bool
+	// FollowsPublic: others may know whom they follow, from their feed's
+	// "# follow" lines and the pod's User-Agent.
+	FollowsPublic bool
 }
 
-const userCols = "id, nick, password_hash, is_admin, COALESCE(invited_by, 0), invite_quota, created_at, disabled_at IS NOT NULL"
+const userCols = "id, nick, password_hash, is_admin, COALESCE(invited_by, 0), invite_quota, created_at, disabled_at IS NOT NULL, follows_public"
 
 type scanner interface{ Scan(...any) error }
 
@@ -28,7 +31,7 @@ type scanner interface{ Scan(...any) error }
 func scanUser(row scanner, before ...any) (User, error) {
 	var u User
 	var created int64
-	err := row.Scan(append(before, &u.ID, &u.Nick, &u.PasswordHash, &u.IsAdmin, &u.InvitedBy, &u.InviteQuota, &created, &u.Disabled)...)
+	err := row.Scan(append(before, &u.ID, &u.Nick, &u.PasswordHash, &u.IsAdmin, &u.InvitedBy, &u.InviteQuota, &created, &u.Disabled, &u.FollowsPublic)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}

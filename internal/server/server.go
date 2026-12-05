@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"net/netip"
 	"path/filepath"
@@ -28,13 +29,17 @@ import (
 
 // Server answers the pod's requests.
 type Server struct {
-	cfg     *config.Config
-	st      *store.Store
-	log     *slog.Logger
-	version string
-	web     http.Handler
-	limits  *limiter
-	now     func() time.Time
+	cfg       *config.Config
+	st        *store.Store
+	log       *slog.Logger
+	version   string
+	web       http.Handler
+	limits    *limiter
+	importing sync.Map       // user id: an import is running
+	imports   sync.WaitGroup // running imports
+	// lookupTXT reads DNS TXT records, to verify custom domains.
+	lookupTXT func(ctx context.Context, name string) ([]string, error)
+	now       func() time.Time
 
 	hub    *events.Hub
 	view   *view.Presenter
@@ -50,15 +55,16 @@ type Server struct {
 // New returns a server for the pod. web serves the client (webui.Handler).
 func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, web http.Handler) *Server {
 	s := &Server{
-		cfg:      cfg,
-		st:       st,
-		log:      log,
-		version:  version,
-		web:      web,
-		limits:   newLimiter(),
-		now:      time.Now,
-		hub:      events.New(),
-		stopping: make(chan struct{}),
+		cfg:       cfg,
+		st:        st,
+		log:       log,
+		version:   version,
+		web:       web,
+		limits:    newLimiter(),
+		now:       time.Now,
+		lookupTXT: net.DefaultResolver.LookupTXT,
+		hub:       events.New(),
+		stopping:  make(chan struct{}),
 	}
 	s.view = view.New(st, s.imageURL)
 
@@ -69,6 +75,8 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	fetcher.Pins = store.Pins{S: st}
 	s.sync = pod.New(pod.Config{
 		PublicURL: cfg.PublicURL, Contact: cfg.Sync.Contact, Version: version, Interval: cfg.Sync.Interval.Duration,
+		FeedsDir: filepath.Join(cfg.DataDir, "feeds"),
+		Hook:     pod.Hook{Command: cfg.Publish.Hook, Timeout: cfg.Publish.Timeout.Duration, Env: cfg.Publish.Env},
 	}, st, fetcher, s, log)
 	s.images = imagecache.New(filepath.Join(cfg.DataDir, "cache", "images"), 8<<20, pod.ClientName+"/"+version)
 	s.images.Client = &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second}
@@ -89,6 +97,13 @@ func (s *Server) Prepare(ctx context.Context) error {
 	for _, u := range users {
 		if _, err := s.ownFeed(ctx, u); err != nil {
 			return err
+		}
+		if err := s.sync.EnsureFeedFile(ctx, u.ID); err != nil {
+			return err
+		}
+		// Domains an admin verified from the command line.
+		if err := s.reconcileDomains(ctx, u.ID); err != nil {
+			s.log.Warn("custom domains", "user", u.Nick, "err", err)
 		}
 	}
 	return nil
@@ -122,6 +137,8 @@ func (s *Server) Handler() http.Handler {
 
 	s.reads(mux)
 	s.social(mux)
+	s.writes(mux)
+	s.domains(mux)
 
 	// Public: for feed owners and the pod's pages.
 	mux.HandleFunc("GET /whoFollows", s.whoFollows)
@@ -137,11 +154,15 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		if s.serveFeedFile(w, r) {
+			return
+		}
 		s.web.ServeHTTP(w, r)
 	})
 
 	var h http.Handler = mux
 	h = s.withSession(h)
+	h = s.withDomains(h)
 	h = http.NewCrossOriginProtection().Handler(h)
 	h = s.headers(h)
 	h = s.withRequest(h)

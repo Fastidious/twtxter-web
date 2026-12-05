@@ -242,8 +242,15 @@ func (s *Server) counts(w http.ResponseWriter, r *http.Request) {
 	s.json(w, http.StatusOK, c)
 }
 
-func (s *Server) twtOr404(w http.ResponseWriter, r *http.Request) (store.Twt, bool) {
-	t, err := s.st.TwtByHash(r.Context(), r.PathValue("hash"))
+func (s *Server) twtOr404(w http.ResponseWriter, r *http.Request, hash string) (store.Twt, bool) {
+	t, err := s.st.TwtByHash(r.Context(), hash)
+	if err == nil && t.Held {
+		// A held twt is its author's alone until it goes out.
+		f, ferr := s.st.FeedByID(r.Context(), t.FeedID)
+		if ferr != nil || f.LocalUserID != viewer(r).ID {
+			err = store.ErrNotFound
+		}
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		s.problem(w, http.StatusNotFound, "not_found", "No such twt", "The pod hasn't seen a twt with that hash.")
 		return t, false
@@ -261,7 +268,7 @@ func (s *Server) twt(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	t, ok := s.twtOr404(w, r)
+	t, ok := s.twtOr404(w, r, r.PathValue("hash"))
 	if !ok {
 		return
 	}
@@ -279,7 +286,7 @@ func (s *Server) replyPrefill(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	t, ok := s.twtOr404(w, r)
+	t, ok := s.twtOr404(w, r, r.PathValue("hash"))
 	if !ok {
 		return
 	}

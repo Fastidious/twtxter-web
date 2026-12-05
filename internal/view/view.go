@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -232,6 +233,16 @@ func (p *Presenter) Twts(ctx context.Context, v Viewer, ts []store.Twt) ([]api.T
 		return nil, err
 	}
 	r := resolver{p: p, n: n, v: v, feeds: feeds}
+	var held *api.Held
+	for _, t := range ts {
+		if t.Held && held == nil {
+			until, err := p.st.HoldUntil(ctx, v.UserID)
+			if err != nil {
+				return nil, err
+			}
+			held = &api.Held{ReleaseAt: until.UnixMilli()}
+		}
+	}
 	for _, t := range ts {
 		f := feeds[t.FeedID]
 		own := f.LocalUserID != 0 && f.LocalUserID == v.UserID
@@ -246,6 +257,9 @@ func (p *Presenter) Twts(ctx context.Context, v Viewer, ts []store.Twt) ([]api.T
 				Read: own || marks.Read[t.ID], Bookmarked: marks.Bookmarked[t.ID],
 				Own: own, Present: t.Present, Archived: t.Archived,
 			},
+		}
+		if t.Held && own {
+			tw.State.Held = held
 		}
 		if s := twtxt.SubjectOf(t.Text); s != nil {
 			tw.Subject = &api.Subject{Hash: s.Hash, Text: s.Text}
@@ -376,4 +390,43 @@ func (p *Presenter) Nicks(ctx context.Context, v Viewer, q string, limit int) ([
 		out = append(out, p.ref(n, v, feeds[id]))
 	}
 	return out, nil
+}
+
+var plainMention = regexp.MustCompile(`(^|[\s(])@([A-Za-z0-9_][A-Za-z0-9_.-]*)\b([^@<]|$)`)
+
+// ExpandMentions turns @nick into @<nick url>, as twtxter's composer does:
+// for the nicks the author picked from autocomplete, then for feeds they
+// follow (and their own) whose nick no other feed shares.
+func (p *Presenter) ExpandMentions(ctx context.Context, v Viewer, text string, picked map[string]string) (string, error) {
+	n, err := p.loadNames(ctx)
+	if err != nil {
+		return "", err
+	}
+	known := map[string]string{}
+	for nick, fs := range n.byNick {
+		if len(fs) != 1 {
+			continue // ambiguous: only expanded when picked
+		}
+		if f := fs[0]; f.ID == v.Own.ID || v.Subs[f.ID].Kind == "follow" {
+			known[nick] = f.URL
+		}
+	}
+	for nick, u := range picked {
+		if u = strings.TrimSpace(u); u != "" && !strings.ContainsAny(u, " <>") {
+			known[strings.ToLower(nick)] = u
+		}
+	}
+	expand := func(s string) string {
+		return plainMention.ReplaceAllStringFunc(s, func(m string) string {
+			sub := plainMention.FindStringSubmatch(m)
+			u, ok := known[strings.ToLower(sub[2])]
+			if !ok {
+				return m
+			}
+			return sub[1] + "@<" + sub[2] + " " + u + ">" + sub[3]
+		})
+	}
+	// Twice: a match takes the character after it, which may be where the
+	// next mention starts ("@a @b").
+	return expand(expand(text)), nil
 }

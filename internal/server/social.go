@@ -55,6 +55,11 @@ func (s *Server) follow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if f.LocalUserID == me.ID {
+		// Another address of it: a custom domain, or where it came from.
+		s.problem(w, http.StatusUnprocessableEntity, "own_feed", "That's your own feed", "")
+		return
+	}
 	if err := s.st.Subscribe(ctx, me.ID, f.ID, strings.TrimSpace(req.Nick), s.now()); err != nil {
 		s.fail(w, r, err)
 		return
@@ -76,6 +81,10 @@ func (s *Server) follow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if err := s.sync.SetFollow(ctx, me.ID, ref.Nick, f.URL, true); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.pushCounts(ctx, me.ID)
 	s.json(w, http.StatusCreated, ref)
 }
@@ -86,6 +95,10 @@ func (s *Server) unfollow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.Unsubscribe(r.Context(), viewer(r).ID, f.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.sync.SetFollow(r.Context(), viewer(r).ID, "", f.URL, false); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -110,7 +123,7 @@ func (s *Server) mute(on bool) http.HandlerFunc {
 
 func (s *Server) markRead(read bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := s.twtOr404(w, r); !ok {
+		if _, ok := s.twtOr404(w, r, r.PathValue("hash")); !ok {
 			return
 		}
 		changed, err := s.st.SetRead(r.Context(), viewer(r).ID, []string{r.PathValue("hash")}, read)
@@ -209,12 +222,29 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 	}
 	touched := map[int64]bool{}
 	if !first {
+		views := map[int64][]string{}
 		for _, uid := range subs {
+			views[uid] = append(views[uid], "timeline")
+		}
+		if feed.LocalUserID != 0 {
+			// The Pod tab: everyone here's twts, for everyone here.
+			users, err := s.st.Users(ctx)
+			if err != nil {
+				s.log.Error("notify", "err", err)
+				return
+			}
+			for _, u := range users {
+				if !u.Disabled {
+					views[u.ID] = append(views[u.ID], "pod")
+				}
+			}
+		}
+		for uid, vs := range views {
 			if uid == feed.LocalUserID || muted[uid] {
 				continue
 			}
 			touched[uid] = true
-			s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: len(twts), FeedIDs: []int64{feed.ID}, Views: []string{"timeline"}}})
+			s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: len(twts), FeedIDs: []int64{feed.ID}, Views: vs}})
 		}
 	}
 	// Mentions: of a user's feed, or replies to their twts.

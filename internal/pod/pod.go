@@ -27,6 +27,11 @@ type Notifier interface {
 	NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt, first bool)
 	// FeedChanged reports new metadata for a feed, such as its nick.
 	FeedChanged(feed store.Feed)
+	// TwtsGone reports twts no longer in their feed: deleted or edited.
+	TwtsGone(ctx context.Context, feed store.Feed, hashes []string)
+	// HoldChanged reports a person's hold: how many twts wait, and until
+	// when (zero when none do).
+	HoldChanged(ctx context.Context, userID int64, pending int, until time.Time)
 }
 
 // Config sets up a Pod.
@@ -37,6 +42,8 @@ type Config struct {
 	Interval  time.Duration // how often each feed is fetched
 	Workers   int           // feeds fetched at once (default 8)
 	PerHost   int           // of them, at most this many from one host (default 2)
+	FeedsDir  string        // where the feeds of the people here live
+	Hook      Hook          // the admin's publish hook, if any
 }
 
 // Pod schedules fetches.
@@ -48,6 +55,10 @@ type Pod struct {
 	log     *slog.Logger
 	now     func() time.Time
 	wake    chan struct{}
+
+	locks    sync.Map // user id: *sync.Mutex, one writer per feed
+	holdWake chan struct{}
+	hooks    *hooks
 }
 
 // New returns a Pod that fetches with f.
@@ -58,8 +69,12 @@ func New(cfg Config, st *store.Store, f *fetch.Fetcher, n Notifier, log *slog.Lo
 	if cfg.PerHost <= 0 {
 		cfg.PerHost = 2
 	}
-	return &Pod{cfg: cfg, st: st, fetcher: f, notify: n, log: log, now: time.Now, wake: make(chan struct{}, 1)}
+	return &Pod{cfg: cfg, st: st, fetcher: f, notify: n, log: log, now: time.Now, wake: make(chan struct{}, 1),
+		holdWake: make(chan struct{}, 1), hooks: newHooks(cfg.Hook, st, log)}
 }
+
+// WaitHooks blocks until no publish hook is running.
+func (p *Pod) WaitHooks() { p.hooks.wait() }
 
 // SetClock replaces the pod's clock, for tests that move time.
 func (p *Pod) SetClock(now func() time.Time) { p.now = now }
@@ -79,8 +94,10 @@ func (p *Pod) FetchSoon(ctx context.Context, feedID int64) error {
 // idle is the longest the scheduler sleeps without looking for due feeds.
 const idle = time.Minute
 
-// Run fetches due feeds until ctx ends.
+// Run fetches due feeds, and releases holds as they come due, until ctx
+// ends.
 func (p *Pod) Run(ctx context.Context) {
+	go p.runHolds(ctx)
 	prune := time.NewTicker(time.Hour)
 	defer prune.Stop()
 	for {

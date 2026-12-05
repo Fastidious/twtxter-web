@@ -63,19 +63,7 @@ func Parse(feedURL string, body []byte) (store.FeedMeta, []store.NewTwt) {
 	}
 	out := make([]store.NewTwt, 0, len(twts))
 	for _, t := range twts {
-		hash, ver := twtxt.Hash(meta.HashURL, t.Created, t.Text)
-		nt := store.NewTwt{Hash: hash, Version: ver, Created: t.Created, TsRaw: t.TSRaw, Text: t.Text}
-		if s := twtxt.SubjectOf(t.Text); s != nil && s.Hash != "" {
-			nt.Parent = s.Hash
-		}
-		ms := map[string]bool{}
-		for _, mn := range twtxt.MentionsOf(t.Text) {
-			if n := twtxt.NormalizeFeedURL(mn.URL); n != "" && !ms[n] {
-				ms[n] = true
-				nt.Mentions = append(nt.Mentions, n)
-			}
-		}
-		out = append(out, nt)
+		out = append(out, Twt(meta.HashURL, t))
 	}
 	return meta, out
 }
@@ -89,4 +77,22 @@ func safeLink(u string) bool {
 		}
 	}
 	return false
+}
+
+// Twt is a twt as the pod stores it: its hash for the feed's hash URL, the
+// twt it answers and whom it mentions.
+func Twt(hashURL string, t twtxt.Twt) store.NewTwt {
+	hash, ver := twtxt.Hash(hashURL, t.Created, t.Text)
+	nt := store.NewTwt{Hash: hash, Version: ver, Created: t.Created, TsRaw: t.TSRaw, Text: t.Text}
+	if s := twtxt.SubjectOf(t.Text); s != nil && s.Hash != "" {
+		nt.Parent = s.Hash
+	}
+	seen := map[string]bool{}
+	for _, mn := range twtxt.MentionsOf(t.Text) {
+		if n := twtxt.NormalizeFeedURL(mn.URL); n != "" && !seen[n] {
+			seen[n] = true
+			nt.Mentions = append(nt.Mentions, n)
+		}
+	}
+	return nt
 }

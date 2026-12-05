@@ -66,13 +66,13 @@ func (c *clock) add(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unloc
 
 // syncPod is a pod that may fetch from loopback, with ada, bob and carol
 // on it, and twtxter's fixtures to follow.
-func syncPod(t *testing.T) (*testPod, *fixtureHost, *clock, map[string]*browser) {
+func syncPod(t *testing.T, opts ...func(*config.Config)) (*testPod, *fixtureHost, *clock, map[string]*browser) {
 	clk := &clock{t: time.Now().Truncate(time.Second)}
 	fx := newFixtureHost(t, "http://pod.test/~ada/twtxt.txt", clk.now())
-	p := newPod(t, t.TempDir(), func(c *config.Config) {
+	p := newPod(t, t.TempDir(), append([]func(*config.Config){func(c *config.Config) {
 		c.Fetch.AllowPrivate = []string{"127.0.0.0/8"}
 		c.Sync.Interval = config.Duration{Duration: 5 * time.Minute}
-	})
+	}}, opts...)...)
 	p.s.now = clk.now
 	p.s.sync.SetClock(clk.now)
 

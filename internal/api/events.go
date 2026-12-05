@@ -13,6 +13,7 @@ const (
 	EventHold       = "hold"        // HoldState
 	EventFeedStatus = "feed.status" // FeedRef plus status, as FollowItem
 	EventSync       = "sync"        // SyncState
+	EventImport     = "import"      // ImportProgress
 	EventResync     = "resync"      // no payload: refetch everything
 )
 
@@ -50,4 +51,14 @@ type SyncState struct {
 	At      int64 `json:"at"`
 	Feeds   int   `json:"feeds"`
 	Failing int   `json:"failing"`
+}
+
+// ImportProgress reports an import: Stage is fetching, archives, writing,
+// following, done or failed.
+type ImportProgress struct {
+	Stage    string `json:"stage"`
+	Twts     int    `json:"twts"`
+	Archives int    `json:"archives"`
+	Follows  int    `json:"follows"`
+	Error    string `json:"error,omitempty"`
 }

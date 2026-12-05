@@ -197,7 +197,7 @@ func TestRootsAndPresence(t *testing.T) {
 
 	// b is deleted from its feed: not shown, its hash still threads.
 	a, err := s.ApplyFeed(ctx, f.ID, FeedMeta{}, []NewTwt{newTwt("a", at(1), "a", "")}, fetched)
-	if err != nil || a.Gone != 1 || len(a.New) != 0 {
+	if err != nil || len(a.Gone) != 1 || len(a.New) != 0 {
 		t.Fatalf("refetch without b: %+v %v", a, err)
 	}
 	ts, _, _ := s.Twts(ctx, List{UserID: ada.ID, View: "timeline"})

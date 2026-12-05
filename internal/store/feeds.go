@@ -71,8 +71,11 @@ func (s *Store) FeedByID(ctx context.Context, id int64) (Feed, error) {
 }
 
 // FeedByNorm returns the feed with a normalized URL.
+// FeedByNorm finds a feed by its normalized address, or one of a pod
+// feed's other addresses.
 func (s *Store) FeedByNorm(ctx context.Context, norm string) (Feed, error) {
-	return scanFeed(s.r.QueryRowContext(ctx, "SELECT "+feedCols+" FROM feeds f WHERE norm = ?", norm))
+	return scanFeed(s.r.QueryRowContext(ctx, "SELECT "+feedCols+` FROM feeds f WHERE f.norm = ?1
+		UNION ALL SELECT `+feedCols+` FROM feed_aliases a JOIN feeds f ON f.id = a.feed_id WHERE a.norm = ?1 LIMIT 1`, norm))
 }
 
 // LocalFeed returns a user's own feed.
@@ -130,6 +133,12 @@ func (s *Store) FeedNames(ctx context.Context) ([]FeedName, error) {
 // EnsureFeed returns the feed with url's normalized form, adding it with
 // url when it's new.
 func (s *Store) EnsureFeed(ctx context.Context, url, norm string, now time.Time) (Feed, error) {
+	// Another address of a feed the pod hosts.
+	if f, err := scanFeed(s.w.QueryRowContext(ctx, "SELECT "+feedCols+" FROM feed_aliases a JOIN feeds f ON f.id = a.feed_id WHERE a.norm = ?", norm)); err == nil {
+		return f, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return Feed{}, err
+	}
 	if _, err := s.w.ExecContext(ctx, "INSERT INTO feeds (url, norm, created_at) VALUES (?, ?, ?) ON CONFLICT (norm) DO NOTHING",
 		url, norm, ms(now)); err != nil {
 		return Feed{}, err
@@ -275,8 +284,8 @@ const fanOut = `INSERT OR IGNORE INTO unread (user_id, twt_id)
 
 // Applied is what applying a fetch changed.
 type Applied struct {
-	New  []Twt // twts the pod hadn't seen
-	Gone int   // twts no longer in the feed
+	New  []Twt    // twts the pod hadn't seen, or held twts now released
+	Gone []string // the hashes of twts no longer in the feed
 }
 
 // ApplyFeed stores a fetched feed: its metadata and follows, the twts the
@@ -308,18 +317,18 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		}
 
 		type have struct {
-			id      int64
-			present bool
+			id            int64
+			present, held bool
 		}
 		known := map[string]have{}
-		rows, err := tx.QueryContext(ctx, "SELECT id, hash, present FROM twts WHERE feed_id = ? AND archived = 0", feedID)
+		rows, err := tx.QueryContext(ctx, "SELECT id, hash, present, held FROM twts WHERE feed_id = ? AND archived = 0", feedID)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
 			var h have
 			var hash string
-			if err := rows.Scan(&h.id, &hash, &h.present); err != nil {
+			if err := rows.Scan(&h.id, &hash, &h.present, &h.held); err != nil {
 				rows.Close()
 				return err
 			}
@@ -340,23 +349,23 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 			}
 			seen[t.Hash] = true
 			if h, ok := known[t.Hash]; ok {
-				if !h.present {
+				if h.held {
+					// Released: in the file now, and news from here on.
+					rt, err := scanTwt(tx.QueryRowContext(ctx, "UPDATE twts SET held = 0, present = 1, first_seen = ? WHERE id = ? RETURNING "+twtReturning, now, h.id))
+					if err != nil {
+						return err
+					}
+					out.New = append(out.New, rt)
+				} else if !h.present {
 					if _, err := tx.ExecContext(ctx, "UPDATE twts SET present = 1 WHERE id = ?", h.id); err != nil {
 						return err
 					}
 				}
 				continue
 			}
-			root := t.Hash
-			if t.Parent != "" && t.Parent != t.Hash {
-				root = t.Parent
-				var r string
-				switch err := tx.QueryRowContext(ctx, "SELECT root FROM twts WHERE hash = ? ORDER BY id LIMIT 1", t.Parent).Scan(&r); {
-				case err == nil:
-					root = r
-				case !errors.Is(err, sql.ErrNoRows):
-					return err
-				}
+			root, err := rootOf(ctx, tx, t.Hash, t.Parent)
+			if err != nil {
+				return err
 			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO twts (feed_id, hash, hash_version, created, ts_raw, text, parent, root, first_seen)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, feedID, t.Hash, t.Version, ms(t.Created), t.TsRaw, t.Text, t.Parent, root, now)
@@ -371,20 +380,19 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 					return err
 				}
 			}
-			for _, m := range t.Mentions {
-				if _, err := tx.ExecContext(ctx, "INSERT INTO mentions (norm, twt_id) VALUES (?, ?) ON CONFLICT DO NOTHING", m, id); err != nil {
-					return err
-				}
+			if err := insertMentions(ctx, tx, id, t.Mentions); err != nil {
+				return err
 			}
 			out.New = append(out.New, Twt{ID: id, FeedID: feedID, Hash: t.Hash, HashVersion: t.Version, Created: ms(t.Created),
 				TsRaw: t.TsRaw, Text: t.Text, Parent: t.Parent, Root: root, Present: true, FirstSeen: now})
 		}
 		for hash, h := range known {
-			if !seen[hash] && h.present {
+			// Held twts aren't in the file until they're released.
+			if !seen[hash] && h.present && !h.held {
 				if _, err := tx.ExecContext(ctx, "UPDATE twts SET present = 0 WHERE id = ?", h.id); err != nil {
 					return err
 				}
-				out.Gone++
+				out.Gone = append(out.Gone, hash)
 			}
 		}
 		if len(out.New) == 0 {
@@ -400,6 +408,23 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		return err
 	})
 	return out, err
+}
+
+// rootOf is where the conversation a twt answers starts: its parent's
+// root, or the parent itself when the pod hasn't seen it.
+func rootOf(ctx context.Context, tx *sql.Tx, hash, parent string) (string, error) {
+	if parent == "" || parent == hash {
+		return hash, nil
+	}
+	var r string
+	switch err := tx.QueryRowContext(ctx, "SELECT root FROM twts WHERE hash = ? ORDER BY id LIMIT 1", parent).Scan(&r); {
+	case err == nil:
+		return r, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return parent, nil
+	default:
+		return "", err
+	}
 }
 
 // Subscriptions.
@@ -474,7 +499,8 @@ func (s *Store) Muters(ctx context.Context, feedID int64) (map[int64]bool, error
 // URLs.
 func (s *Store) MentionedUsers(ctx context.Context, norms []string) ([]int64, error) {
 	b, _ := json.Marshal(norms)
-	return s.ids(ctx, "SELECT local_user_id FROM feeds WHERE local_user_id IS NOT NULL AND norm IN (SELECT value FROM json_each(?))", string(b))
+	return s.ids(ctx, `SELECT local_user_id FROM feeds WHERE local_user_id IS NOT NULL AND norm IN (SELECT value FROM json_each(?1))
+		UNION SELECT f.local_user_id FROM feed_aliases a JOIN feeds f ON f.id = a.feed_id WHERE a.norm IN (SELECT value FROM json_each(?1))`, string(b))
 }
 
 func (s *Store) ids(ctx context.Context, q string, args ...any) ([]int64, error) {

@@ -381,6 +381,51 @@ type ReplyPrefill struct {
 	Quote string `json:"quote,omitempty"`
 }
 
+// Profile is what the viewer says about their feed: GET and PUT
+// /api/me/profile.
+type Profile struct {
+	// URL is the feed's identity, its first "# url": the pod's address for
+	// it, or the original address of a feed that was imported. Read-only.
+	URL         string `json:"url"`
+	Description string `json:"description"`
+	Links       []Link `json:"links"`
+	// FollowsPublic writes "# follow" lines for whom they follow, and
+	// names them to the feeds they follow when the pod fetches.
+	FollowsPublic bool `json:"followsPublic"`
+}
+
+// Domain is a custom domain that serves the viewer's feed. GET
+// /api/me/domains lists them; POST adds one (DomainRequest); POST
+// /api/me/domains/{host}/verify checks its DNS record; DELETE removes it.
+type Domain struct {
+	Host string `json:"host"`
+	// FeedURL is where the feed answers on it, once verified.
+	FeedURL string `json:"feedUrl"`
+	// Record is the TXT record that proves the domain is theirs:
+	// RecordName with the value RecordValue.
+	RecordName  string `json:"recordName"`
+	RecordValue string `json:"recordValue"`
+	VerifiedAt  int64  `json:"verifiedAt,omitempty"`
+	// Error is why the last check failed.
+	Error string `json:"error,omitempty"`
+}
+
+// DomainRequest adds a custom domain.
+type DomainRequest struct {
+	Host string `json:"host"`
+	// Path is where on the domain the feed lives (default /twtxt.txt): an
+	// existing feed moving here keeps its address, and so its hashes.
+	Path string `json:"path,omitempty"`
+}
+
+// ImportRequest brings an existing feed to the pod: POST /api/me/import,
+// only while the viewer has posted nothing. Its twts and archives keep
+// their hashes, because the feed keeps its first "# url". The pod answers
+// 202 and reports progress with import.progress events.
+type ImportRequest struct {
+	URL string `json:"url"`
+}
+
 // Emoji is one entry of the emoji table the composer suggests from.
 type Emoji struct {
 	Char  string   `json:"c"`

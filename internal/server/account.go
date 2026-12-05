@@ -42,6 +42,12 @@ func (s *Server) ownFeed(ctx context.Context, u store.User) (store.Feed, error) 
 		if err == nil && s.view != nil {
 			s.view.Invalidate()
 		}
+		if err == nil {
+			// The feed answers from the moment they join.
+			if err = s.sync.EnsureFeedFile(ctx, u.ID); err == nil {
+				f, err = s.st.LocalFeed(ctx, u.ID)
+			}
+		}
 	}
 	return f, err
 }

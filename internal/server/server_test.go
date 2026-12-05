@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -47,7 +48,11 @@ func newPod(t *testing.T, dir string, opts ...func(*config.Config)) *testPod {
 		t.Fatal(err)
 	}
 	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "<!doctype html>app") })
-	s := New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", web)
+	var logTo io.Writer = io.Discard
+	if os.Getenv("POD_TEST_LOG") != "" {
+		logTo = os.Stderr
+	}
+	s := New(cfg, st, slog.New(slog.NewTextHandler(logTo, nil)), "test", web)
 	if err := s.Prepare(context.Background()); err != nil {
 		t.Fatal(err)
 	}

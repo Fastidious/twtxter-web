@@ -1,0 +1,571 @@
+package pod
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"git.mills.io/fastidious/twtxter/twtxt"
+
+	"git.mills.io/fastidious/twtxter-web/internal/ingest"
+	"git.mills.io/fastidious/twtxter-web/internal/store"
+)
+
+// Publishing: the pod keeps each person's feed as a plain file, under
+// data/feeds/<their id>/, and edits it the way twtxter edits its own feed,
+// keeping every line it doesn't change. The file is what the pod serves,
+// so a held twt waits in the database instead, until its hold ends. After
+// every change the pod takes the feed in as if it had fetched it, so the
+// people here see the change at once.
+
+// ErrEmpty: a twt with nothing in it.
+var ErrEmpty = errors.New("nothing to post")
+
+// ErrNotOwn: the twt isn't one of the person's own, or is archived.
+var ErrNotOwn = errors.New("not one of your twts")
+
+// Change is what a change to a feed did, for the publish hook.
+type Change struct {
+	Action string   // post | edit | delete | release | follow | unfollow | metadata | import
+	Hash   string   // the twt changed, if any
+	Was    string   // edit: its hash before
+	Files  []string // files that changed, besides the feed
+
+	history bool // the feed's past, as an import brings: no news to anyone
+}
+
+// FeedDir is where a person's feed and its archives live.
+func (p *Pod) FeedDir(userID int64) string {
+	return filepath.Join(p.cfg.FeedsDir, strconv.FormatInt(userID, 10))
+}
+
+// FeedPath is a person's feed file.
+func (p *Pod) FeedPath(userID int64) string { return filepath.Join(p.FeedDir(userID), "twtxt.txt") }
+
+func (p *Pod) lock(userID int64) func() {
+	m, _ := p.locks.LoadOrStore(userID, &sync.Mutex{})
+	mu := m.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+// owner is a person and their feed.
+type owner struct {
+	user store.User
+	feed store.Feed
+}
+
+func (p *Pod) owner(ctx context.Context, userID int64) (owner, error) {
+	u, err := p.st.UserByID(ctx, userID)
+	if err != nil {
+		return owner{}, err
+	}
+	f, err := p.st.LocalFeed(ctx, userID)
+	return owner{u, f}, err
+}
+
+// load reads a person's feed file, starting one if there's none yet.
+func (p *Pod) load(ctx context.Context, o owner) (*twtxt.FeedFile, bool, error) {
+	b, err := os.ReadFile(p.FeedPath(o.user.ID))
+	if err == nil {
+		return twtxt.LoadFeedFile(b), false, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, false, err
+	}
+	ff := twtxt.LoadFeedFile(nil)
+	ff.SetField("nick", o.user.Nick)
+	ff.SetField("url", o.feed.URL)
+	if o.user.FollowsPublic {
+		subs, err := p.st.Following(ctx, o.user.ID)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, s := range subs {
+			ff.AddFollow(followNick(s), s.Feed.URL)
+		}
+	}
+	return ff, true, nil
+}
+
+func followNick(s store.Followed) string {
+	switch {
+	case s.Nick != "":
+		return s.Nick
+	case s.Feed.Nick != "":
+		return s.Feed.Nick
+	}
+	return hostOf(s.Feed.URL)
+}
+
+// hashURL is the address a feed's twts are hashed with: its first # url.
+func hashURL(ff *twtxt.FeedFile, fallback string) string {
+	if urls := ff.Parse().Meta.URLs(); len(urls) > 0 && strings.TrimSpace(urls[0]) != "" {
+		return strings.TrimSpace(urls[0])
+	}
+	return fallback
+}
+
+// save writes a file whole or not at all.
+func save(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".twtxt-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// EnsureFeedFile starts a person's feed file if they have none, so their
+// feed answers from the moment they join.
+func (p *Pod) EnsureFeedFile(ctx context.Context, userID int64) error {
+	unlock := p.lock(userID)
+	defer unlock()
+	o, err := p.owner(ctx, userID)
+	if err != nil {
+		return err
+	}
+	ff, fresh, err := p.load(ctx, o)
+	if err != nil || !fresh {
+		return err
+	}
+	return p.write(ctx, o, ff, Change{Action: "metadata"}, false)
+}
+
+// mutate changes a person's feed under its lock: fn edits the file, then
+// the pod saves it, takes it in and runs the hook.
+func (p *Pod) mutate(ctx context.Context, userID int64, fn func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error)) (Change, error) {
+	unlock := p.lock(userID)
+	defer unlock()
+	return p.mutateLocked(ctx, userID, fn)
+}
+
+func (p *Pod) mutateLocked(ctx context.Context, userID int64, fn func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error)) (Change, error) {
+	o, err := p.owner(ctx, userID)
+	if err != nil {
+		return Change{}, err
+	}
+	ff, _, err := p.load(ctx, o)
+	if err != nil {
+		return Change{}, err
+	}
+	ch, err := fn(o, ff, hashURL(ff, o.feed.URL))
+	if errors.Is(err, errUnchanged) {
+		return ch, nil
+	}
+	if err != nil {
+		return ch, err
+	}
+	return ch, p.write(ctx, o, ff, ch, true)
+}
+
+// errUnchanged: a change that changed nothing, so there's nothing to write.
+var errUnchanged = errors.New("unchanged")
+
+// write saves a feed file, stamped with the client that wrote it, takes it
+// in and, if hook, runs the publish hook.
+func (p *Pod) write(ctx context.Context, o owner, ff *twtxt.FeedFile, ch Change, hook bool) error {
+	ff.SetField("client", ClientName+"/"+p.cfg.Version)
+	b := ff.Bytes()
+	if err := save(p.FeedPath(o.user.ID), b); err != nil {
+		return err
+	}
+	if err := p.takeIn(ctx, o.feed, b, ch.history); err != nil {
+		return err
+	}
+	if hook {
+		p.hooks.run(o.user, p.FeedPath(o.user.ID), ch)
+	}
+	return nil
+}
+
+// takeIn reads a feed the pod hosts as if it had fetched it. With
+// history, what's new to the pod is the feed's past, as on a first fetch.
+func (p *Pod) takeIn(ctx context.Context, f store.Feed, body []byte, history bool) error {
+	meta, twts := ingest.Parse(f.URL, body)
+	now := p.now()
+	applied, err := p.st.ApplyFeed(ctx, f.ID, meta, twts, store.Fetched{Body: body, At: now, Next: now, First: history})
+	if err != nil {
+		return err
+	}
+	updated, err := p.st.FeedByID(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	p.notify.FeedChanged(updated)
+	if len(applied.Gone) > 0 {
+		p.notify.TwtsGone(ctx, updated, applied.Gone)
+	}
+	if len(applied.New) > 0 {
+		p.notify.NewTwts(ctx, updated, applied.New, history)
+	}
+	return nil
+}
+
+// nextTime is when a new twt is stamped: now, but always after the feed's
+// latest twt and held twt, so no two share a second.
+func nextTime(ff *twtxt.FeedFile, held []store.Twt, now time.Time) time.Time {
+	at := now.UTC().Truncate(time.Second)
+	last := time.Time{}
+	for _, t := range ff.Parse().Twts {
+		if t.Created.After(last) {
+			last = t.Created
+		}
+	}
+	for _, t := range held {
+		if c := time.UnixMilli(t.Created); c.After(last) {
+			last = c
+		}
+	}
+	if !at.After(last) {
+		at = last.Add(time.Second).UTC()
+	}
+	return at
+}
+
+// Post writes a twt to a person's feed. With hold above zero, or while a
+// hold is on, it waits instead, and every new twt restarts the wait.
+func (p *Pod) Post(ctx context.Context, userID int64, text string, hold time.Duration) (store.Twt, error) {
+	text = twtxt.SanitizeText(text)
+	if text == "" {
+		return store.Twt{}, ErrEmpty
+	}
+	unlock := p.lock(userID)
+	defer unlock()
+	o, err := p.owner(ctx, userID)
+	if err != nil {
+		return store.Twt{}, err
+	}
+	held, err := p.st.HeldTwts(ctx, o.feed.ID)
+	if err != nil {
+		return store.Twt{}, err
+	}
+	if hold <= 0 && len(held) > 0 {
+		// Holding was turned off: what waits goes out first.
+		if _, err := p.releaseLocked(ctx, userID); err != nil {
+			return store.Twt{}, err
+		}
+		held = nil
+	}
+	if hold > 0 {
+		ff, _, err := p.load(ctx, o)
+		if err != nil {
+			return store.Twt{}, err
+		}
+		at := nextTime(ff, held, p.now())
+		nt := ingest.Twt(hashURL(ff, o.feed.URL), twtxt.Twt{Created: at, TSRaw: twtxt.FormatTimestamp(at), Text: text})
+		t, err := p.st.InsertHeld(ctx, o.feed.ID, nt, p.now())
+		if err != nil {
+			return t, err
+		}
+		return t, p.setHold(ctx, userID, p.now().Add(hold), len(held)+1)
+	}
+	var hash string
+	if _, err := p.mutateLocked(ctx, userID, func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
+		tw := ff.AppendTwt(nextTime(ff, nil, p.now()), text)
+		hash, _ = twtxt.Hash(hashURL, tw.Created, tw.Text)
+		return Change{Action: "post", Hash: hash}, nil
+	}); err != nil {
+		return store.Twt{}, err
+	}
+	return p.ownTwt(ctx, o.feed.ID, hash)
+}
+
+func (p *Pod) ownTwt(ctx context.Context, feedID int64, hash string) (store.Twt, error) {
+	t, err := p.st.TwtByHash(ctx, hash)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (t.FeedID != feedID || t.Archived || !t.Present)) {
+		return t, ErrNotOwn
+	}
+	return t, err
+}
+
+// replyPrefix is what an edit keeps of a twt: the "(#hash)" it answers and
+// the mentions that address it, as the composer leaves them out.
+var replyPrefix = regexp.MustCompile(`^(\(#[a-z0-9]+\)\s*)?(@<[^>]+>\s*)*`)
+
+// Edit replaces the text of one of a person's twts, keeping what it
+// answers and whom it addresses. The hash changes: it covers the text.
+func (p *Pod) Edit(ctx context.Context, userID int64, hash, body string, hold time.Duration) (old, edited store.Twt, err error) {
+	body = twtxt.SanitizeText(body)
+	if body == "" {
+		return old, edited, ErrEmpty
+	}
+	unlock := p.lock(userID)
+	defer unlock()
+	o, err := p.owner(ctx, userID)
+	if err != nil {
+		return old, edited, err
+	}
+	if old, err = p.ownTwt(ctx, o.feed.ID, hash); err != nil {
+		return old, edited, err
+	}
+	text := replyPrefix.FindString(old.Text) + body
+	if old.Held {
+		ff, _, err := p.load(ctx, o)
+		if err != nil {
+			return old, edited, err
+		}
+		at := time.UnixMilli(old.Created).UTC()
+		nt := ingest.Twt(hashURL(ff, o.feed.URL), twtxt.Twt{Created: at, TSRaw: old.TsRaw, Text: text})
+		if edited, err = p.st.ReplaceHeld(ctx, old.ID, nt); err != nil {
+			return old, edited, err
+		}
+		held, err := p.st.HeldTwts(ctx, o.feed.ID)
+		if err != nil {
+			return old, edited, err
+		}
+		return old, edited, p.setHold(ctx, userID, p.now().Add(max(hold, time.Second)), len(held))
+	}
+	var newHash string
+	if _, err := p.mutateLocked(ctx, userID, func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
+		i, _, ok := ff.FindTwt(hashURL, hash)
+		if !ok {
+			return Change{}, ErrNotOwn
+		}
+		tw, _ := ff.ReplaceTwt(i, text, true, p.now())
+		newHash, _ = twtxt.Hash(hashURL, tw.Created, tw.Text)
+		return Change{Action: "edit", Hash: newHash, Was: hash}, nil
+	}); err != nil {
+		return old, edited, err
+	}
+	edited, err = p.ownTwt(ctx, o.feed.ID, newHash)
+	return old, edited, err
+}
+
+// Delete removes one of a person's twts.
+func (p *Pod) Delete(ctx context.Context, userID int64, hash string) (store.Twt, error) {
+	unlock := p.lock(userID)
+	defer unlock()
+	o, err := p.owner(ctx, userID)
+	if err != nil {
+		return store.Twt{}, err
+	}
+	t, err := p.ownTwt(ctx, o.feed.ID, hash)
+	if err != nil {
+		return t, err
+	}
+	if t.Held {
+		if err := p.st.DeleteHeld(ctx, t.ID); err != nil {
+			return t, err
+		}
+		held, err := p.st.HeldTwts(ctx, o.feed.ID)
+		if err != nil {
+			return t, err
+		}
+		if len(held) == 0 {
+			return t, p.setHold(ctx, userID, time.Time{}, 0)
+		}
+		until, err := p.st.HoldUntil(ctx, userID)
+		if err != nil {
+			return t, err
+		}
+		return t, p.setHold(ctx, userID, until, len(held))
+	}
+	_, err = p.mutateLocked(ctx, userID, func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
+		i, _, ok := ff.FindTwt(hashURL, hash)
+		if !ok {
+			return Change{}, ErrNotOwn
+		}
+		ff.DeleteLine(i)
+		return Change{Action: "delete", Hash: hash}, nil
+	})
+	return t, err
+}
+
+// Release publishes a person's held twts now, oldest first, with the times
+// they were posted at. It returns how many went out.
+func (p *Pod) Release(ctx context.Context, userID int64) (int, error) {
+	unlock := p.lock(userID)
+	defer unlock()
+	return p.releaseLocked(ctx, userID)
+}
+
+func (p *Pod) releaseLocked(ctx context.Context, userID int64) (int, error) {
+	f, err := p.st.LocalFeed(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	held, err := p.st.HeldTwts(ctx, f.ID)
+	if err != nil {
+		return 0, err
+	}
+	if len(held) > 0 {
+		if _, err := p.mutateLocked(ctx, userID, func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
+			for _, t := range held {
+				ff.AppendTwt(time.UnixMilli(t.Created).UTC(), t.Text)
+			}
+			return Change{Action: "post", Hash: held[len(held)-1].Hash}, nil
+		}); err != nil {
+			return 0, err
+		}
+	}
+	return len(held), p.setHold(ctx, userID, time.Time{}, 0)
+}
+
+// setHold records when a person's held twts go out and tells them.
+func (p *Pod) setHold(ctx context.Context, userID int64, until time.Time, pending int) error {
+	if err := p.st.SetHoldUntil(ctx, userID, until); err != nil {
+		return err
+	}
+	p.notify.HoldChanged(ctx, userID, pending, until)
+	select {
+	case p.holdWake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// ReleaseDue publishes the holds that have ended and returns how long
+// until the next one ends (at most a minute).
+func (p *Pod) ReleaseDue(ctx context.Context) time.Duration {
+	holds, err := p.st.Holds(ctx)
+	if err != nil && ctx.Err() == nil {
+		p.log.Error("holds", "err", err)
+	}
+	wait := idle
+	now := p.now()
+	for userID, until := range holds {
+		if !now.Before(until) {
+			if _, err := p.Release(ctx, userID); err != nil && ctx.Err() == nil {
+				p.log.Error("releasing a hold", "user", userID, "err", err)
+			}
+			continue
+		}
+		wait = min(wait, until.Sub(now))
+	}
+	return wait
+}
+
+// runHolds releases holds as they come due.
+func (p *Pod) runHolds(ctx context.Context) {
+	for {
+		t := time.NewTimer(p.ReleaseDue(ctx))
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-p.holdWake:
+		case <-t.C:
+		}
+		t.Stop()
+	}
+}
+
+// SetFollow adds or removes a "# follow" line, when the person shares whom
+// they follow.
+func (p *Pod) SetFollow(ctx context.Context, userID int64, nick, url string, on bool) error {
+	_, err := p.mutate(ctx, userID, func(o owner, ff *twtxt.FeedFile, _ string) (Change, error) {
+		if !o.user.FollowsPublic {
+			return Change{Action: "follow"}, nil
+		}
+		if on {
+			if !ff.AddFollow(nick, url) {
+				ff.RenameFollow(url, nick)
+			}
+			return Change{Action: "follow"}, nil
+		}
+		ff.RemoveFollow(url)
+		return Change{Action: "unfollow"}, nil
+	})
+	return err
+}
+
+// SetFollowsPublic writes or removes every "# follow" line.
+func (p *Pod) SetFollowsPublic(ctx context.Context, userID int64, public bool) error {
+	if err := p.st.SetFollowsPublic(ctx, userID, public); err != nil {
+		return err
+	}
+	_, err := p.mutate(ctx, userID, func(o owner, ff *twtxt.FeedFile, _ string) (Change, error) {
+		subs, err := p.st.Following(ctx, userID)
+		if err != nil {
+			return Change{}, err
+		}
+		for _, s := range subs {
+			if public {
+				ff.AddFollow(followNick(s), s.Feed.URL)
+			} else {
+				ff.RemoveFollow(s.Feed.URL)
+			}
+		}
+		if !public {
+			ff.RemoveFields("follow", func(string) bool { return true })
+			ff.RemoveFields("following", func(string) bool { return true })
+		}
+		return Change{Action: "metadata"}, nil
+	})
+	return err
+}
+
+// Profile is what a person says about their feed.
+type Profile struct {
+	Description string
+	Links       []twtxt.Link
+}
+
+// SetProfile writes a feed's description and links.
+func (p *Pod) SetProfile(ctx context.Context, userID int64, pr Profile) error {
+	_, err := p.mutate(ctx, userID, func(o owner, ff *twtxt.FeedFile, _ string) (Change, error) {
+		if d := twtxt.SanitizeText(pr.Description); d != "" {
+			ff.SetField("description", d)
+		} else {
+			ff.RemoveFields("description", func(string) bool { return true })
+		}
+		links := make([]string, 0, len(pr.Links))
+		for _, l := range pr.Links {
+			links = append(links, strings.TrimSpace(twtxt.SanitizeText(l.Text)+" "+strings.TrimSpace(l.URL)))
+		}
+		if len(links) > 0 {
+			ff.SetField("link", links...)
+		} else {
+			ff.RemoveFields("link", func(string) bool { return true })
+		}
+		return Change{Action: "metadata"}, nil
+	})
+	return err
+}
+
+// SetURLs makes a feed's "# url" lines its identity first, then the rest,
+// once each: when a custom domain is added or removed.
+func (p *Pod) SetURLs(ctx context.Context, userID int64, extra []string) error {
+	_, err := p.mutate(ctx, userID, func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
+		urls := []string{hashURL}
+		if !slices.Contains(urls, o.feed.URL) {
+			urls = append(urls, o.feed.URL)
+		}
+		for _, u := range extra {
+			if !slices.ContainsFunc(urls, func(x string) bool { return twtxt.SameFeedURL(x, u) }) {
+				urls = append(urls, u)
+			}
+		}
+		if slices.Equal(ff.Parse().Meta.URLs(), urls) {
+			return Change{}, errUnchanged
+		}
+		ff.SetField("url", urls...)
+		return Change{Action: "metadata"}, nil
+	})
+	return err
+}

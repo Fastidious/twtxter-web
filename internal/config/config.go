@@ -33,8 +33,9 @@ type Config struct {
 	// believes, as addresses or CIDR prefixes.
 	TrustedProxies []string `toml:"trusted_proxies"`
 
-	Fetch Fetch `toml:"fetch"`
-	Sync  Sync  `toml:"sync"`
+	Fetch   Fetch   `toml:"fetch"`
+	Sync    Sync    `toml:"sync"`
+	Publish Publish `toml:"publish"`
 
 	// Filled by Finish.
 	Public  *url.URL       `toml:"-"`
@@ -60,6 +61,19 @@ type Sync struct {
 	// the User-Agent once several people here follow the feed: an email
 	// address or a URL. The pod's own URL by default.
 	Contact string `toml:"contact"`
+}
+
+// Publish configures the admin's publish hook: a shell command run after a
+// person's feed changes, to mirror it elsewhere. It runs in the feed's
+// folder with TWTXTER_USER, TWTXTER_FEED_FILE, TWTXTER_FEED_DIR,
+// TWTXTER_CHANGED_FILES, TWTXTER_ACTION and TWTXTER_TWT_HASH set, and
+// otherwise only PATH, HOME, LANG and the variables in Env. People on the
+// pod never run commands. Keep this file owned by root and read-only to
+// the pod's user.
+type Publish struct {
+	Hook    string            `toml:"hook"`
+	Timeout Duration          `toml:"timeout"` // default 60s
+	Env     map[string]string `toml:"env"`
 }
 
 // Duration is a time.Duration written as a string, such as "5m".

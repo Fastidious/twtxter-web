@@ -21,14 +21,20 @@ type Twt struct {
 	Parent, Root      string
 	Present, Archived bool
 	FirstSeen         int64
+	// Held twts wait for their author's hold to end; only they see them.
+	Held bool
 }
 
-const twtCols = "t.id, t.feed_id, t.hash, t.hash_version, t.created, t.ts_raw, t.text, t.parent, t.root, t.present, t.archived, t.first_seen"
+const twtCols = "t.id, t.feed_id, t.hash, t.hash_version, t.created, t.ts_raw, t.text, t.parent, t.root, t.present, t.archived, t.first_seen, t.held"
+
+// twtReturning is twtCols for a RETURNING clause, which can't name the
+// table.
+var twtReturning = strings.ReplaceAll(twtCols, "t.", "")
 
 func scanTwt(row scanner, extra ...any) (Twt, error) {
 	var t Twt
 	err := row.Scan(append([]any{&t.ID, &t.FeedID, &t.Hash, &t.HashVersion, &t.Created, &t.TsRaw, &t.Text, &t.Parent, &t.Root,
-		&t.Present, &t.Archived, &t.FirstSeen}, extra...)...)
+		&t.Present, &t.Archived, &t.FirstSeen, &t.Held}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -98,7 +104,7 @@ func (l List) where() (string, []any) { return l.whereAs("t", "f") }
 
 // whereAs is where, for the twts and feeds tables named t and f.
 func (l List) whereAs(t, f string) (string, []any) {
-	w := []string{"{t}.present = 1", "{t}.archived = 0"}
+	w := []string{"{t}.present = 1", "{t}.archived = 0", "({t}.held = 0 OR {f}.local_user_id IS :u)"}
 	args := []any{sql.Named("u", l.UserID)}
 	if l.View != "feed" {
 		w = append(w, "NOT EXISTS (SELECT 1 FROM mutes m WHERE m.user_id = :u AND m.feed_id = {t}.feed_id)")
@@ -227,6 +233,7 @@ func (s *Store) TwtByHash(ctx context.Context, hash string) (Twt, error) {
 // leads back to it, oldest first.
 func (s *Store) Thread(ctx context.Context, root string, userID int64) ([]Twt, error) {
 	return s.twts(ctx, "SELECT "+twtCols+` FROM twts t WHERE (t.root = :r OR t.hash = :r) AND t.present = 1
+		AND (t.held = 0 OR t.feed_id IN (SELECT id FROM feeds WHERE local_user_id = :u))
 		AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.user_id = :u AND m.feed_id = t.feed_id)
 		ORDER BY t.created, t.id`, sql.Named("r", root), sql.Named("u", userID))
 }
@@ -240,7 +247,7 @@ func (s *Store) ReplyCounts(ctx context.Context, hashes []string) (map[string]in
 	b, _ := json.Marshal(hashes)
 	rows, err := s.r.QueryContext(ctx, `WITH RECURSIVE d(top, h) AS (
 			SELECT value, value FROM json_each(?)
-			UNION SELECT d.top, t.hash FROM twts t JOIN d ON t.parent = d.h WHERE t.parent != '' AND t.present = 1
+			UNION SELECT d.top, t.hash FROM twts t JOIN d ON t.parent = d.h WHERE t.parent != '' AND t.present = 1 AND t.held = 0
 		) SELECT top, count(*) - 1 FROM d GROUP BY top`, string(b))
 	if err != nil {
 		return nil, err
@@ -396,6 +403,7 @@ func (s *Store) StatsOf(ctx context.Context, f Feed, userID int64) (FeedStats, e
 // Followed is a feed a user follows, with what's new in it.
 type Followed struct {
 	Feed      Feed
+	Nick      string // what the user called it when following
 	Unread    int
 	LastTwtAt int64
 }
@@ -404,7 +412,7 @@ type Followed struct {
 func (s *Store) Following(ctx context.Context, userID int64) ([]Followed, error) {
 	rows, err := s.r.QueryContext(ctx, "SELECT "+feedCols+`,
 		COALESCE((SELECT max(created) FROM twts WHERE feed_id = f.id AND present = 1 AND archived = 0), 0),
-		COALESCE(c.n, 0)
+		COALESCE(c.n, 0), s.nick
 		FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
 		LEFT JOIN (SELECT t.feed_id, count(*) AS n FROM unread x JOIN twts t ON t.id = x.twt_id
 			WHERE x.user_id = :u AND t.present = 1 AND t.archived = 0 GROUP BY t.feed_id) c ON c.feed_id = f.id
@@ -416,7 +424,7 @@ func (s *Store) Following(ctx context.Context, userID int64) ([]Followed, error)
 	var out []Followed
 	for rows.Next() {
 		var fd Followed
-		if fd.Feed, err = scanFeed(rows, &fd.LastTwtAt, &fd.Unread); err != nil {
+		if fd.Feed, err = scanFeed(rows, &fd.LastTwtAt, &fd.Unread, &fd.Nick); err != nil {
 			return nil, err
 		}
 		out = append(out, fd)

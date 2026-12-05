@@ -1,0 +1,332 @@
+package server
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"git.mills.io/fastidious/twtxter/twtxt"
+
+	"git.mills.io/fastidious/twtxter-web/internal/api"
+	"git.mills.io/fastidious/twtxter-web/internal/config"
+	"git.mills.io/fastidious/twtxter-web/internal/events"
+)
+
+// get fetches a public path the way a twtxt client would, with no cookies.
+func (p *testPod) get(path string, hdr ...string) (int, http.Header, string) {
+	p.t.Helper()
+	req, _ := http.NewRequest("GET", p.srv.URL+path, nil)
+	for i := 0; i+1 < len(hdr); i += 2 {
+		req.Header.Set(hdr[i], hdr[i+1])
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, res.Header, string(b)
+}
+
+// served parses a person's feed as the pod serves it.
+func (p *testPod) served(nick string) (*twtxt.Feed, string) {
+	p.t.Helper()
+	code, _, body := p.get("/~" + nick + "/twtxt.txt")
+	if code != 200 {
+		p.t.Fatalf("GET /~%s/twtxt.txt: %d", nick, code)
+	}
+	f, err := twtxt.Parse(strings.NewReader(body))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return f, body
+}
+
+func (b *browser) post(req api.PostRequest) api.Twt {
+	b.p.t.Helper()
+	var tw api.Twt
+	if code, prob := b.do("POST", "/api/twts", req, &tw); code != 201 {
+		b.p.t.Fatalf("post %q: %d %v", req.Text, code, prob)
+	}
+	return tw
+}
+
+// waitFor waits up to d for an event that ok accepts.
+func waitFor(ch <-chan events.Event, d time.Duration, ok func(events.Event) bool) (events.Event, bool) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	for {
+		select {
+		case e := <-ch:
+			if ok(e) {
+				return e, true
+			}
+		case <-t.C:
+			return events.Event{}, false
+		}
+	}
+}
+
+// hashOf finds a twt's line in a served feed and hashes it the way any
+// twtxt client would.
+func hashOf(t *testing.T, f *twtxt.Feed, url, text string) string {
+	t.Helper()
+	for _, tw := range f.Twts {
+		if strings.HasSuffix(tw.Text, text) {
+			h, _ := twtxt.Hash(url, tw.Created, tw.Text)
+			return h
+		}
+	}
+	t.Fatalf("no twt ending %q in the feed", text)
+	return ""
+}
+
+// Writing: people here see a post at once, with no fetch; the feed file
+// is what a twtxt client reads and hashes the same; held twts stay out of
+// it until they go out.
+func TestPublish(t *testing.T) {
+	p, fx, clk, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	ctx := context.Background()
+	bobUser, _ := p.st.UserByNick(ctx, "bob")
+	adaURL, bobURL := "http://pod.test/~ada/twtxt.txt", "http://pod.test/~bob/twtxt.txt"
+
+	// A feed answers as soon as its person joins.
+	f, body := p.served("bob")
+	if f.Meta.Nick() != "bob" || len(f.Meta.URLs()) == 0 || f.Meta.URLs()[0] != bobURL || len(f.Twts) != 0 {
+		t.Fatalf("bob's new feed:\n%s", body)
+	}
+
+	// bob follows ada; ada mentions bob. He hears of it within a second,
+	// and nothing was fetched.
+	bob.follow(adaURL)
+	bobEvents, stop := p.s.hub.Subscribe(bobUser.ID)
+	defer stop()
+	before := fx.counts()
+	start := time.Now()
+	hello := ada.post(api.PostRequest{Text: "Hello pod, and @bob", Picked: map[string]string{"bob": bobURL}})
+	if _, ok := waitFor(bobEvents, time.Second, func(e events.Event) bool { return e.Name == api.EventMention }); !ok {
+		t.Fatal("bob heard nothing of ada's mention within a second")
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("bob heard after %s", d)
+	}
+	if after := fx.counts(); len(after) != len(before) {
+		t.Errorf("posting fetched: %v then %v", before, after)
+	}
+	var tl api.Page[api.Twt]
+	bob.do("GET", "/api/timeline", nil, &tl)
+	if len(tl.Items) == 0 || tl.Items[0].Hash != hello.Hash || tl.Items[0].State.Read {
+		t.Fatalf("bob's timeline doesn't start with ada's unread twt: %+v", tl.Items)
+	}
+	if !strings.HasPrefix(hello.Raw, "Hello pod, and @<bob "+bobURL+">") {
+		t.Errorf("mention not expanded: %q", hello.Raw)
+	}
+
+	// The served file: a twtxt client computes the same hash.
+	af, _ := p.served("ada")
+	if h := hashOf(t, af, adaURL, "@<bob "+bobURL+">"); h != hello.Hash {
+		t.Errorf("hash from the file %s, pod says %s", h, hello.Hash)
+	}
+
+	// The ETag spares readers a download when nothing changed.
+	code, hdr, _ := p.get("/~ada/twtxt.txt")
+	etag := hdr.Get("ETag")
+	if code != 200 || etag == "" || hdr.Get("Content-Type") != "text/plain; charset=utf-8" || hdr.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("feed headers: %d %v", code, hdr)
+	}
+	if code, _, body := p.get("/~ada/twtxt.txt", "If-None-Match", etag); code != 304 || body != "" {
+		t.Errorf("If-None-Match: %d %q", code, body)
+	}
+	if code, _, _ := p.get("/~nobody/twtxt.txt"); code != 404 {
+		t.Errorf("unknown feed: %d", code)
+	}
+
+	// bob replies: the reply threads under ada's twt for any client.
+	reply := bob.post(api.PostRequest{Text: "Hi ada!", ReplyTo: hello.Hash})
+	if reply.Parent != hello.Hash {
+		t.Errorf("reply's parent %q, want %q", reply.Parent, hello.Hash)
+	}
+	bf, _ := p.served("bob")
+	if len(bf.Twts) != 1 {
+		t.Fatalf("bob's feed has %d twts", len(bf.Twts))
+	}
+	if s := twtxt.SubjectOf(bf.Twts[0].Text); s == nil || s.Hash != hello.Hash {
+		t.Errorf("reply's subject %+v, want %s", s, hello.Hash)
+	}
+	if !strings.Contains(bf.Twts[0].Text, "@<ada "+adaURL+">") {
+		t.Errorf("reply doesn't address ada: %q", bf.Twts[0].Text)
+	}
+	var th api.Thread
+	ada.do("GET", "/api/threads/"+hello.Hash, nil, &th)
+	if th.Size != 2 {
+		t.Errorf("ada's thread has %d twts, want 2", th.Size)
+	}
+	// A twt never shares its second with the one before.
+	again := bob.post(api.PostRequest{Text: "Same second?"})
+	if again.CreatedAt <= reply.CreatedAt {
+		t.Errorf("second twt at %d, first at %d", again.CreatedAt, reply.CreatedAt)
+	}
+
+	// Edits keep the reply's addressing, and change the hash: readers hear
+	// the old one is gone.
+	adaUser, _ := p.st.UserByNick(ctx, "ada")
+	adaEvents, stopAda := p.s.hub.Subscribe(adaUser.ID)
+	defer stopAda()
+	var edited api.Twt
+	if code, prob := bob.do("PATCH", "/api/twts/"+reply.Hash, api.EditRequest{Text: "Hi ada, welcome!"}, &edited); code != 200 {
+		t.Fatalf("edit: %d %v", code, prob)
+	}
+	if edited.Hash == reply.Hash || edited.Parent != hello.Hash || !strings.HasSuffix(edited.Raw, "Hi ada, welcome!") {
+		t.Errorf("edited: %+v", edited)
+	}
+	if _, ok := waitFor(adaEvents, time.Second, func(e events.Event) bool {
+		return e.Name == api.EventTwtDeleted && e.Data.(api.TwtChanged).Hash == reply.Hash
+	}); !ok {
+		t.Error("ada didn't hear the old reply went")
+	}
+	if code, _ := ada.do("PATCH", "/api/twts/"+edited.Hash, api.EditRequest{Text: "Not mine"}, nil); code != 404 {
+		t.Errorf("ada edited bob's twt: %d", code)
+	}
+	if code, _ := bob.do("DELETE", "/api/twts/"+again.Hash, nil, nil); code != 204 {
+		t.Errorf("delete: %d", code)
+	}
+	bf, body = p.served("bob")
+	if len(bf.Twts) != 1 || strings.Contains(body, "Same second?") {
+		t.Errorf("after the edit and delete bob's feed is:\n%s", body)
+	}
+
+	// Holding: the twt waits in the pod, not in the file, seen by bob
+	// alone, with its hash known from the start.
+	set := bob.session().Settings
+	set.HoldSeconds = 60
+	if code, prob := bob.do("PUT", "/api/me/settings", set, nil); code != 200 {
+		t.Fatalf("settings: %d %v", code, prob)
+	}
+	held := bob.post(api.PostRequest{Text: "Wait for it"})
+	if held.State.Held == nil || held.State.Held.ReleaseAt != clk.now().Add(time.Minute).UnixMilli() {
+		t.Fatalf("held state: %+v", held.State.Held)
+	}
+	if _, ok := waitFor(bobEvents, time.Second, func(e events.Event) bool {
+		return e.Name == api.EventHold && e.Data.(api.HoldState).Pending == 1
+	}); !ok {
+		t.Error("bob heard nothing of his hold")
+	}
+	if _, body := p.served("bob"); strings.Contains(body, "Wait for it") {
+		t.Errorf("the held twt is in the file:\n%s", body)
+	}
+	if code, _ := ada.do("GET", "/api/twts/"+held.Hash, nil, nil); code != 404 {
+		t.Errorf("ada sees bob's held twt: %d", code)
+	}
+	var pod api.Page[api.Twt]
+	ada.do("GET", "/api/pod", nil, &pod)
+	for _, tw := range pod.Items {
+		if tw.Hash == held.Hash {
+			t.Error("the held twt is in ada's Pod tab")
+		}
+	}
+	// Editing it restarts the wait; the new hash is the one that goes out.
+	clk.add(30 * time.Second)
+	var heldEdit api.Twt
+	if code, prob := bob.do("PATCH", "/api/twts/"+held.Hash, api.EditRequest{Text: "Wait for it, edited"}, &heldEdit); code != 200 {
+		t.Fatalf("edit held: %d %v", code, prob)
+	}
+	if heldEdit.State.Held == nil || heldEdit.State.Held.ReleaseAt != clk.now().Add(time.Minute).UnixMilli() {
+		t.Errorf("edit didn't restart the hold: %+v", heldEdit.State.Held)
+	}
+	clk.add(59 * time.Second)
+	p.s.sync.ReleaseDue(ctx)
+	if _, body := p.served("bob"); strings.Contains(body, "Wait for it") {
+		t.Fatal("released before the hold ended")
+	}
+	clk.add(2 * time.Second)
+	p.s.sync.ReleaseDue(ctx)
+	bf, _ = p.served("bob")
+	if h := hashOf(t, bf, bobURL, "Wait for it, edited"); h != heldEdit.Hash {
+		t.Errorf("released hash %s, held as %s", h, heldEdit.Hash)
+	}
+	if code, _ := ada.do("GET", "/api/twts/"+heldEdit.Hash, nil, nil); code != 200 {
+		t.Errorf("ada can't see the released twt: %d", code)
+	}
+	// Release now, from the composer's countdown.
+	second := bob.post(api.PostRequest{Text: "Go now"})
+	var rel map[string]int
+	if code, _ := bob.do("POST", "/api/holds/release", nil, &rel); code != 200 || rel["released"] != 1 {
+		t.Errorf("release: %d %v", code, rel)
+	}
+	bf, _ = p.served("bob")
+	if h := hashOf(t, bf, bobURL, "Go now"); h != second.Hash {
+		t.Errorf("released hash %s, held as %s", h, second.Hash)
+	}
+
+	// Follows are in the feed for others to see, while bob shares them.
+	if !strings.Contains(body, "# follow = ada "+adaURL) {
+		_, body = p.served("bob")
+		if !strings.Contains(body, "# follow = ada "+adaURL) {
+			t.Errorf("bob's feed doesn't show he follows ada:\n%s", body)
+		}
+	}
+	var prof api.Profile
+	if code, prob := bob.do("PUT", "/api/me/profile", api.Profile{Description: "Bob's corner", Links: []api.Link{{Title: "Home", URL: "https://bob.example"}}}, &prof); code != 200 {
+		t.Fatalf("profile: %d %v", code, prob)
+	}
+	_, body = p.served("bob")
+	for _, want := range []string{"# description = Bob's corner", "# link = Home https://bob.example"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("bob's feed lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "# follow") {
+		t.Errorf("bob stopped sharing his follows, but:\n%s", body)
+	}
+}
+
+// The admin's publish hook runs after a change, and a timeout kills it
+// whole, with everything it started.
+func TestPublishHook(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	p, _, _, people := syncPod(t, func(c *config.Config) {
+		c.Publish.Hook = `echo "$TWTXTER_ACTION $TWTXTER_USER $(basename "$TWTXTER_FEED_FILE")"; sleep 100 & echo $! > "$PIDFILE"; wait`
+		c.Publish.Timeout = config.Duration{Duration: 500 * time.Millisecond}
+		c.Publish.Env = map[string]string{"PIDFILE": pidFile}
+	})
+	start := time.Now()
+	people["ada"].post(api.PostRequest{Text: "Hooked"})
+	p.s.sync.WaitHooks()
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("the hook ran for %s", d)
+	}
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	if pid == 0 {
+		t.Fatalf("pid file: %q", b)
+	}
+	// The background sleep died with the hook.
+	deadline := time.Now().Add(2 * time.Second)
+	for syscall.Kill(pid, 0) == nil {
+		if time.Now().After(deadline) {
+			syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatal("the hook's background sleep outlived its timeout")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	ada, _ := p.st.UserByNick(context.Background(), "ada")
+	runs, err := p.st.HookRuns(context.Background(), ada.ID, 10)
+	if err != nil || len(runs) == 0 {
+		t.Fatalf("hook runs: %v %v", runs, err)
+	}
+	r := runs[0]
+	if r.OK || r.Action != "post" || !strings.Contains(r.Output, "post ada twtxt.txt") || !strings.Contains(r.Output, "timed out") {
+		t.Errorf("hook run: %+v", r)
+	}
+}
