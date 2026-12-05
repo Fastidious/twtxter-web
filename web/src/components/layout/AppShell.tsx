@@ -10,6 +10,7 @@ import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
+import { usePresence } from "@/lib/presence";
 import { useMobile, useUI, useWide } from "@/lib/ui";
 import { ComposerDialog } from "../composer/Composer";
 import { TooltipProvider } from "../ui/primitives";
@@ -37,6 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const outside = signedOutPage(path) || (!me && publicPage(path));
   useLiveEvents(undefined, !!me);
   useOfflineNotice();
+  usePresence(!!me);
 
   const go = (to: string) => () => navigate({ to });
   useKeys(

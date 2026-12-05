@@ -529,3 +529,39 @@ type Problem struct {
 	Code   string            `json:"code"`
 	Fields map[string]string `json:"fields,omitempty"`
 }
+
+// PushKey is the pod's VAPID public key (GET /api/push/key), base64url:
+// the applicationServerKey a browser subscribes with.
+type PushKey struct {
+	Key string `json:"key"`
+}
+
+// PushKeys are a subscription's keys, as PushSubscription.toJSON() has
+// them: base64url.
+type PushKeys struct {
+	P256dh string `json:"p256dh"`
+	Auth   string `json:"auth"`
+}
+
+// PushRegistration is a browser's push subscription, for notifications
+// of mentions and replies (POST /api/push/subscriptions; DELETE with the
+// endpoint alone). Replaces names an endpoint the browser gave up for this
+// one. Errors: 422 bad_subscription.
+type PushRegistration struct {
+	Endpoint string   `json:"endpoint"`
+	Keys     PushKeys `json:"keys,omitzero"`
+	Replaces string   `json:"replaces,omitempty"`
+}
+
+// PushTest is how many browsers a test notification went to (POST
+// /api/push/test). Errors: 409 no_subscriptions.
+type PushTest struct {
+	Sent int `json:"sent"`
+}
+
+// Presence is a tab of the app saying whether it's in view (POST
+// /api/presence). The pod pushes notifications only while none is.
+type Presence struct {
+	Tab     string `json:"tab"`
+	Visible bool   `json:"visible"`
+}

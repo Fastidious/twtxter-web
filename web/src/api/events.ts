@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { reportPresence, TAB } from "@/lib/presence";
 import { setImportProgress } from "./feed";
 import { patchTwtEverywhere } from "./queries";
 import type { Counts, FollowItem, HoldState, ImportProgress, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
@@ -46,7 +47,9 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!enabled) return;
-    const es = new EventSource("/api/events");
+    // The tab, so that the pod knows it's gone when the stream ends.
+    const es = new EventSource(`/api/events?tab=${TAB}`);
+    es.addEventListener("open", () => reportPresence());
     const on = <T>(name: string, fn: (data: T) => void) =>
       es.addEventListener(name, (e) => {
         try {

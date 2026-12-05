@@ -277,13 +277,24 @@ export function Segmented<V extends string>({
   );
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Switch({
+  checked,
+  onChange,
+  label,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <SW.Root
       checked={checked}
       onCheckedChange={onChange}
       aria-label={label}
-      className="tap h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors data-[state=checked]:bg-accent"
+      disabled={disabled}
+      className="tap h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors data-[state=checked]:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
     >
       <SW.Thumb className="block size-5 translate-x-0.5 rounded-full bg-canvas shadow transition-transform data-[state=checked]:translate-x-[18px]" />
     </SW.Root>

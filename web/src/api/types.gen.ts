@@ -790,3 +790,44 @@ export interface Problem {
   code: string;
   fields?: { [key: string]: string};
 }
+/**
+ * PushKey is the pod's VAPID public key (GET /api/push/key), base64url:
+ * the applicationServerKey a browser subscribes with.
+ */
+export interface PushKey {
+  key: string;
+}
+/**
+ * PushKeys are a subscription's keys, as PushSubscription.toJSON() has
+ * them: base64url.
+ */
+export interface PushKeys {
+  p256dh: string;
+  auth: string;
+}
+/**
+ * PushRegistration is a browser's push subscription, for notifications
+ * of mentions and replies (POST /api/push/subscriptions; DELETE with the
+ * endpoint alone). Replaces names an endpoint the browser gave up for this
+ * one. Errors: 422 bad_subscription.
+ */
+export interface PushRegistration {
+  endpoint: string;
+  keys?: PushKeys;
+  replaces?: string;
+}
+/**
+ * PushTest is how many browsers a test notification went to (POST
+ * /api/push/test). Errors: 409 no_subscriptions.
+ */
+export interface PushTest {
+  sent: number /* int */;
+}
+/**
+ * Presence is a tab of the app saying whether it's in view (POST
+ * /api/presence). The pod pushes notifications only while none is.
+ */
+export interface Presence {
+  tab: string;
+  visible: boolean;
+}

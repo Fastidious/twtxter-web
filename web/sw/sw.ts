@@ -61,7 +61,7 @@ sw.addEventListener("fetch", (e) => {
 
 // What the pod pushes: a mention or a reply, while no tab of the app is in
 // view (the pod knows; this checks again, for a tab that just came back).
-type Push = { title?: string; body?: string; url?: string; tag?: string; icon?: string };
+type Push = { title?: string; body?: string; url?: string; tag?: string; icon?: string; always?: boolean };
 
 sw.addEventListener("push", (e) => {
   let p: Push = {};
@@ -73,7 +73,7 @@ sw.addEventListener("push", (e) => {
   e.waitUntil(
     (async () => {
       const wins = await sw.clients.matchAll({ type: "window", includeUncontrolled: true });
-      if (wins.some((w) => w.focused && w.visibilityState === "visible")) return;
+      if (!p.always && wins.some((w) => w.focused && w.visibilityState === "visible")) return;
       await sw.registration.showNotification(p.title ?? "twtxter", {
         body: p.body ?? "",
         icon: p.icon ?? "/icons/icon-192.png",

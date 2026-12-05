@@ -218,6 +218,15 @@ export const handlers = [
       ? new HttpResponse(null, { status: 204 })
       : problem(404, "not_found", "No certificate is waiting for review there");
   }),
+  // Push: the prototype can't, but answers as the pod would.
+  http.get("/api/push/key", () =>
+    HttpResponse.json({ key: "BMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMo" }),
+  ),
+  http.post("/api/push/subscriptions", () => new HttpResponse(null, { status: 204 })),
+  http.delete("/api/push/subscriptions", () => new HttpResponse(null, { status: 204 })),
+  http.post("/api/push/test", () => problem(409, "no_subscriptions", "Notifications aren't on in any browser")),
+  http.post("/api/presence", () => new HttpResponse(null, { status: 204 })),
+
   // Public pages: the people on the pod and their twts, signed out too.
   http.get("/api/public/users/:nick", ({ params }) => {
     const f = db.localFeed(String(params.nick));

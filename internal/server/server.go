@@ -51,6 +51,9 @@ type Server struct {
 	flight singleflight.Group
 
 	visits     visits
+	guard      *netguard.Guard
+	push       pusher
+	presence   presence
 	peeking    sync.Map       // normalized feed URL: a peek is running
 	background sync.WaitGroup // peeks running
 	previews   *previews
@@ -81,6 +84,9 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	// Every outgoing connection, to feeds and images alike, stays on the
 	// public internet but for what the config allows.
 	guard := netguard.New(cfg.Fetch.Private)
+	s.guard = guard
+	s.push.client = &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second}
+	s.push.sem = make(chan struct{}, 4)
 	fetcher := guard.Fetcher(30*time.Second, 4<<20)
 	fetcher.Pins = store.Pins{S: st}
 	s.sync = pod.New(pod.Config{
@@ -104,6 +110,9 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 // a feed for every account.
 func (s *Server) Prepare(ctx context.Context) error {
 	if err := s.loadImageKey(ctx); err != nil {
+		return err
+	}
+	if err := s.loadPushKeys(ctx); err != nil {
 		return err
 	}
 	users, err := s.st.Users(ctx)
@@ -159,6 +168,7 @@ func (s *Server) Handler() http.Handler {
 	s.reading(mux)
 	s.uploads(mux)
 	s.public(mux)
+	s.pushRoutes(mux)
 	s.social(mux)
 	s.writes(mux)
 	s.domains(mux)

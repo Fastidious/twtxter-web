@@ -278,6 +278,13 @@ const railAvatar = `[...document.querySelectorAll("button[aria-haspopup] img")].
 check("an avatar uploads from settings", await until(toastSays("/Avatar saved/")) && (await until(`["/av/", "blob:"].some((p) => (${railAvatar}).startsWith(p))`)));
 await click(`[...document.querySelectorAll("main button")].find((x) => x.textContent.trim() === "Remove" && x.closest("div")?.querySelector("input[type=file]"))`);
 check("and is removed", await until(toastSays("/Avatar removed/")));
+// Notifications: on a pod the switch works; the mock says why it can't.
+const notif = `[...document.querySelectorAll("main section")].find((s) => s.querySelector("h2")?.textContent === "Notifications")`;
+const sw = `${notif}?.querySelector('button[aria-label="Notify me of mentions and replies"]')`;
+check(
+  "settings offer notifications",
+  await until(real ? `!!${sw} && !${sw}.disabled` : `!!${sw} && ${sw}.disabled && ${notif}.innerText.includes("prototype")`),
+);
 await fillArea("#profile-description", `Described by the suite ${stamp}`);
 await click(`[...document.querySelectorAll("main button")].find((x) => x.textContent.trim() === "Save profile")`);
 check("the profile saves", await until(toastSays("/Profile saved/")));

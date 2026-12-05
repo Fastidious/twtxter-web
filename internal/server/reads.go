@@ -644,6 +644,11 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 	ch, stop := s.hub.Subscribe(v.UserID)
 	defer stop()
+	// A tab's stream ending (it closed, or lost the network) takes it out
+	// of view, for push.
+	if tab := r.URL.Query().Get("tab"); validTab(tab) {
+		defer s.presence.set(v.UserID, tab, false, s.now())
+	}
 	s.visitOpen(r.Context(), v.UserID)
 	defer s.visitClose(v.UserID)
 

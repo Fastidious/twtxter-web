@@ -262,7 +262,14 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 			}
 		}
 	}
-	// Mentions: of a user's feed, or replies to their twts.
+	// Mentions: of a user's feed, or replies to their twts. Those with the
+	// app open hear of them live; the others, by push.
+	pushes := map[int64][]mentionPush{}
+	defer func() {
+		for uid, ps := range pushes {
+			s.pushMentions(uid, ps)
+		}
+	}()
 	for _, t := range twts {
 		var norms []string
 		for _, m := range twtxt.MentionsOf(t.Text) {
@@ -275,9 +282,11 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 			s.log.Error("notify", "err", err)
 			return
 		}
+		var answered int64 // whose twt this replies to, if theirs is here
 		if t.Parent != "" {
 			if p, err := s.st.TwtByHash(ctx, t.Parent); err == nil {
 				if pf, err := s.st.FeedByID(ctx, p.FeedID); err == nil && pf.LocalUserID != 0 {
+					answered = pf.LocalUserID
 					users = append(users, pf.LocalUserID)
 				}
 			}
@@ -289,7 +298,11 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 			}
 			seen[uid] = true
 			touched[uid] = true
-			if !kept(uid)[t.Hash] || first || !s.hub.Listening(uid) {
+			if !kept(uid)[t.Hash] || first {
+				continue
+			}
+			listening, push := s.hub.Listening(uid), s.wantsPush(ctx, uid)
+			if !listening && !push {
 				continue
 			}
 			set, err := s.settingsOf(ctx, uid)
@@ -304,8 +317,13 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 			if err != nil {
 				continue
 			}
-			s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: 1, FeedIDs: []int64{feed.ID}, Views: []string{"mentions"}}})
-			s.hub.Publish(uid, events.Event{Name: api.EventMention, Data: tw})
+			if push {
+				pushes[uid] = append(pushes[uid], mentionPush{twt: tw, reply: answered == uid})
+			}
+			if listening {
+				s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: 1, FeedIDs: []int64{feed.ID}, Views: []string{"mentions"}}})
+				s.hub.Publish(uid, events.Event{Name: api.EventMention, Data: tw})
+			}
 		}
 	}
 	for uid := range touched {
