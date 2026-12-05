@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useFollow } from "@/api/actions";
 import { cardQuery } from "@/api/queries";
+import { useOpenFeedURL } from "@/api/reading";
 import type { FeedRef } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { usePrefs } from "@/lib/prefs";
@@ -91,11 +93,8 @@ export function Mention({
     </>
   );
   if (!feedId) {
-    return (
-      <span className="font-medium" style={{ color: url ? ink : undefined }} title={url}>
-        {label}
-      </span>
-    );
+    if (url) return <UnknownMention url={url} label={label} color={ink} />;
+    return <span className="font-medium">{label}</span>;
   }
   return (
     <Hover
@@ -113,6 +112,26 @@ export function Mention({
     >
       <FeedCard id={feedId} />
     </Hover>
+  );
+}
+
+/** A mention of a feed the pod doesn't know yet: opening it peeks at it. */
+function UnknownMention({ url, label, color }: { url: string; label: ReactNode; color: string }) {
+  const open = useOpenFeedURL();
+  return (
+    <button
+      type="button"
+      title={url}
+      onClick={(e) => {
+        e.stopPropagation();
+        open.mutate({ url });
+      }}
+      aria-busy={open.isPending}
+      className="cursor-pointer font-medium decoration-1 underline-offset-[3px] hover:underline aria-busy:opacity-70"
+      style={{ color }}
+    >
+      {label}
+    </button>
   );
 }
 

@@ -20,11 +20,25 @@ export function Embeds({ embeds }: { embeds?: Embed[] }) {
             target="_blank"
             rel="noopener noreferrer nofollow ugc"
             onClick={(ev) => ev.stopPropagation()}
-            className="group/card block rounded-[10px] border border-line px-3.5 py-3 transition-colors hover:border-line-strong hover:bg-surface"
+            className="group/card flex gap-3.5 rounded-[10px] border border-line px-3.5 py-3 transition-colors hover:border-line-strong hover:bg-surface"
           >
-            <div className="font-mono text-meta text-faint">{e.link.site}</div>
-            <div className="mt-0.5 font-medium text-fg group-hover/card:underline decoration-1 underline-offset-[3px]">{e.link.title}</div>
-            {e.link.description && <div className="mt-0.5 line-clamp-2 text-small text-muted">{e.link.description}</div>}
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-mono text-meta text-faint">{e.link.site}</div>
+              <div className="mt-0.5 line-clamp-2 font-medium text-fg group-hover/card:underline decoration-1 underline-offset-[3px]">
+                {e.link.title}
+              </div>
+              {e.link.description && <div className="mt-0.5 line-clamp-2 text-small text-muted">{e.link.description}</div>}
+            </div>
+            {e.link.image && (
+              // A fixed square: the card doesn't change size as the image loads.
+              <img
+                src={e.link.image}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="size-[72px] shrink-0 rounded-[6px] bg-surface-2 object-cover"
+              />
+            )}
           </a>
         ) : null,
       )}

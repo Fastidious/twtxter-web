@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ChevronRight, CornerDownRight, Ellipsis, FoldVertical, ListTree, Rows3, ZoomIn } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, ChevronRight, CornerDownRight, Ellipsis, FoldVertical, ListTree, Rows3, ZoomIn } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useTwtState } from "@/api/actions";
 import { sessionQuery, threadQuery } from "@/api/queries";
+import { useMuteThread } from "@/api/reading";
 import type { Thread, ThreadNode, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
@@ -71,6 +72,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   const { markRead, toggleBookmark } = useTwtState();
   const me = useQuery(sessionQuery()).data?.user;
   const inks = useInks();
+  const muteThread = useMuteThread();
 
   const nodes = thread.nodes;
   const byHash = useMemo(() => new Map(nodes.map((n) => [n.hash, n])), [nodes]);
@@ -200,6 +202,14 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
             <Rows3 className="size-4" strokeWidth={1.75} />
           </ViewToggle>
         </div>
+        <IconButton
+          label="Mute this conversation"
+          active={thread.muted}
+          onClick={() => muteThread.mutate({ hash: thread.root, on: !thread.muted })}
+          className="-mr-2"
+        >
+          {thread.muted ? <BellOff className="size-[18px]" strokeWidth={1.75} /> : <Bell className="size-[18px]" strokeWidth={1.75} />}
+        </IconButton>
       </header>
 
       {crumbs.length > 0 && !flat && (

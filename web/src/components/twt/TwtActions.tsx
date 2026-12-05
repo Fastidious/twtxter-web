@@ -1,4 +1,5 @@
 import {
+  BellOff,
   Bookmark,
   BookmarkCheck,
   Copy,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useDeleteTwt, useFollow, useMute, useTwtState } from "@/api/actions";
+import { useMuteThread } from "@/api/reading";
 import type { Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { useUI } from "@/lib/ui";
@@ -81,6 +83,7 @@ export function TwtMenu({ twt }: { twt: Twt }) {
   const { markRead } = useTwtState();
   const del = useDeleteTwt();
   const mute = useMute();
+  const muteThread = useMuteThread();
   const { follow, unfollow } = useFollow();
   const own = twt.state.own;
   const following = twt.feed.sub === "follow";
@@ -136,6 +139,9 @@ export function TwtMenu({ twt }: { twt: Twt }) {
             </MenuItem>
           </>
         )}
+        <MenuItem icon={<BellOff />} onSelect={() => muteThread.mutate({ hash: twt.hash, on: true })}>
+          Mute this conversation
+        </MenuItem>
       </MenuContent>
     </Menu>
   );

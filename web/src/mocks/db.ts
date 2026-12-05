@@ -4,8 +4,11 @@ import type {
   Counts,
   Feed,
   FeedRef,
+  Filter,
+  FilterRequest,
   FollowItem,
   FollowRequest,
+  Mutes,
   Page,
   PostRequest,
   ReplyPrefill,
@@ -68,6 +71,10 @@ export class MockDB {
   bookmarks = new Set<string>();
   subs = new Map<number, string>();
   mutes = new Set<number>();
+  threadMutes = new Map<string, number>(); // root: when muted
+  filters: Filter[] = [];
+  private nextFilterId = 1;
+  private compiled = new Map<number, (text: string) => boolean>();
   loadedArchives = new Set<number>();
   sessionEnd: number;
   holdUntil = 0;
@@ -91,6 +98,21 @@ export class MockDB {
       if (t.state.read) this.read.add(t.hash);
     }
     for (const h of this.snap.bookmarks) this.bookmarks.add(h);
+    // ?scenario=cert: lin's Gemini server presents a new certificate.
+    const lin = [...this.feeds.values()].find((f) => f.url.startsWith("gemini://"));
+    if (lin && new URLSearchParams(globalThis.location?.search ?? "").get("scenario") === "cert") {
+      const day = 86_400_000;
+      lin.status = "cert_changed";
+      lin.cert = {
+        server: "lin.example:1965",
+        name: "lin.example",
+        trusted: "9f2c4e1ab07d53c8e6f1a2b4c9d0e7f3a5b8c1d2e4f6a7b9c0d1e2f3a4b5c6d7",
+        trustedAt: Date.now() - 200 * day,
+        trustedUntil: Date.now() + 165 * day,
+        presented: "4be17c09d2a3f58e6b1c7d4a0f9e2b3c8d5a6f1e7b2c9d0a3e4f5b6c7d8e9f0a",
+        presentedUntil: Date.now() + 365 * day,
+      };
+    }
     if (this.snap.held) {
       const held = this.snap.held;
       this.holdUntil = Date.now() + this.snap.holdIn * 1000;
@@ -152,13 +174,26 @@ export class MockDB {
         ...t.state,
         read: this.read.has(t.hash),
         bookmarked: this.bookmarks.has(t.hash),
-        dim: false,
+        dim: this.filtered(t) === "dim",
       },
     };
   }
 
+  /** What the viewer's filters do to a twt by someone else, as twtxter's. */
+  private filtered(t: MockTwt): "hide" | "dim" | undefined {
+    if (t.state.own) return undefined;
+    let dim = false;
+    for (const f of this.filters) {
+      if (!this.compiled.get(f.id)?.(t.raw)) continue;
+      if (f.action === "hide") return "hide";
+      dim = true;
+    }
+    return dim ? "dim" : undefined;
+  }
+
   private visible(t: MockTwt): boolean {
     if (this.mutes.has(t.feed.id)) return false;
+    if (this.filtered(t) === "hide") return false;
     if (this.settings.hideBots && t.feed.bot) return false;
     return !t.state.archived || this.loadedArchives.has(t.feed.id);
   }
@@ -177,6 +212,7 @@ export class MockDB {
   }
 
   private inView(view: View, t: MockTwt): boolean {
+    if (view !== "bookmarks" && this.threadMutes.has(t.root)) return false;
     switch (view) {
       case "timeline": {
         const sub = this.subs.get(t.feed.id);
@@ -213,7 +249,8 @@ export class MockDB {
     const { slice, next } = this.paginate(items, (t) => [t.createdAt, t.hash], before, limit);
     const kids = this.kids();
     const page: Page<Twt> = { items: slice.map((t) => this.present(t, kids)), next };
-    if (!before && view !== "bookmarks") {
+    // As in twtxter, only the timeline says what's new since you left.
+    if (!before && view === "timeline") {
       const fresh = items.filter((t) => t.createdAt > this.sessionEnd && !this.read.has(t.hash)).length;
       const after = items.find((t) => t.createdAt <= this.sessionEnd);
       if (fresh > 0 && after) page.divider = { afterHash: after.hash, count: fresh };
@@ -257,11 +294,14 @@ export class MockDB {
     const needle = q.trim().toLowerCase();
     if (!needle) return { items: [] };
     const from = needle.match(/^from:(\S+)\s*(.*)$/);
+    // Every word, anywhere in the twt, as the pod's full-text search finds them.
+    const words = (from ? (from[2] ?? "") : needle).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const text = (t: MockTwt) => t.raw.toLowerCase().split(/[^\p{L}\p{N}]+/u);
     const items = this.sorted((t) => {
-      if (from) {
-        return t.feed.nick.toLowerCase() === from[1] && t.snippet.toLowerCase().includes(from[2] ?? "");
-      }
-      return t.snippet.toLowerCase().includes(needle) || t.feed.nick.toLowerCase() === needle;
+      if (from && t.feed.nick.toLowerCase() !== from[1]) return false;
+      if (!words.length) return !!from;
+      const ws = text(t);
+      return words.every((w) => ws.some((x) => x.startsWith(w)));
     });
     const kids = this.kids();
     return { items: items.slice(0, 50).map((t) => this.present(t, kids)) };
@@ -291,6 +331,7 @@ export class MockDB {
       nodes,
       size: nodes.filter((n) => n.twt).length,
       forked: nodes.some((n) => n.depth > 1),
+      muted: this.threadMutes.has(root),
     };
   }
 
@@ -581,6 +622,98 @@ export class MockDB {
   mute(id: number, on: boolean) {
     if (on) this.mutes.add(id);
     else this.mutes.delete(id);
+  }
+
+  // Filters and mutes.
+
+  addFilter(req: FilterRequest): Filter | string {
+    const value = req.kind === "keyword" ? req.value.trim().split(/\s+/).join(" ") : req.value.trim();
+    if (!value) return "Enter a word or a pattern.";
+    let test: (text: string) => boolean;
+    if (req.kind === "regex") {
+      // Go's (?i) is a flag in JavaScript.
+      const ci = value.startsWith("(?i)");
+      try {
+        const re = new RegExp(ci ? value.slice(4) : value, ci ? "i" : "");
+        test = (t) => re.test(t);
+      } catch (e) {
+        return `That isn't a regular expression: ${(e as Error).message.replace(/^Invalid regular expression: \/.*\/\w*: /, "").toLowerCase()}.`;
+      }
+    } else {
+      test = (t) => t.toLowerCase().includes(value.toLowerCase());
+    }
+    if (this.filters.some((f) => f.kind === req.kind && f.value === value)) return "You already have this filter.";
+    const f: Filter = { id: this.nextFilterId++, kind: req.kind, value, action: req.action || "hide", createdAt: Date.now() };
+    this.filters.push(f);
+    this.compiled.set(f.id, test);
+    if (f.action === "hide") {
+      for (const t of this.twts.values()) if (!t.state.own && test(t.raw)) this.read.add(t.hash);
+      this.emit("counts", this.counts());
+    }
+    return f;
+  }
+
+  deleteFilter(id: number): boolean {
+    const n = this.filters.length;
+    this.filters = this.filters.filter((f) => f.id !== id);
+    this.compiled.delete(id);
+    return this.filters.length < n;
+  }
+
+  muteThread(hash: string, on: boolean) {
+    const root = this.twts.get(hash)?.root ?? hash;
+    if (on) this.threadMutes.set(root, Date.now());
+    else this.threadMutes.delete(root);
+    this.emit("counts", this.counts());
+  }
+
+  mutesList(): Mutes {
+    return {
+      feeds: [...this.mutes].flatMap((id) => {
+        const f = this.feeds.get(id);
+        return f ? [this.ref(f)] : [];
+      }),
+      threads: [...this.threadMutes.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([root, mutedAt]) => {
+          const t = this.twts.get(root);
+          return { root, mutedAt, twt: t && this.present(t) };
+        }),
+    };
+  }
+
+  /** Opens a feed by its address: a known one, or a peek at a new one. */
+  lookup(url: string): Feed {
+    const known = [...this.feeds.values()].find((f) => norm(f.url) === norm(url));
+    if (known) return this.feed(known.id) as Feed;
+    const host = url.replace(/^\w+:\/\//, "").split(/[/:]/)[0] ?? url;
+    const f: Feed = {
+      id: this.nextFeedId++,
+      url,
+      nick: host.split(".")[0] || host,
+      handle: host,
+      ambiguous: false,
+      avatar: "",
+      colorSeed: [...url].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261),
+      local: false,
+      following: 0,
+      followers: 0,
+      twts: 0,
+      status: "ok",
+      hasArchive: false,
+      followsYou: false,
+    };
+    this.feeds.set(f.id, f);
+    this.subs.set(f.id, "");
+    return this.feed(f.id) as Feed;
+  }
+
+  decideCert(server: string, trust: boolean): boolean {
+    const f = [...this.feeds.values()].find((x) => x.cert?.server === server);
+    if (!f) return false;
+    f.cert = undefined;
+    if (trust) f.status = "ok";
+    return true;
   }
 
   nicks(q: string): FeedRef[] {

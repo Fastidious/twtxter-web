@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useFollow } from "@/api/actions";
 import { ApiError } from "@/api/client";
 import { discoverQuery } from "@/api/queries";
+import { useOpenFeedURL } from "@/api/reading";
 import { Empty, PageHeader } from "@/components/layout/PageHeader";
 import { Author } from "@/components/twt/Author";
 import { Avatar } from "@/components/twt/Avatar";
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/discover")({ component: Discover });
 function Discover() {
   const list = useQuery(discoverQuery());
   const { follow } = useFollow();
+  const openURL = useOpenFeedURL();
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string>();
   const open = useOpenTwt();
@@ -24,7 +26,7 @@ function Discover() {
       <PageHeader title="Discover" />
       <section className="border-b border-line px-(--gutter) py-5">
         <h2 className="font-semibold text-fg">Follow a feed by its address</h2>
-        <p className="mt-0.5 text-small text-muted">Any twtxt.txt over https, Gemini or Gopher.</p>
+        <p className="mt-0.5 text-small text-muted">Any twtxt.txt over https, Gemini or Gopher. Open it to read it before you follow.</p>
         <form
           className="mt-3 flex gap-2"
           onSubmit={(e) => {
@@ -47,6 +49,16 @@ function Discover() {
             aria-invalid={!!error}
             className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error"
           />
+          <Button
+            variant="outline"
+            disabled={!url.trim() || openURL.isPending}
+            onClick={() =>
+              openURL.mutate({ url: url.trim() }, { onError: (err) => setError(err instanceof ApiError ? err.message : undefined) })
+            }
+          >
+            {openURL.isPending && <Spinner />}
+            Open
+          </Button>
           <Button variant="primary" type="submit" disabled={!url.trim() || follow.isPending}>
             Follow
           </Button>

@@ -1,10 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Archive, Copy, Ellipsis, FileText, Link2, TriangleAlert, VolumeX } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
+import { formErrors } from "@/api/account";
 import { useFollow, useMute } from "@/api/actions";
-import { feedQuery, rawFeedQuery } from "@/api/queries";
-import type { Feed } from "@/api/types.gen";
+import { feedQuery, rawFeedQuery, sessionQuery } from "@/api/queries";
+import { decideCert } from "@/api/reading";
+import type { CertReview, Feed } from "@/api/types.gen";
 import { Empty, PageHeader } from "@/components/layout/PageHeader";
 import { Avatar } from "@/components/twt/Avatar";
 import { useInk } from "@/components/twt/ink";
@@ -23,6 +26,7 @@ const problems: Record<string, string> = {
 function Profile() {
   const id = Number(Route.useParams().feedId);
   const feed = useQuery(feedQuery(id));
+  const admin = !!useQuery(sessionQuery()).data?.user?.isAdmin;
   const [tab, setTab] = useState<"twts" | "archive" | "raw">("twts");
   if (feed.isPending) {
     return (
@@ -43,14 +47,18 @@ function Profile() {
     <>
       <PageHeader title={f.nick} sub={`${f.twts} twts`} back />
       <Header feed={f} />
-      {problems[f.status] && (
-        <p className="flex items-start gap-2.5 border-b border-line bg-[color-mix(in_oklab,var(--tx-warn)_8%,transparent)] px-(--gutter) py-3 text-small text-fg">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={2} />
-          <span>
-            {problems[f.status]}
-            {f.error && <span className="mt-0.5 block font-mono text-meta text-faint">{f.error}</span>}
-          </span>
-        </p>
+      {f.cert && admin ? (
+        <CertReviewPanel review={f.cert} feedId={f.id} />
+      ) : (
+        problems[f.status] && (
+          <p className="flex items-start gap-2.5 border-b border-line bg-[color-mix(in_oklab,var(--tx-warn)_8%,transparent)] px-(--gutter) py-3 text-small text-fg">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={2} />
+            <span>
+              {problems[f.status]}
+              {f.error && <span className="mt-0.5 block font-mono text-meta text-faint">{f.error}</span>}
+            </span>
+          </p>
+        )
       )}
       <div className="flex items-center border-b border-line px-(--gutter) py-2.5">
         <Segmented
@@ -164,6 +172,60 @@ function Header({ feed: f }: { feed: Feed }) {
           </span>
         )}
       </dl>
+    </section>
+  );
+}
+
+const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+/** An admin's review of a Gemini server's new certificate, as twtxter asks it. */
+function CertReviewPanel({ review: r, feedId }: { review: CertReview; feedId: number }) {
+  const qc = useQueryClient();
+  const decide = useMutation({
+    mutationFn: (trust: boolean) => decideCert(r.server, trust, { fingerprint: r.presented }),
+    onSuccess: (_d, trust) => {
+      toast(trust ? `Trusted ${r.name}'s new certificate. Its feeds are read again.` : `Kept ${r.name}'s old certificate`);
+      void qc.invalidateQueries({ queryKey: ["feed", feedId] });
+      void qc.invalidateQueries({ queryKey: ["following"] });
+    },
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't decide. Try again."),
+  });
+  return (
+    <section
+      aria-label="Certificate review"
+      className="border-b border-line bg-[color-mix(in_oklab,var(--tx-warn)_8%,transparent)] px-(--gutter) py-4 text-small text-fg"
+    >
+      <h2 className="flex items-center gap-2 font-semibold">
+        <TriangleAlert className="size-4 shrink-0 text-warn" strokeWidth={2} />
+        {r.name} presents a different certificate
+      </h2>
+      <p className="mt-1.5 max-w-[64ch] text-muted">
+        That's expected if its owner replaced the certificate early, and it's also what someone intercepting the connection would look like.
+        If you can, compare the new fingerprint with one its owner publishes. Its feeds aren't read until you trust it, for everyone on the
+        pod.
+      </p>
+      <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+        <dt className="text-muted">Trusted</dt>
+        <dd>
+          <code className="block break-all font-mono text-meta text-fg">{r.trusted}</code>
+          <span className="text-meta text-faint">
+            {r.trustedAt ? `Since ${day(r.trustedAt)}, valid` : "Valid"} until {day(r.trustedUntil)}
+          </span>
+        </dd>
+        <dt className="text-muted">New</dt>
+        <dd>
+          <code className="block break-all font-mono text-meta text-fg">{r.presented}</code>
+          <span className="text-meta text-faint">Valid until {day(r.presentedUntil)}</span>
+        </dd>
+      </dl>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" onClick={() => decide.mutate(true)} disabled={decide.isPending}>
+          Trust the new certificate
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => decide.mutate(false)} disabled={decide.isPending}>
+          Keep refusing it
+        </Button>
+      </div>
     </section>
   );
 }

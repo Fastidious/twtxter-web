@@ -118,13 +118,20 @@ export function useFollow() {
 
 export function useMute() {
   const qc = useQueryClient();
-  return useMutation({
+  const m = useMutation({
     mutationFn: ({ feed, on }: { feed: FeedRef; on: boolean }) => api(`/api/mutes/${feed.id}`, { method: on ? "PUT" : "DELETE" }),
     onSuccess: (_d, { feed, on }) => {
-      toast(on ? `Muted ${feed.nick}. Their twts are hidden everywhere.` : `Unmuted ${feed.nick}`);
+      if (on) {
+        toast(`Muted ${feed.nick}. Their twts are hidden everywhere.`, {
+          action: { label: "Undo", onClick: () => m.mutate({ feed, on: false }) },
+        });
+      } else {
+        toast(`Unmuted ${feed.nick}`);
+      }
       qc.invalidateQueries();
     },
   });
+  return m;
 }
 
 export function setCounts(qc: ReturnType<typeof useQueryClient>, c: Counts) {

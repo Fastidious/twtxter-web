@@ -130,6 +130,59 @@ check("an author opens their feed", await until(`/^\\/f\\/\\d+/.test(location.pa
 await b.go("/search?q=twtxt", dark);
 check("search finds twts", (await articles()) >= 1, `${await articles()} found`);
 
+// Reading depth: search across lines, a filter, a muted conversation, an
+// archive, a feed opened by its address.
+await b.go(`/search?q=${encodeURIComponent("line two three")}`, dark);
+check("search finds words across a twt's lines", await until(`!!${articleWith("A multiline twt")}`));
+
+// Moves within the app, as a link does: the mock's state lives in the
+// page, so a reload would forget the filter or the mute being checked.
+const nav = async (to) => {
+  await evaluate(`history.pushState({}, "", ${JSON.stringify(to)}); dispatchEvent(new PopStateEvent("popstate")); true`);
+  await b.settle();
+};
+const mainButton = (scope, label) => `[...(${scope})?.querySelectorAll("button") ?? []].find((x) => x.textContent.trim() === ${JSON.stringify(label)})`;
+await b.go("/settings", dark);
+await until(`!!document.querySelector("#filter-value")`);
+await fill("#filter-value", "photography"); // a word, hidden: the defaults
+await click(`document.querySelector('main form[aria-label="Add a filter"] button[type=submit]')`);
+const filterRow = `[...document.querySelectorAll('main ul[aria-label="Your filters"] li')].find((li) => li.innerText.includes("photography"))`;
+const filtered = await until(`!!${filterRow}`);
+await nav("/search?q=sunset");
+await until(`location.search === "?q=sunset" && !document.querySelector('[aria-busy="true"]')`);
+await sleep(1200);
+check("a filter hides the twts it matches", filtered && !(await evaluate(`!!${articleWith("sunset I shot")}`)));
+await nav("/settings");
+await until(`!!${filterRow}`);
+await click(mainButton(filterRow, "Remove"));
+await until(`!${filterRow}`);
+await nav("/search?q=sunset");
+check("and they come back without it", await until(`!!${articleWith("sunset I shot")}`));
+
+await nav(`/search?q=${encodeURIComponent("Deep threads are fun")}`);
+await until(`!!${articleWith("Deep threads are fun")}`);
+await click(`${articleWith("Deep threads are fun")}?.querySelector("p")`);
+await until(`location.pathname.startsWith("/t/") && !!document.querySelector("main article")`);
+const bell = `document.querySelector('main header button[aria-label="Mute this conversation"]')`;
+await until(`!!${bell}`);
+await click(bell);
+check("a conversation can be muted", await until(`${bell}?.getAttribute("aria-pressed") === "true"`));
+await nav("/settings");
+const mutedRow = `document.querySelector('main ul[aria-label="Muted conversations"] li')`;
+const listed = await until(`!!${mutedRow}`);
+await click(mainButton(mutedRow, "Unmute"));
+check("settings list it, and unmute it", listed && (await until(`!${mutedRow}`)));
+
+const feeds = await evaluate(`fetch("/api/following").then((r) => r.json()).then((l) => Object.fromEntries(l.map((i) => [i.feed.nick, i.feed])))`);
+await b.go(`/f/${feeds.prologic?.id}`, dark);
+await click(`[...document.querySelectorAll('main [role=radio]')].find((x) => x.textContent.trim() === "Archive")`);
+check("a feed's archive loads", await until(`!!${articleWith("Archived twt 5 from long ago")}`, 15000));
+
+await b.go("/discover", dark);
+await fill('main input[aria-label="Feed address"]', feeds.lyse?.url ?? "");
+await click(mainButton("document.querySelector('main')", "Open"));
+check("a feed opens by its address", await until(`location.pathname === "/f/${feeds.lyse?.id}"`));
+
 // Writing: a twt, a held one, a reply. Settings go to the pod, and to the
 // mock's saved settings, which b.go rewrites.
 const putSettings = (patch) =>

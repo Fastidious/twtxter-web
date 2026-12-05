@@ -1,5 +1,14 @@
 import { delay, HttpResponse, http, sse } from "msw";
-import type { EditRequest, FollowRequest, PostRequest, Problem, Settings } from "@/api/types.gen";
+import type {
+  CertDecision,
+  EditRequest,
+  FilterRequest,
+  FollowRequest,
+  LookupRequest,
+  PostRequest,
+  Problem,
+  Settings,
+} from "@/api/types.gen";
 import { IMAGE_TYPES, MaxUploadBytes } from "@/lib/attach";
 import { accountHandlers } from "./account";
 import { db } from "./db";
@@ -165,6 +174,49 @@ export const handlers = [
   http.delete("/api/mutes/:id", ({ params }) => {
     db.mute(Number(params.id), false);
     return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("/api/me/filters", () => HttpResponse.json({ items: db.filters })),
+  http.post("/api/me/filters", async ({ request }) => {
+    const f = db.addFilter((await request.json()) as FilterRequest);
+    if (typeof f === "string") {
+      const exists = f.startsWith("You already");
+      return HttpResponse.json<Problem>(
+        {
+          type: "about:blank",
+          title: exists ? "You have that filter" : "That filter doesn't work",
+          status: exists ? 409 : 422,
+          code: exists ? "filter_exists" : "bad_filter",
+          fields: { value: f },
+        },
+        { status: exists ? 409 : 422, headers: { "Content-Type": "application/problem+json" } },
+      );
+    }
+    return HttpResponse.json(f, { status: 201 });
+  }),
+  http.delete("/api/me/filters/:id", ({ params }) =>
+    db.deleteFilter(Number(params.id)) ? new HttpResponse(null, { status: 204 }) : notFound(),
+  ),
+  http.get("/api/mutes", () => HttpResponse.json(db.mutesList())),
+  http.put("/api/threads/:hash/mute", ({ params }) => {
+    db.muteThread(String(params.hash), true);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("/api/threads/:hash/mute", ({ params }) => {
+    db.muteThread(String(params.hash), false);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post("/api/feeds/lookup", async ({ request }) => {
+    await delay(slow() ? 1500 : 400); // the pod peeks at it first
+    const { url } = (await request.json()) as LookupRequest;
+    if (!/^(https?|gemini|gopher):\/\/\S+$/.test(url.trim())) return problem(422, "bad_url", "That doesn't look like a feed URL");
+    return HttpResponse.json(db.lookup(url.trim()));
+  }),
+  http.post("/api/admin/certs/:server/:decision", async ({ params, request }) => {
+    const trust = params.decision === "trust";
+    if (trust) (await request.json()) as CertDecision;
+    return db.decideCert(decodeURIComponent(String(params.server)), trust)
+      ? new HttpResponse(null, { status: 204 })
+      : problem(404, "not_found", "No certificate is waiting for review there");
   }),
   http.get("/api/nicks", ({ request }) => HttpResponse.json(db.nicks(new URL(request.url).searchParams.get("q") ?? ""))),
 

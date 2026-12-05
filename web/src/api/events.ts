@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { setImportProgress } from "./feed";
 import { patchTwtEverywhere } from "./queries";
-import type { Counts, HoldState, ImportProgress, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
+import type { Counts, FollowItem, HoldState, ImportProgress, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
 
 /**
  * Live updates from GET /api/events. New twts never push rows into a list
@@ -73,6 +73,10 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
       for (const h of d.hashes) patchTwtEverywhere(qc, h, (t) => ({ ...t, state: { ...t.state, read: d.read } }));
     });
     on<Counts>("counts", (c) => qc.setQueryData(["counts"], c));
+    on<FollowItem>("feed.status", (f) => {
+      // A feed fetched or peeked at: what shows it is out of date.
+      for (const k of [["feed", f.feed.id], ["card", f.feed.id], ["discover"], ["following"]]) qc.invalidateQueries({ queryKey: k });
+    });
     on<HoldState>("hold", (h) => {
       setHold(h);
       if (h.pending === 0) qc.invalidateQueries({ queryKey: ["list"] });

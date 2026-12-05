@@ -3,6 +3,7 @@ import type { Settings } from "@/api/types.gen";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AccountSettings } from "@/components/settings/Account";
 import { Field, Section } from "@/components/settings/Field";
+import { FilterSettings, MutedSettings } from "@/components/settings/Filters";
 import { YourFeedSettings } from "@/components/settings/YourFeed";
 import { Segmented, Switch } from "@/components/ui/primitives";
 import { authorColor } from "@/lib/authorColor";
@@ -126,6 +127,11 @@ function SettingsPage() {
               ]}
             />
           </Field>
+        </Section>
+
+        <Section title="Filters and mutes">
+          <FilterSettings />
+          <MutedSettings />
         </Section>
 
         <Section title="Your feed">
