@@ -1,0 +1,153 @@
+// One suite for both backends: the reading flows, in headless Chrome, run
+// the same way against the mock API (MSW) and a real pod. Both serve
+// twtxter's fixture feeds to ada, so the checks look for the fixtures' words
+// and shapes, never for hashes or ids, which differ between the two.
+//   make dev-mock                     then  node scripts/suite.mjs http://127.0.0.1:5179
+//   make web && make devpod           then  node scripts/suite.mjs http://127.0.0.1:8080
+// SUITE_NICK and SUITE_PASSWORD sign in where the app asks (the real pod).
+import { dark, launch, sleep } from "./cdp.mjs";
+
+const [app = "http://127.0.0.1:5179", out = "./shots"] = process.argv.slice(2);
+const nick = process.env.SUITE_NICK ?? "ada";
+const password = process.env.SUITE_PASSWORD ?? `${nick} password`;
+const b = await launch(app, `${out}/suite`, 9335);
+const { evaluate } = b;
+await b.size(1440, 1000);
+
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push({ name, ok: !!ok, detail });
+  console.log(`${ok ? "ok  " : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+};
+const until = async (expr, ms = 8000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) {
+    if (await evaluate(expr)) return true;
+  }
+  return false;
+};
+const path = () => evaluate("location.pathname");
+const articles = () => evaluate(`document.querySelectorAll("main article[data-hash]").length`);
+const navText = (href) => evaluate(`document.querySelector('nav a[href="${href}"]')?.innerText.replace(/\\s+/g, " ") ?? ""`);
+// Types into a React input as a person would.
+const fill = (selector, value) =>
+  evaluate(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return false;
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+const click = (expr) => evaluate(`(() => { const el = ${expr}; if (!el) return false; el.click(); return true; })()`);
+// The first article whose text has these words.
+const articleWith = (words) => `[...document.querySelectorAll("main article[data-hash]")].find((a) => a.innerText.includes(${JSON.stringify(words)}))`;
+
+// Sign in, where the app asks: the real pod does, the mock is signed in.
+await b.send("Page.navigate", { url: `${app}/` });
+await until(`location.pathname === "/login" || !!document.querySelector("main article")`, 10000);
+if ((await path()) === "/login") {
+  await fill('input[autocomplete="username"]', nick);
+  await fill('input[type="password"]', password);
+  await click(`document.querySelector('main button[type="submit"], form button[type="submit"]')`);
+  check("signs in", await until(`location.pathname === "/" && !!document.querySelector("main article")`, 10000));
+}
+
+// The timeline: newest first, every twt once.
+await b.go("/", dark);
+const tl = await evaluate(`(() => {
+  const as = [...document.querySelectorAll("main article[data-hash]")];
+  const times = as.map((a) => Date.parse(a.querySelector("time")?.getAttribute("datetime")));
+  return { n: as.length, unique: new Set(as.map((a) => a.dataset.hash)).size, ordered: times.every((t, i) => i === 0 || t <= times[i - 1]) };
+})()`);
+check("timeline lists twts, newest first, each once", tl.n >= 20 && tl.unique === tl.n && tl.ordered, `${tl.n} twts`);
+
+// The grouped timeline.
+await b.go("/conversations", dark);
+check("grouped timeline lists conversations", (await articles()) >= 10, `${await articles()} items`);
+
+// A deep thread opens in the center column, and Back returns.
+await b.go(`/search?q=${encodeURIComponent("Deep threads are fun")}`, dark);
+const opened = await click(`${articleWith("Deep threads are fun")}?.querySelector("p")`);
+// The thread opens zoomed into the twt's branch, its size above it.
+const summary = `document.querySelector("main")?.innerText.match(/(\\d+) replies from (\\d+) people/)`;
+const inThread = opened && (await until(`location.pathname.startsWith("/t/") && !!${summary}`));
+const sizes = await evaluate(`${summary}?.slice(1).map(Number) ?? []`);
+check("a deep thread opens in the center column", inThread && sizes[0] >= 5 && sizes[1] >= 3, `${sizes[0]} replies from ${sizes[1]} people`);
+const branch = await evaluate(`["Ah, that explains why my old threads still work", "Deep threads are fun"].every((w) => document.querySelector("main").innerText.includes(w))`);
+check("it shows the branch the twt is on", branch);
+await b.key("Escape");
+check("Back returns to the list", await until(`location.pathname === "/search"`));
+
+// Back keeps the list where it was.
+await b.go("/", dark);
+await evaluate("window.scrollTo(0, 1400)");
+await sleep(500);
+const y0 = await evaluate("Math.round(scrollY)");
+await click(`[...document.querySelectorAll("main article[data-hash]")].find((a) => { const r = a.getBoundingClientRect(); return r.top > 100 && r.bottom < innerHeight; })?.querySelector("p")`);
+await until(`location.pathname.startsWith("/t/")`);
+await sleep(400);
+await b.key("Escape");
+await until(`location.pathname === "/"`);
+await sleep(800);
+const y1 = await evaluate("Math.round(scrollY)");
+check("Back restores the scroll position", Math.abs(y1 - y0) < 60, `${y0} → ${y1}`);
+
+// The two xuus are told apart.
+await b.go("/following", dark);
+const xuus = await evaluate(`(() => {
+  const links = [...document.querySelectorAll('main a[href^="/f/"]')].filter((a) => a.textContent.trim() === "xuu");
+  const rows = links.map((a) => a.closest("li, article, [role=listitem], a + *, div")?.innerText.replace(/\\s+/g, " ") ?? "");
+  return { feeds: new Set(links.map((a) => a.getAttribute("href"))).size, rows: new Set(rows).size };
+})()`);
+check("two feeds called xuu, told apart", xuus.feeds === 2 && xuus.rows === 2, JSON.stringify(xuus));
+const ghost = await evaluate(`document.querySelector("main")?.innerText.match(/ghost[^]{0,80}/)?.[0].replace(/\\s+/g, " ") ?? ""`);
+check("a feed that's gone says so", /gone/i.test(ghost), ghost);
+
+// Mentions, and marking them read.
+await b.go("/mentions", dark);
+check("mentions list twts that mention ada", (await articles()) >= 1 && (await evaluate(`${articleWith("@ada")} !== undefined`)));
+const before = await navText("/mentions");
+await click(`document.querySelector('main button[aria-label="Mark all read"]')`);
+const cleared = await until(`!/unread/.test(document.querySelector('nav a[href="/mentions"]')?.innerText ?? "")`);
+check("marking mentions read clears their count", /unread/.test(before) && cleared, `${before} → ${await navText("/mentions")}`);
+// Away and back, as a person would (the mock keeps its data in the page,
+// so a reload would start it over; the Go tests check the pod keeps it).
+await click(`document.querySelector('nav a[href="/following"]')`);
+await until(`location.pathname === "/following"`);
+await sleep(1500);
+await click(`document.querySelector('nav a[href="/mentions"]')`);
+await until(`location.pathname === "/mentions" && !!document.querySelector("main article")`);
+await sleep(1500);
+const marks = await evaluate(`[...document.querySelectorAll("main article[data-hash]")].filter((a) => /\\bUnread\\b/.test(a.innerText)).length`);
+check("and they stay read", !/unread/.test(await navText("/mentions")) && marks === 0, `${marks} marked unread`);
+
+// Discover, a feed page, search.
+await b.go("/discover", dark);
+check("discover suggests feeds the follows follow", await evaluate(`/zed/.test(document.querySelector("main")?.innerText ?? "")`));
+await b.go("/", dark);
+await click(`document.querySelector('main article[data-hash] header a[href^="/f/"]')`);
+check("an author opens their feed", await until(`/^\\/f\\/\\d+/.test(location.pathname) && !!document.querySelector("main article[data-hash]")`));
+await b.go("/search?q=twtxt", dark);
+check("search finds twts", (await articles()) >= 1, `${await articles()} found`);
+
+// New twts wait in a pill instead of moving the list.
+await b.go("/", dark);
+const top = await evaluate(`document.querySelector("main article[data-hash]")?.dataset.hash`);
+const pill = await until(`[...document.querySelectorAll("main button")].some((x) => /^\\d+ new twts?$/.test(x.textContent.trim()))`, 75000);
+const still = await evaluate(`document.querySelector("main article[data-hash]")?.dataset.hash`);
+check("new twts arrive in a pill, and the list stays put", pill && still === top);
+if (pill) {
+  await click(`[...document.querySelectorAll("main button")].find((x) => /^\\d+ new twts?$/.test(x.textContent.trim()))`);
+  const moved = await until(`document.querySelector("main article[data-hash]")?.dataset.hash !== ${JSON.stringify(top)}`);
+  check("the pill brings them in at the top", moved);
+}
+
+// msw updates its worker without catching the promise, which rejects when
+// Chrome swaps the registration: the mock's plumbing, not the app.
+const errors = b.errors.filter((e) => !e.includes("mockServiceWorker.js"));
+check("no errors in the console", errors.length === 0, errors.slice(0, 3).join(" | "));
+await b.shot("end");
+b.close();
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} passed against ${app}`);
+process.exit(failed.length ? 1 : 0);

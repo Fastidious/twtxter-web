@@ -14,7 +14,7 @@ TWTXTER   ?= ../twtxter
 GORELEASER ?= $(GO) run github.com/goreleaser/goreleaser/v2@v2.20.2
 
 .DEFAULT_GOAL := build
-.PHONY: help work web-deps web types mocksnap emoji build dev-mock dev-phone prototype snapshot check test vet fmt fmt-check lint clean
+.PHONY: help work web-deps web types mocksnap emoji build devpod dev-mock dev-phone prototype snapshot check test vet fmt fmt-check lint suite ui-check clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -41,6 +41,9 @@ emoji: ## Regenerate the composer's emoji table from twtxter's emoji package
 
 build: ## Build bin/twtxter-web (with the web client if `make web` ran)
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN)/$(APP) ./cmd/$(APP)
+
+devpod: ## Run a pod following twtxter's fixture feeds (ada, bob and carol on it), logging every fetch
+	$(GO) run ./tools/devpod $(DEVPOD_FLAGS)
 
 dev-mock: web-deps ## Run the web client on the mock API, no Go server
 	$(NPM) --prefix $(WEB) run dev:mock
@@ -69,6 +72,8 @@ fmt-check:
 
 check: fmt-check vet types ## Formatting, vet, generated types up to date, type check and tests
 	@git diff --quiet -- $(WEB)/src/api/types.gen.ts || (echo "types.gen.ts is stale: commit make types" && exit 1)
+	@# Releases build without go.work: go.mod must stand on its own.
+	@GOWORK=off $(GO) mod tidy -diff >/dev/null || (echo "go.mod is untidy without go.work: run GOWORK=off go mod tidy" && exit 1)
 	$(NPM) --prefix $(WEB) run typecheck
 	$(MAKE) lint
 	$(MAKE) test
@@ -81,6 +86,10 @@ ui-check: ## Check the running prototype (make dev-mock) in headless Chrome: wid
 	cd $(WEB) && node scripts/audit.mjs $(MOCK_URL) shots
 	cd $(WEB) && node scripts/a11y.mjs $(MOCK_URL) shots
 	cd $(WEB) && node scripts/keys.mjs $(MOCK_URL) shots
+
+SUITE_URL ?= $(MOCK_URL)
+suite: ## Run the browser suite against the mock (make dev-mock), or a pod: SUITE_URL=http://127.0.0.1:8080 after make web devpod
+	cd $(WEB) && node scripts/suite.mjs $(SUITE_URL) shots
 
 clean: ## Remove build output and release archives
 	rm -rf $(BIN) dist $(WEB)/dist-prototype
