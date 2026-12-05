@@ -687,7 +687,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-s.stopping:
 			return
-		case e := <-ch:
+		case e, open := <-ch:
+			if !open { // the account was disabled or deleted
+				return
+			}
 			if err := send(e.Name, e.Data); err != nil {
 				return
 			}

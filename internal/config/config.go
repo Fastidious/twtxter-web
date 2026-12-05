@@ -70,8 +70,10 @@ type Sync struct {
 // person's feed changes, to mirror it elsewhere. It runs in the feed's
 // folder with TWTXTER_USER, TWTXTER_FEED_FILE, TWTXTER_FEED_DIR,
 // TWTXTER_CHANGED_FILES, TWTXTER_ACTION and TWTXTER_TWT_HASH set, and
-// otherwise only PATH, HOME, LANG and the variables in Env. People on the
-// pod never run commands. Keep this file owned by root and read-only to
+// otherwise only PATH, HOME, LANG and the variables in Env. When an admin
+// deletes an account it runs once more with TWTXTER_ACTION=remove, in the
+// folder above the feed's, which is gone by then. People on the pod never
+// run commands. Keep this file owned by root and read-only to
 // the pod's user.
 type Publish struct {
 	Hook    string            `toml:"hook"`

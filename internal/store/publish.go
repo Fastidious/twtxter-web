@@ -454,7 +454,8 @@ func (s *Store) StopPodDomain(ctx context.Context, host string, userID int64) er
 // HookRun is one run of the publish hook.
 type HookRun struct {
 	ID       int64
-	UserID   int64
+	UserID   int64  // 0 once the account is deleted
+	Nick     string // whose feed it was
 	Action   string
 	Started  time.Time
 	Duration time.Duration
@@ -462,23 +463,29 @@ type HookRun struct {
 	Output   string
 }
 
-// AddHookRun records a run, keeping the last 50 per user.
+// AddHookRun records a run, keeping the last 50 per user. The account may
+// be gone by then, deleted with the feed the run removed: those runs are
+// kept, 50 in all.
 func (s *Store) AddHookRun(ctx context.Context, r HookRun) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO hook_runs (user_id, action, started_at, duration_ms, ok, output) VALUES (?, ?, ?, ?, ?, ?)",
-			r.UserID, r.Action, ms(r.Started), r.Duration.Milliseconds(), r.OK, r.Output); err != nil {
+		var user sql.NullInt64
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM users WHERE id = ?", r.UserID).Scan(&user); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM hook_runs WHERE user_id = ?1 AND id NOT IN
-			(SELECT id FROM hook_runs WHERE user_id = ?1 ORDER BY started_at DESC, id DESC LIMIT 50)`, r.UserID)
+		if _, err := tx.ExecContext(ctx, "INSERT INTO hook_runs (user_id, nick, action, started_at, duration_ms, ok, output) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			user, r.Nick, r.Action, ms(r.Started), r.Duration.Milliseconds(), r.OK, r.Output); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM hook_runs WHERE user_id IS ?1 AND id NOT IN
+			(SELECT id FROM hook_runs WHERE user_id IS ?1 ORDER BY started_at DESC, id DESC LIMIT 50)`, user)
 		return err
 	})
 }
 
-// HookRuns are a user's latest runs, newest first.
-func (s *Store) HookRuns(ctx context.Context, userID int64, limit int) ([]HookRun, error) {
-	rows, err := s.r.QueryContext(ctx, `SELECT id, user_id, action, started_at, duration_ms, ok, output FROM hook_runs
-		WHERE user_id = ? ORDER BY started_at DESC, id DESC LIMIT ?`, userID, limit)
+const hookRunCols = "id, COALESCE(user_id, 0), nick, action, started_at, duration_ms, ok, output"
+
+func (s *Store) hookRuns(ctx context.Context, q string, args ...any) ([]HookRun, error) {
+	rows, err := s.r.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -487,13 +494,23 @@ func (s *Store) HookRuns(ctx context.Context, userID int64, limit int) ([]HookRu
 	for rows.Next() {
 		var r HookRun
 		var started, dur int64
-		if err := rows.Scan(&r.ID, &r.UserID, &r.Action, &started, &dur, &r.OK, &r.Output); err != nil {
+		if err := rows.Scan(&r.ID, &r.UserID, &r.Nick, &r.Action, &started, &dur, &r.OK, &r.Output); err != nil {
 			return nil, err
 		}
 		r.Started, r.Duration = time.UnixMilli(started), time.Duration(dur)*time.Millisecond
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// HookRuns are a user's latest runs, newest first.
+func (s *Store) HookRuns(ctx context.Context, userID int64, limit int) ([]HookRun, error) {
+	return s.hookRuns(ctx, "SELECT "+hookRunCols+" FROM hook_runs WHERE user_id = ? ORDER BY started_at DESC, id DESC LIMIT ?", userID, limit)
+}
+
+// AllHookRuns are the pod's latest runs of the publish hook, newest first.
+func (s *Store) AllHookRuns(ctx context.Context, limit int) ([]HookRun, error) {
+	return s.hookRuns(ctx, "SELECT "+hookRunCols+" FROM hook_runs ORDER BY started_at DESC, id DESC LIMIT ?", limit)
 }
 
 // ApplyArchive takes in an archive of a feed: its twts are the feed's

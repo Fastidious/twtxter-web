@@ -2,12 +2,19 @@ package server
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/auth"
+	"git.mills.io/fastidious/twtxter-web/internal/config"
+	"git.mills.io/fastidious/twtxter-web/internal/media/mediatest"
 )
 
 func TestAdmin(t *testing.T) {
@@ -189,5 +196,149 @@ func TestAdmin(t *testing.T) {
 	ada.do("GET", "/api/counts", nil, &c)
 	if c.Admin != 0 {
 		t.Errorf("counts = %+v", c)
+	}
+}
+
+// An admin deletes a disabled account: its feed, twts, uploads and domain
+// go, the people here who followed it no longer do, the hook removes the
+// feed's copies, and its nick is free for someone new, who starts afresh.
+func TestDeleteAccount(t *testing.T) {
+	p, _, _, people := syncPod(t, func(c *config.Config) {
+		c.Publish.Hook = `echo "$TWTXTER_ACTION $TWTXTER_USER $(basename "$PWD")"`
+	})
+	ada, bob, carol := people["ada"], people["bob"], people["carol"]
+	p.s.limits = newLimiter() // one address plays everyone here
+	carolID := p.userID("carol")
+	const carolURL = "http://pod.test/~carol/twtxt.txt"
+
+	var up api.Upload
+	if code, prob := carol.send("POST", "/api/uploads", "lake.jpg", mediatest.Photo(40, 30), &up); code != 201 {
+		t.Fatalf("upload: %d %v", code, prob)
+	}
+	old := carol.post(api.PostRequest{Text: "Carol was here", Images: []api.PostImage{{UploadID: up.ID}}})
+	bob.follow(carolURL)
+	if code, prob := carol.do("POST", "/api/me/domains", api.DomainRequest{Host: "carol.example"}, nil); code != 201 {
+		t.Fatalf("add a domain: %d %v", code, prob)
+	}
+	ada.do("POST", "/api/admin/domains/carol.example/verify", nil, nil)
+	if code := p.ask("carol.example"); code != 200 {
+		t.Fatalf("ask for carol's domain = %d", code)
+	}
+	if _, feed := p.served("bob"); !strings.Contains(feed, carolURL) {
+		t.Fatalf("bob's feed doesn't follow carol:\n%s", feed)
+	}
+	media := filepath.Join(p.s.mediaDir(), strings.TrimPrefix(up.URL, "http://pod.test/media/"))
+	feedDir := p.s.sync.FeedDir(carolID)
+	for _, f := range []string{media, feedDir} {
+		if _, err := os.Stat(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Only an admin, and only a disabled account: never the admin's own.
+	path := "/api/admin/users/" + itoa(carolID)
+	code, prob := bob.do("DELETE", path, nil, nil)
+	expect(t, "bob deletes", code, prob, 403, "not_admin")
+	code, prob = ada.do("DELETE", path, nil, nil)
+	expect(t, "delete an enabled account", code, prob, 409, "not_disabled")
+	code, prob = ada.do("DELETE", "/api/admin/users/"+itoa(p.userID("ada")), nil, nil)
+	expect(t, "delete yourself", code, prob, 409, "not_disabled")
+	code, prob = ada.do("DELETE", "/api/admin/users/999", nil, nil)
+	expect(t, "delete nobody", code, prob, 404, "not_found")
+	// Disabled first, which ends the event stream of carol's open tab.
+	req, _ := http.NewRequest("GET", p.srv.URL+"/api/events", nil)
+	res, err := carol.c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	_, _ = res.Body.Read(make([]byte, 64)) // the counts: the stream is open
+	yes := true
+	ada.do("PATCH", path, api.AdminUserChange{Disabled: &yes}, nil)
+	ended := make(chan error, 1)
+	go func() { _, err := io.Copy(io.Discard, res.Body); ended <- err }()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Errorf("carol's event stream: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("carol's event stream outlived her account")
+	}
+	code, prob = ada.do("DELETE", path, nil, nil)
+	expect(t, "delete", code, prob, 204, "")
+	code, prob = ada.do("DELETE", path, nil, nil)
+	expect(t, "delete again", code, prob, 404, "not_found")
+	p.s.sync.WaitHooks()
+
+	// Gone: the account, its feed and twts, its files and its domain.
+	var users []api.AdminUser
+	ada.do("GET", "/api/admin/users", nil, &users)
+	if len(users) != 2 || users[0].Nick != "ada" || users[1].Nick != "bob" {
+		t.Errorf("users after = %+v", users)
+	}
+	if code, _, _ := p.get("/~carol/twtxt.txt"); code != 404 {
+		t.Errorf("carol's feed after = %d", code)
+	}
+	if code, _ := bob.do("GET", "/api/twts/"+old.Hash, nil, nil); code != 404 {
+		t.Errorf("carol's twt after = %d", code)
+	}
+	for _, f := range []string{media, feedDir} {
+		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s is still there: %v", f, err)
+		}
+	}
+	if code := p.ask("carol.example"); code == 200 {
+		t.Errorf("ask for carol's domain after = %d", code)
+	}
+
+	// bob no longer follows carol, in his feed file too.
+	var following []api.FollowItem
+	bob.do("GET", "/api/following", nil, &following)
+	for _, f := range following {
+		if f.Feed.URL == carolURL {
+			t.Error("bob still follows carol")
+		}
+	}
+	if _, feed := p.served("bob"); strings.Contains(feed, carolURL) {
+		t.Errorf("bob's feed still follows carol:\n%s", feed)
+	}
+
+	// The hook removed carol's copies, from the folder of everyone's
+	// feeds, and published bob's feed without his follow. Carol's earlier
+	// runs stay on the admin page.
+	var hook api.AdminHook
+	ada.do("GET", "/api/admin/hook", nil, &hook)
+	var removed, unfollowed, posted bool
+	for _, r := range hook.Runs {
+		removed = removed || r.Action == "remove" && r.Nick == "carol" && r.OK && r.Output == "remove carol feeds"
+		unfollowed = unfollowed || r.Action == "unfollow" && r.Nick == "bob" && r.OK
+		posted = posted || r.Action == "post" && r.Nick == "carol"
+	}
+	if !removed || !unfollowed || !posted {
+		t.Errorf("hook runs (removed %v, unfollowed %v, posted %v): %+v", removed, unfollowed, posted, hook.Runs)
+	}
+
+	// The nick is free: someone new takes it, and starts an empty feed at
+	// the same address, which bob doesn't follow.
+	var inv api.Invite
+	ada.do("POST", "/api/me/invites", nil, &inv)
+	again := p.browser()
+	code, prob = again.do("POST", "/api/join", api.JoinRequest{Code: inv.URL[strings.LastIndex(inv.URL, "/")+1:], Nick: "carol", Password: "another carols password"}, nil)
+	expect(t, "join as carol", code, prob, 200, "")
+	if f, feed := p.served("carol"); len(f.Twts) != 0 || strings.Contains(feed, "Carol was here") || strings.Contains(feed, "avatar") {
+		t.Errorf("the new carol's feed:\n%s", feed)
+	}
+	if ref := again.ownFeed(); ref.URL != carolURL {
+		t.Errorf("the new carol's feed = %+v", ref)
+	}
+	if id := p.userID("carol"); id <= carolID {
+		t.Errorf("the new carol's id is %d, the old one's %d", id, carolID)
+	}
+	bob.do("GET", "/api/following", nil, &following)
+	for _, f := range following {
+		if f.Feed.URL == carolURL {
+			t.Error("bob follows the new carol")
+		}
 	}
 }

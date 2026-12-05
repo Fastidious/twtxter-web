@@ -2,9 +2,12 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -117,5 +120,71 @@ func TestSessions(t *testing.T) {
 	}
 	if n, _ := s.PruneSessions(ctx); n != 1 {
 		t.Errorf("pruned %d, want 1", n)
+	}
+}
+
+// Hook runs from before account deletion keep whose feed each was; they
+// outlive a deleted account, as does one recorded after it's gone, and no
+// one new gets its id.
+func TestDeletedAccountsHookRunsAndIDs(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	names, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := slices.Index(names, "migrations/0010_account_deletion.sql")
+	if before < 0 {
+		t.Fatalf("migrations: %v", names)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, File)+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range names[:before] {
+		body, _ := migrationFS.ReadFile(name)
+		if _, err := db.Exec(string(body)); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		"INSERT INTO users (id, nick, created_at) VALUES (6, 'ada', 0), (7, 'bob', 0)",
+		"INSERT INTO hook_runs (user_id, action, started_at, duration_ms, ok, output) VALUES (7, 'post', 1000, 5, 1, 'sent')",
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	s := open(t, dir)
+	runs, err := s.AllHookRuns(ctx, 10)
+	if err != nil || len(runs) != 1 || runs[0].UserID != 7 || runs[0].Nick != "bob" || runs[0].Action != "post" || runs[0].Output != "sent" {
+		t.Fatalf("runs after migrating: %+v %v", runs, err)
+	}
+	if _, err := s.DeleteUser(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DeleteUser(ctx, 7); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting twice: %v", err)
+	}
+	if err := s.AddHookRun(ctx, HookRun{UserID: 7, Nick: "bob", Action: "remove", Started: time.UnixMilli(2000), OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	runs, err = s.AllHookRuns(ctx, 10)
+	if err != nil || len(runs) != 2 || runs[0].Action != "remove" || runs[0].Nick != "bob" || runs[0].UserID != 0 || runs[1].UserID != 0 {
+		t.Fatalf("runs after deleting bob: %+v %v", runs, err)
+	}
+
+	var u User
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		u, err = s.insertUser(ctx, tx, "bob", "", false, 6)
+		return err
+	})
+	if err != nil || u.ID != 8 || u.Nick != "bob" {
+		t.Errorf("the next bob: %+v %v", u, err)
 	}
 }

@@ -60,6 +60,17 @@ func (h *Hub) Publish(userID int64, e Event) {
 	}
 }
 
+// Close ends every stream the user has open: their channels close. For an
+// account disabled or deleted, whose open tabs mustn't hear any more.
+func (h *Hub) Close(userID int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch := range h.subs[userID] {
+		close(ch)
+	}
+	delete(h.subs, userID)
+}
+
 // Listening reports whether the user has a stream open.
 func (h *Hub) Listening(userID int64) bool {
 	h.mu.Lock()

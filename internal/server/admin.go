@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -25,6 +26,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/stats", s.admin(s.adminStats))
 	mux.HandleFunc("GET /api/admin/users", s.admin(s.adminUsers))
 	mux.HandleFunc("PATCH /api/admin/users/{id}", s.admin(s.changeUser))
+	mux.HandleFunc("DELETE /api/admin/users/{id}", s.admin(s.deleteUser))
 	mux.HandleFunc("POST /api/admin/users/{id}/reset", s.admin(s.resetLink))
 	mux.HandleFunc("GET /api/admin/invites", s.admin(s.adminInvites))
 	mux.HandleFunc("DELETE /api/admin/invites/{id}", s.admin(s.withdrawInvite))
@@ -162,12 +164,54 @@ func (s *Server) changeUser(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		if *req.Disabled {
+			s.hub.Close(u.ID) // their open tabs too
+		}
 		changes = append(changes, "disabled", *req.Disabled)
 	}
 	if len(changes) > 0 {
 		s.log.Info("account changed", append([]any{"user", u.Nick, "by", me.Nick}, changes...)...)
 	}
 	s.answerUser(w, r, u.ID)
+}
+
+// deleteUser deletes an account for good, with its feed, twts, uploads
+// and domains. Only a disabled one, so it takes two steps, and never the
+// admin's own. Its nick is free again: whoever takes it starts an empty
+// feed at the same address, which followers elsewhere keep fetching until
+// they unfollow. The people here who followed it no longer do.
+func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.targetUser(w, r)
+	if !ok {
+		return
+	}
+	// The admin's own account is never disabled while they're signed in.
+	if !u.Disabled {
+		s.problem(w, http.StatusConflict, "not_disabled", "Disable the account first", "Only a disabled account can be deleted.")
+		return
+	}
+	if _, busy := s.importing.Load(u.ID); busy {
+		s.problem(w, http.StatusConflict, "importing", "An import into this feed is running", "Try again once it's done.")
+		return
+	}
+	ctx, me := r.Context(), viewer(r)
+	d, err := s.sync.Remove(ctx, u)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.hub.Close(u.ID)
+	for _, up := range d.Uploads {
+		if err := os.Remove(filepath.Join(s.mediaDir(), up.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+			s.log.Warn("deleting a deleted account's upload", "user", u.Nick, "err", err)
+		}
+	}
+	s.view.Invalidate()
+	for _, id := range d.Followers {
+		s.pushCounts(ctx, id)
+	}
+	s.log.Info("account deleted", "user", u.Nick, "by", me.Nick, "followers", len(d.Followers), "uploads", len(d.Uploads))
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) answerUser(w http.ResponseWriter, r *http.Request, id int64) {

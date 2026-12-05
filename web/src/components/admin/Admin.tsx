@@ -1,6 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Ban, Check, Ellipsis, KeyRound, RotateCcw, Shield, ShieldOff, Ticket, X } from "lucide-react";
+import { Ban, Check, Ellipsis, KeyRound, RotateCcw, Shield, ShieldOff, Ticket, Trash2, X } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { formErrors } from "@/api/account";
@@ -13,6 +13,7 @@ import {
   adminStatsQuery,
   adminUsersQuery,
   changeUser,
+  deleteUser,
   failingFeedsQuery,
   makeResetLink,
   removeDomain,
@@ -201,6 +202,7 @@ export function People({ me }: { me: number }) {
   const q = useQuery(adminUsersQuery());
   const [quotaFor, setQuotaFor] = useState<AdminUser | null>(null);
   const [disabling, setDisabling] = useState<AdminUser | null>(null);
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const [reset, setReset] = useState<{ nick: string; url: string } | null>(null);
   const change = useMutation({
     mutationFn: ({ id, c }: { id: number; c: AdminUserChange; nick: string }) => changeUser(id, c),
@@ -218,6 +220,15 @@ export function People({ me }: { me: number }) {
       refresh(qc);
     },
     onError: (e) => toast.error(formErrors(e).message ?? "Couldn't change the account. Try again."),
+  });
+  const remove = useMutation({
+    mutationFn: (u: AdminUser) => deleteUser(u.id),
+    onSuccess: (_, u) => {
+      setDeleting(null);
+      toast(`${u.nick}'s account is deleted`);
+      void qc.invalidateQueries(); // their feed may show anywhere
+    },
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't delete the account. Try again."),
   });
   const link = useMutation({
     mutationFn: (u: AdminUser) => makeResetLink(u.id),
@@ -286,9 +297,14 @@ export function People({ me }: { me: number }) {
                   </MenuItem>
                   <MenuSeparator />
                   {u.disabled ? (
-                    <MenuItem icon={<RotateCcw />} onSelect={() => change.mutate({ id: u.id, c: { disabled: false }, nick: u.nick })}>
-                      Enable the account
-                    </MenuItem>
+                    <>
+                      <MenuItem icon={<RotateCcw />} onSelect={() => change.mutate({ id: u.id, c: { disabled: false }, nick: u.nick })}>
+                        Enable the account
+                      </MenuItem>
+                      <MenuItem icon={<Trash2 />} danger onSelect={() => setDeleting(u)}>
+                        Delete the account…
+                      </MenuItem>
+                    </>
                   ) : (
                     <MenuItem icon={<Ban />} danger disabled={self} onSelect={() => setDisabling(u)}>
                       Disable the account…
@@ -310,7 +326,19 @@ export function People({ me }: { me: number }) {
         onConfirm={() => disabling && change.mutate({ id: disabling.id, c: { disabled: true }, nick: disabling.nick })}
       >
         They're signed out everywhere, and can't sign in until you enable the account again. Their feed stays online with everything they
-        wrote.
+        wrote. Once it's disabled, you can also delete the account.
+      </Confirm>
+      <Confirm
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        title={`Delete ${deleting?.nick ?? ""}?`}
+        action="Delete"
+        pending={remove.isPending}
+        onConfirm={() => deleting && remove.mutate(deleting)}
+      >
+        This can't be undone. Their feed goes, with its {count(deleting?.twts ?? 0, "twt")}, avatar and uploads, and so do their domains and
+        invites; people here who follow them stop. The nick {deleting?.nick} is free again: whoever takes it starts with an empty feed at
+        the same address, which followers elsewhere keep fetching until they unfollow.
       </Confirm>
       <Dialog
         open={!!reset}

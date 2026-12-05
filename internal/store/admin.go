@@ -77,6 +77,82 @@ func (s *Store) SetDisabled(ctx context.Context, id int64, disabled bool) error 
 	})
 }
 
+// usersSeqKey keeps, as an integer, the highest id an account ever had,
+// so a deleted account's id is never given again.
+const usersSeqKey = "users_seq"
+
+// Deleted is what deleting an account leaves for the pod to do.
+type Deleted struct {
+	FeedURL   string   // the feed's main address
+	Followers []int64  // the people here who followed the feed
+	Uploads   []Upload // their files are still on disk
+}
+
+// DeleteUser deletes an account and everything that's its: its feed and
+// twts, sessions, settings, uploads, domains, passkeys and invites. The
+// people here who followed the feed no longer do; their feed files still
+// say they do, and the files on disk stay, for the caller. Its nick is
+// free again. ErrNotFound if there's no such account.
+func (s *Store) DeleteUser(ctx context.Context, id int64) (Deleted, error) {
+	var d Deleted
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		d = Deleted{}
+		err := tx.QueryRowContext(ctx, "SELECT url FROM feeds WHERE local_user_id = ?", id).Scan(&d.FeedURL)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT s.user_id FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
+			WHERE f.local_user_id = ? AND s.kind = 'follow' ORDER BY s.user_id`, id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var f int64
+			if err := rows.Scan(&f); err != nil {
+				rows.Close()
+				return err
+			}
+			d.Followers = append(d.Followers, f)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if rows, err = tx.QueryContext(ctx, "SELECT "+uploadCols+" FROM uploads WHERE user_id = ?", id); err != nil {
+			return err
+		}
+		for rows.Next() {
+			u, err := scanUpload(rows)
+			if err != nil {
+				rows.Close()
+				return err
+			}
+			d.Uploads = append(d.Uploads, u)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// The highest id so far, so no one new gets this one: what still
+		// knows the account by its id, a running hook say, never takes
+		// someone new for it.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO pod_kv (key, value) SELECT ?, MAX(id) FROM users WHERE true
+			ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)`, usersSeqKey); err != nil {
+			return err
+		}
+		// The rest goes with the account, by its foreign keys.
+		res, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+	return d, err
+}
+
 // AllInvites lists the pod's invites, newest first.
 func (s *Store) AllInvites(ctx context.Context) ([]Invite, error) {
 	rows, err := s.r.QueryContext(ctx, "SELECT "+inviteCols+inviteFrom+" ORDER BY i.created_at DESC, i.id DESC LIMIT 500")
@@ -119,33 +195,6 @@ func (s *Store) WithdrawInvite(ctx context.Context, id int64) error {
 		_, err = tx.ExecContext(ctx, "UPDATE users SET invite_quota = invite_quota + 1 WHERE id = ?", by)
 		return err
 	})
-}
-
-// HookRunBy is a run of the publish hook, and whose feed it published.
-type HookRunBy struct {
-	HookRun
-	Nick string
-}
-
-// AllHookRuns are the pod's latest runs of the publish hook, newest first.
-func (s *Store) AllHookRuns(ctx context.Context, limit int) ([]HookRunBy, error) {
-	rows, err := s.r.QueryContext(ctx, `SELECT h.id, h.user_id, h.action, h.started_at, h.duration_ms, h.ok, h.output, u.nick
-		FROM hook_runs h JOIN users u ON u.id = h.user_id ORDER BY h.started_at DESC, h.id DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []HookRunBy
-	for rows.Next() {
-		var r HookRunBy
-		var started, dur int64
-		if err := rows.Scan(&r.ID, &r.UserID, &r.Action, &started, &dur, &r.OK, &r.Output, &r.Nick); err != nil {
-			return nil, err
-		}
-		r.Started, r.Duration = time.UnixMilli(started), time.Duration(dur)*time.Millisecond
-		out = append(out, r)
-	}
-	return out, rows.Err()
 }
 
 // feedTrouble are the statuses of a feed the pod fails to fetch.

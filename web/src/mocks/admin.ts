@@ -101,6 +101,11 @@ const user = (p: Person, i: number): AdminUser => {
   return { ...rest, id: i + 1, feed: f ? db.ref(f) : db.ref(db.me) };
 };
 
+/** Deleted people, by id: ids stay put, as the pod's never come back. */
+const deleted = new Set<number>();
+const users = () => people.flatMap((p, i) => (deleted.has(i + 1) ? [] : [user(p, i)]));
+const person = (id: unknown) => (deleted.has(Number(id)) ? undefined : people[Number(id) - 1]);
+
 let others: Invite[] = [
   { id: 103, status: "open", by: "juniper", createdAt: start - 2 * DAY, expiresAt: start + 5 * DAY },
   {
@@ -171,18 +176,18 @@ const allInvites = (): Invite[] => [...myInvites().map((i) => ({ ...i, by: "ada"
 
 export const adminHandlers = [
   http.get("/api/admin/stats", () => {
-    const users = people.map(user);
+    const all = users();
     return HttpResponse.json<AdminStats>({
       version: "prototype",
       startedAt: start - 3 * DAY - 4 * HOUR,
-      people: users.filter((u) => !u.disabled).length,
-      admins: users.filter((u) => u.isAdmin && !u.disabled).length,
-      disabled: users.filter((u) => u.disabled).length,
+      people: all.filter((u) => !u.disabled).length,
+      admins: all.filter((u) => u.isAdmin && !u.disabled).length,
+      disabled: all.filter((u) => u.disabled).length,
       openInvites: allInvites().filter((i) => i.status === "open").length,
       feeds: db.allFeeds().filter((f) => !f.local).length,
       failing: failing().length,
       twts: 51_204,
-      localTwts: users.reduce((n, u) => n + u.twts, 0),
+      localTwts: all.reduce((n, u) => n + u.twts, 0),
       databaseBytes: 48.2 * 1024 * 1024,
       mediaBytes: 12.6 * 1024 * 1024,
       cacheBytes: 231 * 1024 * 1024,
@@ -190,10 +195,10 @@ export const adminHandlers = [
       syncMs: 5 * MIN,
     });
   }),
-  http.get("/api/admin/users", () => HttpResponse.json(people.map(user))),
+  http.get("/api/admin/users", () => HttpResponse.json(users())),
   http.patch("/api/admin/users/:id", async ({ params, request }) => {
     const i = Number(params.id) - 1;
-    const p = people[i];
+    const p = person(params.id);
     if (!p) return problem(404, "not_found", "No such account");
     const c = (await request.json()) as AdminUserChange;
     if (i === 0 && (c.admin === false || c.disabled === true)) {
@@ -213,8 +218,15 @@ export const adminHandlers = [
     }
     return HttpResponse.json(user(p, i));
   }),
+  http.delete("/api/admin/users/:id", ({ params }) => {
+    const p = person(params.id);
+    if (!p) return problem(404, "not_found", "No such account");
+    if (!p.disabled) return problem(409, "not_disabled", "Disable the account first", "Only a disabled account can be deleted.");
+    deleted.add(Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.post("/api/admin/users/:id/reset", ({ params }) => {
-    const p = people[Number(params.id) - 1];
+    const p = person(params.id);
     if (!p) return problem(404, "not_found", "No such account");
     if (p.disabled) return problem(409, "disabled", "The account is disabled", "Enable it first.");
     return HttpResponse.json({ url: `${location.origin}/reset#token=demo-${p.nick}`, expiresAt: Date.now() + DAY }, { status: 201 });

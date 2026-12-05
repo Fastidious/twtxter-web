@@ -108,13 +108,17 @@ func (h *hooks) loop(userID int64, ch Change) {
 }
 
 // once runs the hook in the feed's folder with a curated environment: the
-// pod's own variables don't leak into it.
+// pod's own variables don't leak into it. A removed feed's folder is gone,
+// so its hook runs in the folder of everyone's feeds.
 func (h *hooks) once(u store.User, feedFile string, ch Change) {
 	ctx, cancel := context.WithTimeout(context.Background(), h.cfg.Timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", "-c", h.cfg.Command)
 	isolate(cmd)
 	cmd.Dir = filepath.Dir(feedFile)
+	if ch.Action == "remove" {
+		cmd.Dir = filepath.Dir(cmd.Dir)
+	}
 	cmd.Env = h.env(u, feedFile, ch)
 	cmd.Stdin = nil
 	var out capped
@@ -125,7 +129,7 @@ func (h *hooks) once(u store.User, feedFile string, ch Change) {
 	if ctx.Err() == context.DeadlineExceeded {
 		err = fmt.Errorf("timed out after %s", h.cfg.Timeout)
 	}
-	run := store.HookRun{UserID: u.ID, Action: ch.Action, Started: start, Duration: time.Since(start), OK: err == nil, Output: strings.TrimSpace(out.String())}
+	run := store.HookRun{UserID: u.ID, Nick: u.Nick, Action: ch.Action, Started: start, Duration: time.Since(start), OK: err == nil, Output: strings.TrimSpace(out.String())}
 	if err != nil {
 		run.Output = strings.TrimSpace(run.Output + "\n" + err.Error())
 		h.log.Warn("publish hook failed", "user", u.Nick, "action", ch.Action, "err", err)

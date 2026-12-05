@@ -37,7 +37,7 @@ var ErrNotOwn = errors.New("not one of your twts")
 
 // Change is what a change to a feed did, for the publish hook.
 type Change struct {
-	Action string   // post | edit | delete | release | follow | unfollow | metadata | import
+	Action string   // post | edit | delete | release | follow | unfollow | metadata | import | remove
 	Hash   string   // the twt changed, if any
 	Was    string   // edit: its hash before
 	Files  []string // files that changed, besides the feed
@@ -496,6 +496,31 @@ func (p *Pod) SetFollow(ctx context.Context, userID int64, nick, url string, on 
 		return Change{Action: "unfollow"}, nil
 	})
 	return err
+}
+
+// Remove deletes a person's account for good, with their feed and its
+// folder, then runs the publish hook once more, its action "remove", to
+// remove the feed's copies. The people here who followed them no longer
+// do, in their feed files too. What's left is the uploads' files, which
+// are the server's.
+func (p *Pod) Remove(ctx context.Context, u store.User) (store.Deleted, error) {
+	unlock := p.lock(u.ID)
+	defer unlock()
+	d, err := p.st.DeleteUser(ctx, u.ID)
+	if err != nil {
+		return d, err
+	}
+	// The account is gone already: what fails from here on is logged.
+	if err := os.RemoveAll(p.FeedDir(u.ID)); err != nil {
+		p.log.Warn("removing a deleted account's feed", "user", u.Nick, "err", err)
+	}
+	p.hooks.run(u, p.FeedPath(u.ID), Change{Action: "remove"})
+	for _, id := range d.Followers {
+		if err := p.SetFollow(ctx, id, "", d.FeedURL, false); err != nil {
+			p.log.Warn("unfollowing a deleted account's feed", "user", id, "feed", d.FeedURL, "err", err)
+		}
+	}
+	return d, nil
 }
 
 // SetFollowsPublic writes or removes every "# follow" line.

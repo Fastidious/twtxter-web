@@ -124,8 +124,10 @@ func (s *Store) insertUser(ctx context.Context, tx *sql.Tx, nick, hash string, a
 	if invitedBy != 0 {
 		by = invitedBy
 	}
-	return scanUser(tx.QueryRowContext(ctx,
-		"INSERT INTO users (nick, password_hash, is_admin, invited_by, created_at) VALUES (?, ?, ?, ?, ?) RETURNING "+userCols,
+	// Past every account's id, deleted ones too (see DeleteUser).
+	return scanUser(tx.QueryRowContext(ctx, `INSERT INTO users (id, nick, password_hash, is_admin, invited_by, created_at)
+		VALUES (max(COALESCE((SELECT MAX(id) FROM users), 0), COALESCE((SELECT value FROM pod_kv WHERE key = '`+usersSeqKey+`'), 0)) + 1,
+			?, ?, ?, ?, ?) RETURNING `+userCols,
 		nick, hash, admin, by, ms(s.now())))
 }
 

@@ -8,5 +8,7 @@ data_dir = "/data"
 trusted_proxies = ["172.16.0.0/12"]
 
 # [publish]
+# TWTXTER_ACTION is post, edit, delete, release, follow, unfollow, metadata or
+# import; or remove, once an admin deleted the account, its feed's folder too.
 # hook = "git -C \"$TWTXTER_FEED_DIR\" add -A && git -C \"$TWTXTER_FEED_DIR\" commit -qm \"$TWTXTER_ACTION\" && git -C \"$TWTXTER_FEED_DIR\" push -q"
 # timeout = "60s"

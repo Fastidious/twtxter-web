@@ -25,6 +25,7 @@ export const adminHookQuery = () => ({ queryKey: ["admin", "hook"], queryFn: () 
 
 export const changeUser = (id: number, change: AdminUserChange) =>
   api<AdminUser>(`/api/admin/users/${id}`, { method: "PATCH", json: change });
+export const deleteUser = (id: number) => api<void>(`/api/admin/users/${id}`, { method: "DELETE" });
 export const makeResetLink = (id: number) => api<ResetLink>(`/api/admin/users/${id}/reset`, { method: "POST" });
 export const withdrawAnyInvite = (id: number) => api<void>(`/api/admin/invites/${id}`, { method: "DELETE" });
 export const verifyDomain = (host: string) => api<AdminDomain>(`/api/admin/domains/${encodeURIComponent(host)}/verify`, { method: "POST" });
