@@ -17,7 +17,7 @@ import { useInks } from "../twt/ink";
 import { RichText } from "../twt/RichText";
 import { TimeAgo } from "../twt/TimeAgo";
 import { copy, permalink, TwtActions } from "../twt/TwtActions";
-import { HeldNote } from "../twt/TwtRow";
+import { DIM, HeldNote } from "../twt/TwtRow";
 import { IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from "../ui/primitives";
 import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } from "./layout";
 
@@ -554,7 +554,7 @@ function TwtBody({ twt, root, context }: { twt: Twt; root: boolean; context?: Re
       </header>
       {context}
       {twt.state.held && <HeldNote until={twt.state.held.releaseAt} />}
-      <RichText blocks={twt.body} className={cn("mt-0.5 text-fg", root ? "text-read" : "text-twt", twt.state.dim && "opacity-50")} />
+      <RichText blocks={twt.body} className={cn("mt-0.5 text-fg", root ? "text-read" : "text-twt", twt.state.dim && DIM)} />
       <Embeds embeds={twt.embeds} />
       {root && (
         <div className="mt-2 flex gap-3 font-mono text-meta text-faint">

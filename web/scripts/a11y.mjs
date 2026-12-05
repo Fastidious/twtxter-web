@@ -27,6 +27,7 @@ const routes = [
   "/f/4",
   "/f/5",
   "/settings",
+  "/_design",
 ];
 const overlays = [
   ["composer", "n", 0],
@@ -37,8 +38,9 @@ const overlays = [
 
 const run = `(async () => {
   if (!window.axe) { ${axe}\n }
-  // Let entrance animations (the rails drawing in) finish first.
-  await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+  // Let entrance animations (the rails drawing in) finish first; looping
+  // ones (skeletons, spinners) never do.
+  await Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
   const r = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }, resultTypes: ["violations"] });
   return r.violations.map((v) => ({
     id: v.id,

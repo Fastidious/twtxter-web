@@ -96,3 +96,30 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 export function usePrefs() {
   return useContext(PrefsContext);
 }
+
+/**
+ * A subtree in another theme or mode: its tokens (scoped by the data
+ * attributes) and its author colors. For the design gallery's side by side.
+ * Portals (menus, tooltips, dialogs) still take the page's look.
+ */
+export function LookScope({
+  theme,
+  mode,
+  children,
+  className,
+}: {
+  theme: Theme;
+  mode: "dark" | "light";
+  children: ReactNode;
+  className?: string;
+}) {
+  const outer = usePrefs();
+  const value = useMemo<Prefs>(() => ({ ...outer, theme, mode }), [outer, theme, mode]);
+  return (
+    <PrefsContext.Provider value={value}>
+      <div data-theme={theme} data-mode={mode} className={className}>
+        {children}
+      </div>
+    </PrefsContext.Provider>
+  );
+}

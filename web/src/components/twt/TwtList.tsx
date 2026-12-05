@@ -7,6 +7,7 @@ import { useMarkViewRead, useTwtState } from "@/api/actions";
 import { clearNew, useNewCount } from "@/api/events";
 import { conversationsQuery, feedTwtsQuery, type ListView, listQuery } from "@/api/queries";
 import type { Conversation, Page, Twt } from "@/api/types.gen";
+import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
 import { useOpenTwt, useUI } from "@/lib/ui";
@@ -246,19 +247,29 @@ function NewPill({ view }: { view: ListView }) {
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
             className="pointer-events-none sticky top-[64px] z-20 flex h-0 justify-center"
           >
-            <button
-              type="button"
-              onClick={showNew}
-              aria-keyshortcuts="."
-              className="pointer-events-auto mt-3 flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-small font-medium text-on-accent shadow-pop transition hover:brightness-110"
-            >
-              <ArrowUp className="size-4" strokeWidth={2.25} />
-              {label}
-            </button>
+            <NewTwtsButton count={count} onClick={showNew} className="pointer-events-auto mt-3" />
           </motion.div>
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+/** The "N new twts" pill itself. */
+export function NewTwtsButton({ count, onClick, className }: { count: number; onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-keyshortcuts="."
+      className={cn(
+        "flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-small font-medium text-on-accent shadow-pop transition hover:brightness-110",
+        className,
+      )}
+    >
+      <ArrowUp className="size-4" strokeWidth={2.25} />
+      {count} new {count === 1 ? "twt" : "twts"}
+    </button>
   );
 }
 

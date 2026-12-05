@@ -129,6 +129,8 @@ function Images({ images }: { images: Img[] }) {
         <button
           key={img.src}
           type="button"
+          // Named by the image's alt when it has one.
+          aria-label={img.alt ? undefined : n > 1 ? `Image ${i + 1} of ${n}, not described` : "Image, not described"}
           onClick={(e) => {
             e.stopPropagation();
             setOpen(img);

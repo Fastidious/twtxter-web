@@ -49,6 +49,10 @@ export function HeldNote({ until }: { until: number }) {
   );
 }
 
+// A twt a filter dims: faint text, which still reads at 4.5:1 (opacity
+// can't, in every theme); links and mentions recede with it.
+export const DIM = "text-faint [&_*]:text-faint! [&_img]:opacity-50";
+
 type RowProps = {
   twt: Twt;
   selected?: boolean;
@@ -93,7 +97,7 @@ export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, s
         </header>
         <ReplyContext to={twt.to} />
         {twt.state.held && <HeldNote until={twt.state.held.releaseAt} />}
-        <RichText blocks={twt.body} className={cn("mt-1 text-twt text-fg", twt.state.dim && "opacity-50")} />
+        <RichText blocks={twt.body} className={cn("mt-1 text-twt text-fg", twt.state.dim && DIM)} />
         <Embeds embeds={twt.embeds} />
         <TwtActions twt={twt} className="mt-1.5" compact />
         {footer}

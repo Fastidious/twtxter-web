@@ -21,6 +21,7 @@ const routes = [
   "/f/4",
   "/f/5",
   "/settings",
+  "/_design",
 ];
 // Overlays, opened from the timeline with a key.
 const overlays = [

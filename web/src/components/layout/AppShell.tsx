@@ -44,32 +44,40 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
 
   const page = path.startsWith("/t/") || path.startsWith("/settings");
+  // The design gallery has the whole window: no rail, column or tabs.
+  const bare = path.startsWith("/_design");
 
   return (
     <TooltipProvider>
-      <a
-        href="#content"
-        className="sr-only z-50 rounded-[8px] bg-accent px-4 py-2.5 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
-      >
-        Skip to content
-      </a>
-      <div className="flex min-h-dvh justify-center">
-        {!mobile && <NavRail />}
-        <main
-          id="content"
-          tabIndex={-1}
-          className="relative w-full outline-none min-w-0 border-line pb-20 [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
-        >
-          {mobile && !page && !path.startsWith("/f/") && <MobileHeader />}
-          {children}
-        </main>
-        {wide && (
-          <aside className="sticky top-0 h-dvh w-[360px] shrink-0 overflow-y-auto overscroll-contain px-6" aria-label="Discover">
-            <Discovery />
-          </aside>
-        )}
-      </div>
-      {mobile && <BottomTabs />}
+      {bare ? (
+        children
+      ) : (
+        <>
+          <a
+            href="#content"
+            className="sr-only z-50 rounded-[8px] bg-accent px-4 py-2.5 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+          >
+            Skip to content
+          </a>
+          <div className="flex min-h-dvh justify-center">
+            {!mobile && <NavRail />}
+            <main
+              id="content"
+              tabIndex={-1}
+              className="relative w-full outline-none min-w-0 border-line pb-20 [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
+            >
+              {mobile && !page && !path.startsWith("/f/") && <MobileHeader />}
+              {children}
+            </main>
+            {wide && (
+              <aside className="sticky top-0 h-dvh w-[360px] shrink-0 overflow-y-auto overscroll-contain px-6" aria-label="Discover">
+                <Discovery />
+              </aside>
+            )}
+          </div>
+          {mobile && <BottomTabs />}
+        </>
+      )}
       <ComposerDialog />
       <CommandPalette />
       <HelpDialog />
