@@ -218,6 +218,15 @@ export const handlers = [
       ? new HttpResponse(null, { status: 204 })
       : problem(404, "not_found", "No certificate is waiting for review there");
   }),
+  // Passkeys: listed and removed; the prototype can't make or check one.
+  http.get("/api/passkeys", () => HttpResponse.json(db.passkeys)),
+  http.delete("/api/passkeys/:id", ({ params }) => {
+    db.passkeys = db.passkeys.filter((k) => k.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post("/api/passkeys/register", () => problem(501, "passkeys_unavailable", "The prototype can't make passkeys")),
+  http.post("/api/passkeys/login", () => problem(501, "passkeys_unavailable", "The prototype can't check passkeys")),
+
   // Push: the prototype can't, but answers as the pod would.
   http.get("/api/push/key", () =>
     HttpResponse.json({ key: "BMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMockMo" }),

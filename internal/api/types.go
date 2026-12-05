@@ -312,6 +312,9 @@ type Pod struct {
 	Name    string `json:"name"`
 	URL     string `json:"url"`
 	Version string `json:"version"`
+	// Passkeys tells whether people can sign in with passkeys here: the
+	// pod needs a domain name for them, not an IP address.
+	Passkeys bool `json:"passkeys"`
 }
 
 // Session is what the client learns on load.

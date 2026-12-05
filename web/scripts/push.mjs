@@ -18,8 +18,8 @@ const bsend = (method, params = {}) => new Promise((res) => { const id = ++bseq;
 console.log("grant:", JSON.stringify(await bsend("Browser.grantPermissions", { permissions: ["notifications"], origin: app })));
 
 await b.send("Page.navigate", { url: app + "/login" });
-await until(`!!document.querySelector('input[autocomplete="username"]')`);
-await b.evaluate(`(() => { for (const [s,v] of [['input[autocomplete="username"]','ada'],['input[type="password"]','ada password']]) { const el=document.querySelector(s); el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,v); el.dispatchEvent(new Event("input",{bubbles:true})); } document.querySelector('form button[type="submit"]').click(); })()`);
+await until(`!!document.querySelector('input[autocomplete~="username"]')`);
+await b.evaluate(`(() => { for (const [s,v] of [['input[autocomplete~="username"]','ada'],['input[type="password"]','ada password']]) { const el=document.querySelector(s); el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,v); el.dispatchEvent(new Event("input",{bubbles:true})); } document.querySelector('form button[type="submit"]').click(); })()`);
 await until(`location.pathname === "/" && !!document.querySelector("main article")`, 10000);
 await b.evaluate(`navigator.serviceWorker.ready.then(() => true)`);
 await b.send("Page.navigate", { url: app + "/settings" });

@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { KeyRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { formErrors, login, safeNext, startOver } from "@/api/account";
+import { cancelled, passkeySignIn, passkeysHere } from "@/api/passkeys";
 import { sessionQuery } from "@/api/queries";
+import type { Session } from "@/api/types.gen";
 import { AuthPage, FormError, TextField } from "@/components/auth/AuthPage";
 import { Button, Spinner } from "@/components/ui/primitives";
 
@@ -18,14 +21,38 @@ function LoginPage() {
   const navigate = useNavigate();
   const [nick, setNick] = useState("");
   const [password, setPassword] = useState("");
-  const m = useMutation({
-    mutationFn: login,
-    onSuccess: (s) => {
-      startOver(qc, s);
-      navigate({ href: safeNext(next), replace: true });
+  const done = (s: Session) => {
+    startOver(qc, s);
+    navigate({ href: safeNext(next), replace: true });
+  };
+  const m = useMutation({ mutationFn: login, onSuccess: done });
+  const passkeys = passkeysHere(pod?.passkeys);
+  // Passkeys offered in the nick field's autofill, where the browser can,
+  // until one is chosen or the page is left.
+  const waiting = useRef<AbortController | null>(null);
+  const finish = useRef(done);
+  finish.current = done;
+  useEffect(() => {
+    if (!passkeys) return;
+    const ac = new AbortController();
+    waiting.current = ac;
+    void PublicKeyCredential.isConditionalMediationAvailable?.().then((ok) => {
+      if (!ok || ac.signal.aborted) return;
+      passkeySignIn({ conditional: true, signal: ac.signal }).then(
+        (s) => finish.current(s),
+        () => {},
+      );
+    });
+    return () => ac.abort();
+  }, [passkeys]);
+  const pk = useMutation({
+    mutationFn: () => {
+      waiting.current?.abort(); // one WebAuthn request at a time
+      return passkeySignIn();
     },
+    onSuccess: done,
   });
-  const { message } = formErrors(m.error);
+  const { message } = formErrors(m.error ?? (pk.error && !cancelled(pk.error) ? pk.error : null));
   return (
     <AuthPage
       title={`Sign in to ${pod?.name ?? "twtxter"}`}
@@ -43,7 +70,7 @@ function LoginPage() {
           label="Nick"
           value={nick}
           onChange={setNick}
-          autoComplete="username"
+          autoComplete={passkeys ? "username webauthn" : "username"}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -56,6 +83,12 @@ function LoginPage() {
           {m.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
           Sign in
         </Button>
+        {passkeys && (
+          <Button type="button" variant="outline" size="lg" disabled={pk.isPending} className="w-full" onClick={() => pk.mutate()}>
+            {pk.isPending ? <Spinner /> : <KeyRound className="size-4" strokeWidth={1.75} />}
+            Sign in with a passkey
+          </Button>
+        )}
       </form>
     </AuthPage>
   );

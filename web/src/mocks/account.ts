@@ -34,10 +34,13 @@ function become(s: State) {
   } catch {}
 }
 
+// The prototype shows passkeys, but can't make or check them.
+const pod = () => ({ ...db.snap.pod, passkeys: true });
+
 const session = (): Session =>
   state === "in"
-    ? { pod: db.snap.pod, user: { ...db.snap.user, inviteQuota: -1 }, settings: db.settings, setupNeeded: false }
-    : { pod: db.snap.pod, setupNeeded: state === "setup" };
+    ? { pod: pod(), user: { ...db.snap.user, inviteQuota: -1 }, settings: db.settings, setupNeeded: false }
+    : { pod: pod(), setupNeeded: state === "setup" };
 
 const problem = (status: number, code: string, title: string, detail?: string, fields?: Record<string, string>) =>
   HttpResponse.json<Problem>(

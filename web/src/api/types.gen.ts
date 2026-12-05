@@ -91,6 +91,43 @@ export interface ImportProgress {
 }
 
 //////////
+// source: passkeys.go
+
+/**
+ * PasskeyOptions starts a passkey ceremony: adding one (POST
+ * /api/passkeys/register) or signing in with one (POST
+ * /api/passkeys/login). Options are WebAuthn's, for
+ * navigator.credentials.create or .get, binary fields in base64url.
+ */
+export interface PasskeyOptions {
+  ceremony: string;
+  options: unknown;
+}
+/**
+ * PasskeyCredential finishes a ceremony: adding the passkey (POST
+ * /api/passkeys) or signing in (POST /api/passkeys/login/finish, which
+ * answers with the Session). Credential is the browser's, binary fields
+ * in base64url. Name describes the device; the pod prefers the passkey
+ * provider's name when it knows it. Errors: 400 ceremony_expired, 409
+ * passkey_exists, 422 bad_passkey; signing in, 401 bad_passkey.
+ */
+export interface PasskeyCredential {
+  ceremony: string;
+  name?: string;
+  credential: unknown;
+}
+/**
+ * Passkey is one of a person's passkeys (GET /api/passkeys; DELETE
+ * /api/passkeys/{id}).
+ */
+export interface Passkey {
+  id: number /* int64 */;
+  name: string;
+  createdAt: number /* int64 */;
+  usedAt?: number /* int64 */;
+}
+
+//////////
 // source: types.go
 /*
 Package api holds the JSON contract between the twtxter-web server and its
@@ -507,6 +544,11 @@ export interface Pod {
   name: string;
   url: string;
   version: string;
+  /**
+   * Passkeys tells whether people can sign in with passkeys here: the
+   * pod needs a domain name for them, not an IP address.
+   */
+  passkeys: boolean;
 }
 /**
  * Session is what the client learns on load.

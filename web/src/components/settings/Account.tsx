@@ -11,6 +11,7 @@ import { shortAgo } from "@/lib/time";
 import { FormError, TextField } from "../auth/AuthPage";
 import { Button, Dialog, Spinner } from "../ui/primitives";
 import { Field } from "./Field";
+import { Passkeys } from "./Passkeys";
 
 const days = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
@@ -32,6 +33,7 @@ export function AccountSettings() {
   return (
     <>
       <Invites />
+      <Passkeys />
       <Field label="Password" hint="Changing it signs you out everywhere else.">
         <Button variant="outline" onClick={() => setPassword(true)}>
           Change password

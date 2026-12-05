@@ -44,7 +44,7 @@ const articleWith = (words) => `[...document.querySelectorAll("main article[data
 
 // Sign in, where the app asks: the real pod does, the mock is signed in.
 const signIn = async (to = "/") => {
-  await fill('input[autocomplete="username"]', nick);
+  await fill('input[autocomplete~="username"]', nick);
   await fill('input[type="password"]', password);
   await click(`document.querySelector('main button[type="submit"], form button[type="submit"]')`);
   return until(`${to}.test(location.pathname) && !!document.querySelector("main article")`, 10000);
@@ -327,7 +327,7 @@ if (real) {
   check("its page carries OpenGraph tags", og["og:type"] === "article" && og["og:url"]?.endsWith(`/~${nick}/${shared}`) && !!og["og:image"] && !!og["og:description"], JSON.stringify(og).slice(0, 160));
 }
 await click(`[...document.querySelectorAll("header a")].find((a) => a.innerText.trim() === "Sign in")`);
-await until(`location.pathname === "/login" && !!document.querySelector('input[autocomplete="username"]')`);
+await until(`location.pathname === "/login" && !!document.querySelector('input[autocomplete~="username"]')`);
 check("signing in from it opens the twt in the app", await signIn(`/^\\/t\\/${shared}$/`));
 
 // msw updates its worker without catching the promise, which rejects when

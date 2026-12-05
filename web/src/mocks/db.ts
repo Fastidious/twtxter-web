@@ -12,6 +12,7 @@ import type {
   Inline,
   Mutes,
   Page,
+  Passkey,
   PostRequest,
   ReplyPrefill,
   Settings,
@@ -74,6 +75,10 @@ export class MockDB {
   subs = new Map<number, string>();
   mutes = new Set<number>();
   threadMutes = new Map<string, number>(); // root: when muted
+  passkeys: Passkey[] = [
+    { id: 1, name: "iCloud Keychain", createdAt: Date.now() - 40 * 86400_000, usedAt: Date.now() - 2 * 3600_000 },
+    { id: 2, name: "Chrome on Windows", createdAt: Date.now() - 9 * 86400_000 },
+  ];
   filters: Filter[] = [];
   private nextFilterId = 1;
   private compiled = new Map<number, (text: string) => boolean>();

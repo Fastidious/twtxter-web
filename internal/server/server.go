@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"golang.org/x/sync/singleflight"
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
@@ -54,6 +55,8 @@ type Server struct {
 	guard      *netguard.Guard
 	push       pusher
 	presence   presence
+	webauthn   *webauthn.WebAuthn // nil when the pod has no domain name
+	ceremonies ceremonies
 	peeking    sync.Map       // normalized feed URL: a peek is running
 	background sync.WaitGroup // peeks running
 	previews   *previews
@@ -85,6 +88,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	// public internet but for what the config allows.
 	guard := netguard.New(cfg.Fetch.Private)
 	s.guard = guard
+	s.webauthn = newWebAuthn(cfg.PublicURL, s.podName())
 	s.push.client = &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second}
 	s.push.sem = make(chan struct{}, 4)
 	fetcher := guard.Fetcher(30*time.Second, 4<<20)
@@ -169,6 +173,7 @@ func (s *Server) Handler() http.Handler {
 	s.uploads(mux)
 	s.public(mux)
 	s.pushRoutes(mux)
+	s.passkeyRoutes(mux)
 	s.social(mux)
 	s.writes(mux)
 	s.domains(mux)
