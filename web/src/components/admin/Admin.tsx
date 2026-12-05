@@ -492,10 +492,7 @@ export function Domains() {
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">
-          <Note>
-            A pod domain serves the feed of everyone who chooses it in Settings, at /~nick/twtxt.txt. Verify trusts someone's own domain
-            without its TXT record, for when you know it's theirs.
-          </Note>
+          <Note>A pod domain serves the feed of everyone who chooses it in Settings, at /~nick/twtxt.txt.</Note>
         </div>
         <Button variant="outline" onClick={() => setAdding(true)}>
           Add pod domain
@@ -511,7 +508,7 @@ export function Domains() {
                 <div className="text-meta text-faint">
                   {d.pod
                     ? `Pod domain, ${d.users ? `used by ${count(d.users, "person", "people")}` : "used by nobody yet"}`
-                    : `${d.owner}'s feed, ${d.verifiedAt ? `verified ${shortAgo(d.verifiedAt)}` : "waiting for its TXT record"}`}
+                    : `${d.owner}'s feed, ${d.verifiedAt ? `verified ${shortAgo(d.verifiedAt)}` : "waiting for its TXT record. Verify skips the record, if you know it's theirs."}`}
                 </div>
               </div>
               {!d.pod && !d.verifiedAt && (
