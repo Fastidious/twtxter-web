@@ -141,6 +141,8 @@ func TestTimelinePerf(t *testing.T) {
 		{"mentions", "/api/mentions"},
 		{"counts", "/api/counts"},
 		{"thread", "/api/threads/" + first.Items[0].Root},
+		{"search, common word", "/api/search?q=words"},
+		{"search, rare phrase", "/api/search?q=" + url.QueryEscape(`"of feed 217"`)},
 	} {
 		if p95 := measure(m.name, m.path, 100); p95 > 50*time.Millisecond {
 			t.Errorf("%s: p95 %s, want under 50ms", m.name, p95)

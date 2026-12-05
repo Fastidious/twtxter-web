@@ -27,6 +27,8 @@ type Presenter struct {
 	// Image returns the URL an image in a twt is shown from (the pod's
 	// image proxy).
 	Image func(src string) string
+	// WantPreview asks for a link's preview the pod hasn't fetched yet.
+	WantPreview func(url string)
 
 	mu    sync.Mutex
 	names *names
@@ -81,6 +83,7 @@ type Viewer struct {
 	Own      store.Feed
 	Subs     map[int64]store.Sub
 	HideBots bool
+	Filters  []Filter
 }
 
 // Viewer gathers what shaping things for a user needs.
@@ -90,7 +93,10 @@ func (p *Presenter) Viewer(ctx context.Context, userID int64, hideBots bool) (Vi
 	if v.Own, err = p.st.LocalFeed(ctx, userID); err != nil {
 		return v, err
 	}
-	v.Subs, err = p.st.Subscriptions(ctx, userID)
+	if v.Subs, err = p.st.Subscriptions(ctx, userID); err != nil {
+		return v, err
+	}
+	v.Filters, err = LoadFilters(ctx, p.st, userID)
 	return v, err
 }
 
@@ -198,8 +204,12 @@ func (r resolver) Image(src string) string {
 
 func (r resolver) nickFor(m twtxt.Mention) string { return r.Mention(m).Nick }
 
-// Twts shapes twts for a viewer.
+// Twts shapes twts for a viewer, with their cards.
 func (p *Presenter) Twts(ctx context.Context, v Viewer, ts []store.Twt) ([]api.Twt, error) {
+	return p.twts(ctx, v, ts, true)
+}
+
+func (p *Presenter) twts(ctx context.Context, v Viewer, ts []store.Twt, withEmbeds bool) ([]api.Twt, error) {
 	out := make([]api.Twt, 0, len(ts))
 	if len(ts) == 0 {
 		return out, nil
@@ -255,7 +265,7 @@ func (p *Presenter) Twts(ctx context.Context, v Viewer, ts []store.Twt) ([]api.T
 			ReplyCount: replies[t.Hash],
 			State: api.TwtState{
 				Read: own || marks.Read[t.ID], Bookmarked: marks.Bookmarked[t.ID],
-				Own: own, Present: t.Present, Archived: t.Archived,
+				Dim: v.dim(t), Own: own, Present: t.Present, Archived: t.Archived,
 			},
 		}
 		if t.Held && own {
@@ -269,6 +279,11 @@ func (p *Presenter) Twts(ctx context.Context, v Viewer, ts []store.Twt) ([]api.T
 			tw.To = append(tw.To, p.mentionRef(n, v, m, feeds))
 		}
 		out = append(out, tw)
+	}
+	if withEmbeds {
+		if err := p.embeds(ctx, v, ts, out); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

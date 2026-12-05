@@ -597,9 +597,10 @@ func (p Pins) Pin(server string) (string, time.Time, bool) {
 }
 
 func (p Pins) TrustPin(server, fingerprint string, notAfter time.Time) error {
-	_, err := p.S.w.Exec(`INSERT INTO tls_pins (server, fingerprint, not_after) VALUES (?, ?, ?)
-		ON CONFLICT DO UPDATE SET fingerprint = excluded.fingerprint, not_after = excluded.not_after, pending = '', pending_not_after = 0`,
-		server, fingerprint, ms(notAfter))
+	_, err := p.S.w.Exec(`INSERT INTO tls_pins (server, fingerprint, not_after, trusted_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT DO UPDATE SET fingerprint = excluded.fingerprint, not_after = excluded.not_after, pending = '', pending_not_after = 0,
+			trusted_at = CASE WHEN fingerprint = excluded.fingerprint THEN trusted_at ELSE excluded.trusted_at END`,
+		server, fingerprint, ms(notAfter), ms(time.Now()))
 	return err
 }
 

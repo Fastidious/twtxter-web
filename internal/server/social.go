@@ -221,6 +221,19 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 		return
 	}
 	touched := map[int64]bool{}
+	// What each person's filters and muted conversations leave of them.
+	keptFor := map[int64]map[string]bool{}
+	kept := func(uid int64) map[string]bool {
+		if k, ok := keptFor[uid]; ok {
+			return k
+		}
+		k := map[string]bool{}
+		for _, t := range s.kept(ctx, uid, feed, twts) {
+			k[t.Hash] = true
+		}
+		keptFor[uid] = k
+		return k
+	}
 	if !first {
 		views := map[int64][]string{}
 		for _, uid := range subs {
@@ -244,7 +257,9 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 				continue
 			}
 			touched[uid] = true
-			s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: len(twts), FeedIDs: []int64{feed.ID}, Views: vs}})
+			if n := len(kept(uid)); n > 0 {
+				s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: n, FeedIDs: []int64{feed.ID}, Views: vs}})
+			}
 		}
 	}
 	// Mentions: of a user's feed, or replies to their twts.
@@ -274,7 +289,7 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 			}
 			seen[uid] = true
 			touched[uid] = true
-			if first || !s.hub.Listening(uid) {
+			if !kept(uid)[t.Hash] || first || !s.hub.Listening(uid) {
 				continue
 			}
 			set, err := s.settingsOf(ctx, uid)

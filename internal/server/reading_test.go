@@ -1,0 +1,712 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"git.mills.io/fastidious/twtxter/fetch"
+	"git.mills.io/fastidious/twtxter/fetch/fetchtest"
+	"git.mills.io/fastidious/twtxter/fixtures"
+	"git.mills.io/fastidious/twtxter/twtxt"
+
+	"git.mills.io/fastidious/twtxter-web/internal/api"
+	"git.mills.io/fastidious/twtxter-web/internal/config"
+	"git.mills.io/fastidious/twtxter-web/internal/store"
+)
+
+// all reads every page of a list.
+func (b *browser) all(path string) (items []api.Twt, first api.Page[api.Twt]) {
+	b.p.t.Helper()
+	next := ""
+	for i := 0; i < 100; i++ {
+		var pg api.Page[api.Twt]
+		p := path
+		if next != "" {
+			sep := "?"
+			if strings.Contains(p, "?") {
+				sep = "&"
+			}
+			p += sep + "before=" + url.QueryEscape(next)
+		}
+		if code, prob := b.do("GET", p, nil, &pg); code != 200 {
+			b.p.t.Fatalf("GET %s: %d %v", p, code, prob)
+		}
+		if i == 0 {
+			first = pg
+		}
+		items = append(items, pg.Items...)
+		if next = pg.Next; next == "" {
+			return items, first
+		}
+	}
+	b.p.t.Fatalf("%s: too many pages", path)
+	return nil, first
+}
+
+func (p *testPod) userID(nick string) int64 {
+	p.t.Helper()
+	u, err := p.st.UserByNick(context.Background(), nick)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return u.ID
+}
+
+// tuiTwt is what twtxter's core.NewSince looks at.
+type tuiTwt struct {
+	Read      bool
+	FirstSeen time.Time
+}
+
+// tuiNewSince is twtxter's core.NewSince (internal/core/index.go),
+// verbatim but for the type: unread twts first seen after t.
+func tuiNewSince(twts []*tuiTwt, t time.Time) int {
+	n := 0
+	for _, tw := range twts {
+		if !tw.Read && tw.FirstSeen.After(t) {
+			n++
+		}
+	}
+	return n
+}
+
+// The divider counts what twtxter's NewSince counts on the same timeline,
+// from the end of the last visit, and sits where twtxter puts it: under
+// the oldest new twt in the list.
+func TestDivider(t *testing.T) {
+	p, fx, clk, people := syncPod(t)
+	ada := people["ada"]
+	for _, f := range fixtures.Follows {
+		ada.follow(fx.feed(f[1]), f[0])
+	}
+	p.sync()
+	adaID := p.userID("ada")
+	ctx := context.Background()
+
+	// A first visit has no "since you left".
+	_, first := ada.all("/api/timeline")
+	if first.Divider != nil {
+		t.Fatalf("divider on the first visit: %+v", first.Divider)
+	}
+
+	// Ada's visit, through a real event stream: open, then closed.
+	stream := func() func() {
+		sctx, cancel := context.WithCancel(ctx)
+		req, _ := http.NewRequestWithContext(sctx, "GET", p.srv.URL+"/api/events", nil)
+		res, err := ada.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]byte, 64)
+		_, _ = res.Body.Read(buf) // the counts: the stream is open
+		return func() {
+			cancel()
+			res.Body.Close()
+		}
+	}
+	var ended int64
+	sessionEnd := func() int64 {
+		var v int64
+		defer func() { ended = v }()
+		for i := 0; i < 200; i++ {
+			v, _ = p.st.SessionEnd(ctx, adaID)
+			if v != 0 && v != ended {
+				return v
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("the visit never ended")
+		return 0
+	}
+	stream()()
+	left := sessionEnd()
+
+	// Away for an hour, while new twts arrive and the pod fetches them.
+	clk.add(30 * time.Minute)
+	for i, who := range []string{"movq", "lyse", "movq", "prologic", "bender"} {
+		fx.fx.AddTwt(who, clk.now().Add(-time.Duration(10-i)*time.Minute), fmt.Sprintf("Twt %d while ada was away", i+1))
+	}
+	// One arrives back-dated: written before she left, seen after.
+	fx.fx.AddTwt("xuu", time.UnixMilli(left).Add(-2*time.Hour), "Written before ada left, fetched after")
+	p.sync()
+	clk.add(30 * time.Minute)
+
+	// She comes back: a new visit.
+	closeStream := stream()
+	defer func() { closeStream() }()
+	items, page := ada.all("/api/timeline")
+	// One she reads from her phone, say.
+	for _, tw := range items {
+		if strings.HasPrefix(tw.Snippet, "Twt 3 ") {
+			ada.do("PUT", "/api/twts/"+tw.Hash+"/read", nil, nil)
+		}
+	}
+	items, page = ada.all("/api/timeline")
+
+	// twtxter's count and placement, on the same twts.
+	since, err := p.st.VisitSince(ctx, adaID)
+	if err != nil || since != left {
+		t.Fatalf("visit since %d, want the last visit's end %d (%v)", since, left, err)
+	}
+	seen := map[string]int64{}
+	for _, tw := range items {
+		st, err := p.st.TwtByHash(ctx, tw.Hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[tw.Hash] = st.FirstSeen
+	}
+	tl := make([]*tuiTwt, len(items))
+	last := -1
+	for i, tw := range items {
+		tl[i] = &tuiTwt{Read: tw.State.Read, FirstSeen: time.UnixMilli(seen[tw.Hash])}
+		if !tl[i].Read && tl[i].FirstSeen.After(time.UnixMilli(since)) {
+			last = i
+		}
+	}
+	want := tuiNewSince(tl, time.UnixMilli(since))
+	if want != 5 {
+		t.Fatalf("twtxter counts %d new, want 5 (6 arrived, 1 read)", want)
+	}
+	if page.Divider == nil || page.Divider.Count != want {
+		t.Fatalf("divider %+v, twtxter's NewSince %d", page.Divider, want)
+	}
+	if page.Divider.AfterHash != items[last+1].Hash {
+		t.Errorf("divider above %s, twtxter puts it above %s (after item %d)", page.Divider.AfterHash, items[last+1].Hash, last)
+	}
+
+	// A reload, the stream dropped and reopened at once, is the same visit.
+	closeStream()
+	sessionEnd()
+	clk.add(30 * time.Second)
+	closeStream = stream()
+	_, again := ada.all("/api/timeline")
+	if again.Divider == nil || *again.Divider != *page.Divider {
+		t.Errorf("after a reload: %+v, want %+v", again.Divider, page.Divider)
+	}
+	// Only the timeline has one, as in twtxter.
+	var mentions api.Page[api.Twt]
+	ada.do("GET", "/api/mentions", nil, &mentions)
+	if mentions.Divider != nil {
+		t.Errorf("mentions divider: %+v", mentions.Divider)
+	}
+}
+
+// Filters dim or hide the twts of others that match, as twtxter's do:
+// keywords in any case, regular expressions as written.
+func TestFilters(t *testing.T) {
+	p, fx, clk, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	for _, f := range fixtures.Follows {
+		ada.follow(fx.feed(f[1]), f[0])
+	}
+	p.sync()
+	items, _ := ada.all("/api/timeline")
+	find := func(items []api.Twt, sub string) *api.Twt {
+		for i := range items {
+			if strings.Contains(items[i].Raw, sub) {
+				return &items[i]
+			}
+		}
+		return nil
+	}
+	sunset := find(items, "sunset I shot")
+	if sunset == nil || find(items, "Twt Hash v2") == nil {
+		t.Fatal("fixture twts missing")
+	}
+
+	add := func(b *browser, kind, value, action string) (api.Filter, int, api.Problem) {
+		var f api.Filter
+		code, prob := b.do("POST", "/api/me/filters", api.FilterRequest{Kind: kind, Value: value, Action: action}, &f)
+		return f, code, prob
+	}
+	_, code, prob := add(ada, "regex", "(unclosed", "hide")
+	expect(t, "a bad pattern", code, prob, 422, "bad_filter")
+	if !strings.Contains(prob.Fields["value"], "regular expression") {
+		t.Errorf("bad pattern message: %q", prob.Fields["value"])
+	}
+	_, code, prob = add(ada, "keyword", "  ", "hide")
+	expect(t, "an empty keyword", code, prob, 422, "bad_filter")
+
+	// A regex that dims: case-sensitive as written.
+	dim, code, prob := add(ada, "regex", `\bHash v[0-9]\b`, "dim")
+	expect(t, "a dim filter", code, prob, 201, "")
+	_, code, prob = add(ada, "regex", `\bHash v[0-9]\b`, "dim")
+	expect(t, "the same filter again", code, prob, 409, "filter_exists")
+	items, _ = ada.all("/api/timeline")
+	if tw := find(items, "Twt Hash v2"); tw == nil || !tw.State.Dim {
+		t.Errorf("the regex should dim the v2 twt: %+v", tw)
+	}
+	if tw := find(items, "sunset I shot"); tw == nil || tw.State.Dim {
+		t.Error("the regex dims what it doesn't match")
+	}
+
+	// A keyword that hides, in any case: gone from lists, threads and
+	// search, and read, so it leaves no count.
+	ada.do("PUT", "/api/twts/"+sunset.Hash+"/read", nil, nil)
+	ada.do("DELETE", "/api/twts/"+sunset.Hash+"/read", nil, nil) // unread again
+	var before api.Counts
+	ada.do("GET", "/api/counts", nil, &before)
+	hide, code, prob := add(ada, "keyword", "SUNSET", "hide")
+	expect(t, "a hide filter", code, prob, 201, "")
+	items, _ = ada.all("/api/timeline")
+	if find(items, "sunset I shot") != nil {
+		t.Error("the keyword should hide the sunset twt")
+	}
+	var after api.Counts
+	ada.do("GET", "/api/counts", nil, &after)
+	if after.Timeline != before.Timeline-1 {
+		t.Errorf("unread %d → %d: what a filter hides is read", before.Timeline, after.Timeline)
+	}
+	var found api.Page[api.Twt]
+	ada.do("GET", "/api/search?q=sunset", nil, &found)
+	if len(found.Items) != 0 {
+		t.Errorf("search shows a hidden twt: %d", len(found.Items))
+	}
+	// Bob has no filters.
+	bob.follow(fx.feed("lyse"))
+	p.sync()
+	bobs, _ := bob.all("/api/feeds/" + itoa(sunset.Feed.ID) + "/twts")
+	if tw := find(bobs, "sunset I shot"); tw == nil || tw.State.Dim {
+		t.Error("ada's filters reach bob")
+	}
+
+	// A new twt the filter hides brings ada no news and no count.
+	clk.add(10 * time.Minute)
+	fx.fx.AddTwt("lyse", clk.now().Add(-time.Minute), "Another sunset, sorry")
+	ada.do("GET", "/api/counts", nil, &before)
+	p.sync()
+	ada.do("GET", "/api/counts", nil, &after)
+	if after.Timeline != before.Timeline {
+		t.Errorf("a hidden twt counted: %d → %d", before.Timeline, after.Timeline)
+	}
+
+	// Filters go as they came.
+	var list struct{ Items []api.Filter }
+	ada.do("GET", "/api/me/filters", nil, &list)
+	if len(list.Items) != 2 || list.Items[0].ID != dim.ID || list.Items[1].ID != hide.ID {
+		t.Fatalf("filters: %+v", list.Items)
+	}
+	code, prob = bob.do("DELETE", "/api/me/filters/"+itoa(hide.ID), nil, nil)
+	expect(t, "someone else's filter", code, prob, 404, "not_found")
+	ada.do("DELETE", "/api/me/filters/"+itoa(hide.ID), nil, nil)
+	items, _ = ada.all("/api/timeline")
+	if find(items, "sunset I shot") == nil {
+		t.Error("the twt should be back without the filter")
+	}
+}
+
+// Search finds words wherever they are in a twt: across its lines, inside
+// Markdown, in any case and accent.
+func TestSearch(t *testing.T) {
+	p, fx, _, people := syncPod(t)
+	ada := people["ada"]
+	for _, f := range fixtures.Follows {
+		ada.follow(fx.feed(f[1]), f[0])
+	}
+	p.sync()
+	for _, c := range []struct{ q, want string }{
+		{"line two three", "A multiline twt"},     // across U+2028 line breaks
+		{`"two line three"`, "A multiline twt"},   // as a phrase, too
+		{"bold italic strike", "Some _markdown_"}, // inside **, * and ~~
+		{"println hello", "Some _markdown_"},      // in a code block
+		{`"twt hash v2" epoch`, "Anyone tried"},   // a phrase inside **bold**
+		{"WISE quoting", "Some _markdown_"},       // in a quote, any case
+		{"photograph", "sunset I shot"},           // a word's start: #photography
+		{"from:movq multiline", "A multiline twt"},
+	} {
+		var pg api.Page[api.Twt]
+		if code, prob := ada.do("GET", "/api/search?q="+url.QueryEscape(c.q), nil, &pg); code != 200 {
+			t.Fatalf("search %q: %d %v", c.q, code, prob)
+		}
+		if len(pg.Items) != 1 || !strings.Contains(pg.Items[0].Raw, c.want) {
+			var got []string
+			for _, tw := range pg.Items {
+				got = append(got, tw.Snippet)
+			}
+			t.Errorf("search %q: %q, want the twt starting %q", c.q, got, c.want)
+		}
+	}
+	for _, q := range []string{"**", `"`, "from:lyse multiline", "nothingmatchesthis"} {
+		var pg api.Page[api.Twt]
+		if code, prob := ada.do("GET", "/api/search?q="+url.QueryEscape(q), nil, &pg); code != 200 || len(pg.Items) != 0 {
+			t.Errorf("search %q: %d %v, %d twts", q, code, prob, len(pg.Items))
+		}
+	}
+}
+
+// archiveHost serves a feed whose archives chain over three files, as
+// lyse's does: dated names, each "# prev" relative to the file before.
+func archiveHost(t *testing.T) (feedURL string, files map[string]string, twts map[string]string) {
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	feedURL = srv.URL + "/lyse/twtxt.txt"
+	base := time.Now().UTC().Truncate(time.Second)
+	twts = map[string]string{} // text: hash
+	line := func(at time.Time, text string) string {
+		h, _ := twtxt.Hash(feedURL, at, text)
+		twts[text] = h
+		return twtxt.FormatTwtLine(at, text)
+	}
+	head := "# nick = lyse\n# url = " + feedURL + "\n"
+	oldest := base.AddDate(-2, 0, 0)
+	older := base.AddDate(-1, 0, 0)
+	files = map[string]string{
+		"/lyse/twtxt-2024-05-01.txt": head + line(oldest, "The oldest twt, in the first archive") + "\n",
+		"/lyse/twtxt-2025-05-01.txt": head + "# prev = x twtxt-2024-05-01.txt\n" +
+			line(older, "A year ago, in the second archive") + "\n",
+	}
+	files["/lyse/twtxt.txt"] = head + "# prev = y twtxt-2025-05-01.txt\n" +
+		line(base.Add(-time.Hour), "(#"+twts["A year ago, in the second archive"]+") Answering my own twt from a year ago") + "\n" +
+		line(base.Add(-time.Minute), "Fresh, in the main feed") + "\n"
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		body, ok := files[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = fmt.Fprint(w, body)
+	})
+	return feedURL, files, twts
+}
+
+// A feed's archives load on demand, a file at a time, as the Archive list
+// reaches the end of what the pod has: their twts keep the hashes the main
+// feed's identity gives them, and conversations reach back into them.
+func TestArchives(t *testing.T) {
+	p, fx, _, people := syncPod(t)
+	ada := people["ada"]
+	feedURL, _, twts := archiveHost(t)
+	ref := ada.follow(feedURL)
+	ada.follow(fx.feed("prologic"))
+	p.sync()
+
+	var f api.Feed
+	ada.do("GET", "/api/feeds/"+itoa(ref.ID), nil, &f)
+	if !f.HasArchive || f.Twts != 2 {
+		t.Fatalf("feed: archive %v, %d twts", f.HasArchive, f.Twts)
+	}
+	main, _ := ada.all("/api/feeds/" + itoa(ref.ID) + "/twts")
+	if len(main) != 2 {
+		t.Fatalf("main feed: %d twts", len(main))
+	}
+	// The reply's parent isn't loaded yet: a thread with a missing start.
+	var th api.Thread
+	ada.do("GET", "/api/threads/"+twts["Fresh, in the main feed"], nil, &th)
+
+	all, _ := ada.all("/api/feeds/" + itoa(ref.ID) + "/twts?archive=1")
+	if len(all) != 4 {
+		var got []string
+		for _, tw := range all {
+			got = append(got, tw.Snippet)
+		}
+		t.Fatalf("with the archives: %q", got)
+	}
+	for _, tw := range all {
+		if want := twts[tw.Raw]; want != tw.Hash {
+			t.Errorf("%q: hash %s, want %s (the main feed's identity)", tw.Raw, tw.Hash, want)
+		}
+		if archived := !strings.Contains(tw.Raw, "main feed") && !strings.Contains(tw.Raw, "Answering"); tw.State.Archived != archived || !tw.State.Read {
+			t.Errorf("%q: archived %v read %v", tw.Raw, tw.State.Archived, tw.State.Read)
+		}
+	}
+	next, _ := p.st.ArchiveNext(context.Background(), ref.ID)
+	if next != "-" {
+		t.Errorf("archive_next %q after the chain's end", next)
+	}
+	// The year-old conversation is whole now.
+	ada.do("GET", "/api/threads/"+twts["A year ago, in the second archive"], nil, &th)
+	if th.Root != twts["A year ago, in the second archive"] || th.Size != 2 || th.Nodes[0].Twt == nil {
+		t.Errorf("thread back into the archive: root %s, size %d", th.Root, th.Size)
+	}
+	// Archived twts stay out of the timeline, and bring no news.
+	tl, _ := ada.all("/api/timeline")
+	for _, tw := range tl {
+		if tw.State.Archived {
+			t.Errorf("archived twt in the timeline: %q", tw.Raw)
+		}
+	}
+	// prologic's fixture archive loads the same way.
+	var proFeed api.FeedRef
+	for _, tw := range tl {
+		if tw.Feed.Nick == "prologic" {
+			proFeed = tw.Feed
+		}
+	}
+	pro, _ := ada.all("/api/feeds/" + itoa(proFeed.ID) + "/twts?archive=1")
+	n := 0
+	for _, tw := range pro {
+		if strings.HasPrefix(tw.Raw, "Archived twt") {
+			n++
+		}
+	}
+	if n != 5 {
+		t.Errorf("prologic's archive: %d of 5 twts", n)
+	}
+}
+
+// A Gemini server whose certificate changes stops being read until an
+// admin reviews the new one; once trusted, fetching resumes. Gopher feeds
+// are read too.
+func TestGeminiCertReview(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	now := time.Now().UTC().Truncate(time.Second)
+	body := "# nick = gem\n" + twtxt.FormatTwtLine(now.Add(-time.Hour), "Hello from Gemini space") + "\n"
+	gem := fetchtest.NewGemini(t, func(string) (int, string, string) { return 20, "text/plain", body })
+	gemURL := gem.URL + "/twtxt.txt"
+	ref := bob.follow(gemURL)
+	gopher := fetchtest.NewGopher(t, func(string) string {
+		return "# nick = goph\n" + twtxt.FormatTwtLine(now.Add(-time.Hour), "Hello from gopherspace") + "\n"
+	})
+	gref := bob.follow(gopher.URL + "/0/twtxt.txt")
+	p.sync()
+	for id, want := range map[int64]string{ref.ID: "Hello from Gemini space", gref.ID: "Hello from gopherspace"} {
+		got, _ := bob.all("/api/feeds/" + itoa(id) + "/twts")
+		if len(got) != 1 || got[0].Raw != want {
+			t.Fatalf("feed %d: %+v", id, got)
+		}
+	}
+
+	// A new key, long before the old certificate expires.
+	gem.SetCert(t, now.AddDate(1, 0, 0))
+	body += twtxt.FormatTwtLine(now.Add(-time.Minute), "Posted after the certificate changed") + "\n"
+	clk.add(10 * time.Minute)
+	p.sync()
+	var f api.Feed
+	bob.do("GET", "/api/feeds/"+itoa(ref.ID), nil, &f)
+	if f.Status != "cert_changed" || f.Cert == nil || f.Cert.Server != fetch.PinKey(gemURL) ||
+		f.Cert.Trusted == "" || f.Cert.Presented == "" || f.Cert.Trusted == f.Cert.Presented || f.Cert.TrustedAt == 0 {
+		t.Fatalf("after the change: status %q, review %+v", f.Status, f.Cert)
+	}
+	if got, _ := bob.all("/api/feeds/" + itoa(ref.ID) + "/twts"); len(got) != 1 {
+		t.Fatalf("read despite the changed certificate: %d twts", len(got))
+	}
+	var items []api.FollowItem
+	bob.do("GET", "/api/following", nil, &items)
+	for _, it := range items {
+		if it.Feed.ID == ref.ID && it.Status != "cert_changed" {
+			t.Errorf("following shows %q", it.Status)
+		}
+	}
+
+	path := "/api/admin/certs/" + url.PathEscape(f.Cert.Server)
+	code, prob := bob.do("POST", path+"/trust", api.CertDecision{Fingerprint: f.Cert.Presented}, nil)
+	expect(t, "a non-admin trusting", code, prob, 403, "not_admin")
+	code, prob = ada.do("POST", path+"/trust", api.CertDecision{Fingerprint: f.Cert.Trusted}, nil)
+	expect(t, "trusting another fingerprint than presented", code, prob, 409, "cert_moved")
+	code, prob = ada.do("POST", path+"/trust", api.CertDecision{Fingerprint: f.Cert.Presented}, nil)
+	expect(t, "the admin trusting it", code, prob, 204, "")
+	code, prob = ada.do("POST", path+"/trust", api.CertDecision{Fingerprint: f.Cert.Presented}, nil)
+	expect(t, "trusting it twice", code, prob, 404, "not_found")
+
+	// Fetching resumes at once, not at the end of its backoff.
+	p.sync()
+	f = api.Feed{}
+	bob.do("GET", "/api/feeds/"+itoa(ref.ID), nil, &f)
+	if f.Status != "ok" || f.Cert != nil {
+		t.Errorf("after trusting: status %q, review %+v", f.Status, f.Cert)
+	}
+	if got, _ := bob.all("/api/feeds/" + itoa(ref.ID) + "/twts"); len(got) != 2 {
+		t.Errorf("after trusting: %d twts, want the new one too", len(got))
+	}
+
+	// Refusing keeps the old certificate: the feed stays unread.
+	gem.SetCert(t, now.AddDate(1, 0, 0))
+	clk.add(10 * time.Minute)
+	if err := p.st.FetchDue(context.Background(), ref.ID, clk.now()); err != nil {
+		t.Fatal(err)
+	}
+	p.sync()
+	f = api.Feed{}
+	bob.do("GET", "/api/feeds/"+itoa(ref.ID), nil, &f)
+	if f.Cert == nil {
+		t.Fatal("no review after the second change")
+	}
+	code, prob = ada.do("POST", path+"/keep", nil, nil)
+	expect(t, "refusing it", code, prob, 204, "")
+	pin, _, _ := store.Pins{S: p.st}.Pin(f.Cert.Server)
+	if pin != f.Cert.Trusted {
+		t.Error("refusing should keep the pinned certificate")
+	}
+}
+
+// A feed nobody here follows can be looked at: the pod peeks at it once,
+// and it shows its twts without joining anyone's timeline.
+func TestPeek(t *testing.T) {
+	p, fx, _, people := syncPod(t)
+	ada := people["ada"]
+	var f api.Feed
+	code, prob := ada.do("POST", "/api/feeds/lookup", api.LookupRequest{URL: "file:///etc/passwd"}, nil)
+	expect(t, "a bad URL", code, prob, 422, "bad_url")
+	code, prob = ada.do("POST", "/api/feeds/lookup", api.LookupRequest{URL: fx.feed("lyse")}, &f)
+	expect(t, "looking at lyse", code, prob, 200, "")
+	if f.ID == 0 || f.Nick != "lyse" || f.Sub != "" || f.Twts == 0 || f.Status != "ok" {
+		t.Fatalf("peeked feed: %+v", f)
+	}
+	twts, _ := ada.all("/api/feeds/" + itoa(f.ID) + "/twts")
+	if len(twts) != f.Twts {
+		t.Errorf("peeked twts: %d of %d", len(twts), f.Twts)
+	}
+	for _, tw := range twts {
+		if !tw.State.Read {
+			t.Errorf("a peeked twt is news: %q", tw.Raw)
+		}
+	}
+	if tl, _ := ada.all("/api/timeline"); len(tl) != 0 {
+		t.Errorf("peeked twts in the timeline: %d", len(tl))
+	}
+	// Looking again soon doesn't fetch again; the scheduler leaves it be.
+	hits := fx.counts()["/lyse/twtxt.txt"]
+	ada.do("POST", "/api/feeds/lookup", api.LookupRequest{URL: fx.feed("lyse")}, &f)
+	p.sync()
+	if got := fx.counts()["/lyse/twtxt.txt"]; got != hits {
+		t.Errorf("fetched %d more times", got-hits)
+	}
+}
+
+// A muted conversation leaves the lists it was in, and comes back.
+func TestMuteThread(t *testing.T) {
+	p, fx, _, people := syncPod(t)
+	ada := people["ada"]
+	for _, f := range fixtures.Follows {
+		ada.follow(fx.feed(f[1]), f[0])
+	}
+	p.sync()
+	tl, _ := ada.all("/api/timeline")
+	var deep api.Twt
+	for _, tw := range tl {
+		if tw.ReplyCount >= 3 && tw.Parent == "" {
+			deep = tw
+		}
+	}
+	inThread := func(items []api.Twt) int {
+		n := 0
+		for _, tw := range items {
+			if tw.Root == deep.Hash {
+				n++
+			}
+		}
+		return n
+	}
+	if inThread(tl) < 4 {
+		t.Fatal("no deep thread")
+	}
+	var reply string
+	for _, tw := range tl {
+		if tw.Root == deep.Hash && tw.Hash != deep.Hash {
+			reply = tw.Hash
+		}
+	}
+	code, prob := ada.do("PUT", "/api/threads/"+reply+"/mute", nil, nil) // by any twt in it
+	expect(t, "muting", code, prob, 204, "")
+	tl, _ = ada.all("/api/timeline")
+	if n := inThread(tl); n != 0 {
+		t.Errorf("%d twts of the muted conversation in the timeline", n)
+	}
+	var th api.Thread
+	ada.do("GET", "/api/threads/"+deep.Hash, nil, &th)
+	if !th.Muted || th.Size < 4 {
+		t.Errorf("opened, the muted thread: muted %v, size %d", th.Muted, th.Size)
+	}
+	var m api.Mutes
+	ada.do("GET", "/api/mutes", nil, &m)
+	if len(m.Threads) != 1 || m.Threads[0].Root != deep.Hash || m.Threads[0].Twt == nil {
+		t.Errorf("mutes: %+v", m.Threads)
+	}
+	ada.do("PUT", "/api/mutes/"+itoa(deep.Feed.ID), nil, nil)
+	ada.do("GET", "/api/mutes", nil, &m)
+	if len(m.Feeds) != 1 || m.Feeds[0].ID != deep.Feed.ID {
+		t.Errorf("muted feeds: %+v", m.Feeds)
+	}
+	ada.do("DELETE", "/api/mutes/"+itoa(deep.Feed.ID), nil, nil)
+	ada.do("DELETE", "/api/threads/"+deep.Hash+"/mute", nil, nil)
+	tl, _ = ada.all("/api/timeline")
+	if inThread(tl) < 4 {
+		t.Error("the conversation should be back")
+	}
+}
+
+// A link gets its page's card, fetched once by the pod, which arrives
+// live; a link to a twt's permalink quotes the twt.
+func TestEmbeds(t *testing.T) {
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = fmt.Fprint(w, `<!doctype html><html><head><title>Fallback</title>
+<meta property="og:title" content="Archive Feeds &amp; you">
+<meta property="og:site_name" content="twtxt.dev">
+<meta property="og:description" content="How feeds   rotate
+ into archives.">
+<meta property="og:image" content="/card.png">
+</head><body>never read</body></html>`)
+	}))
+	t.Cleanup(page.Close)
+	p, _, _, people := syncPod(t, func(c *config.Config) {})
+	ada, bob := people["ada"], people["bob"]
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go p.s.runPreviews(ctx)
+
+	ada.follow("http://pod.test/~bob/twtxt.txt")
+	bob.follow("http://pod.test/~ada/twtxt.txt")
+	var mine api.Twt
+	if code, prob := ada.do("POST", "/api/twts", api.PostRequest{Text: "Read this: " + page.URL + "/exts/archive-feeds.html"}, &mine); code != 201 {
+		t.Fatalf("post: %d %v", code, prob)
+	}
+	events, stop := p.s.hub.Subscribe(p.userID("bob"))
+	defer stop()
+
+	var got api.Twt
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		bob.do("GET", "/api/twts/"+mine.Hash, nil, &got)
+		if len(got.Embeds) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(got.Embeds) != 1 || got.Embeds[0].Kind != "link" {
+		t.Fatalf("embeds: %+v", got.Embeds)
+	}
+	l := got.Embeds[0].Link
+	if l.Title != "Archive Feeds & you" || l.Site != "twtxt.dev" || l.Description != "How feeds rotate into archives." ||
+		!strings.HasPrefix(l.Image, "/img?") {
+		t.Errorf("card: %+v", l)
+	}
+	// Bob is reading: the card reached him live.
+	live := false
+	for !live {
+		select {
+		case e := <-events:
+			if c, ok := e.Data.(api.TwtChanged); ok && e.Name == api.EventTwtUpdated && c.Hash == mine.Hash && c.Twt != nil && len(c.Twt.Embeds) == 1 {
+				live = true
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("no twt.updated with the card")
+		}
+	}
+
+	// Bob quotes ada's twt by its permalink.
+	var quote api.Twt
+	bob.do("POST", "/api/twts", api.PostRequest{Text: "So true → http://pod.test/~ada/" + mine.Hash}, &quote)
+	got = api.Twt{}
+	ada.do("GET", "/api/twts/"+quote.Hash, nil, &got)
+	if len(got.Embeds) != 1 || got.Embeds[0].Kind != "twt" || got.Embeds[0].Twt.Hash != mine.Hash || len(got.Embeds[0].Twt.Embeds) != 0 {
+		t.Errorf("quote embeds: %+v", got.Embeds)
+	}
+	// A feed link, or a page without a card, gets none.
+	var plain api.Twt
+	ada.do("POST", "/api/twts", api.PostRequest{Text: "Follow " + page.URL + "/twtxt.txt"}, &plain)
+	got = api.Twt{}
+	ada.do("GET", "/api/twts/"+plain.Hash, nil, &got)
+	if len(got.Embeds) != 0 {
+		t.Errorf("a feed link got a card: %+v", got.Embeds)
+	}
+}

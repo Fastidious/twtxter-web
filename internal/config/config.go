@@ -48,6 +48,9 @@ type Fetch struct {
 	// prefixes, which it otherwise refuses. For development, and pods
 	// that follow feeds on their own network.
 	AllowPrivate []string `toml:"allow_private"`
+	// NoPreviews turns off link previews: the pod then never fetches the
+	// pages twts link to.
+	NoPreviews bool `toml:"no_previews"`
 
 	Private []netip.Prefix `toml:"-"`
 }

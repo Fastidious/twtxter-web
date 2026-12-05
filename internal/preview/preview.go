@@ -1,0 +1,169 @@
+// Package preview reads the card of a link in a twt: the page's OpenGraph
+// title, description, site name and image, else its <title> and meta
+// description.
+package preview
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/charset"
+)
+
+// Card is what a link preview shows.
+type Card struct {
+	Site, Title, Description, Image string
+}
+
+// Fetcher fetches pages for their cards.
+type Fetcher struct {
+	Client    *http.Client // guarded against the private network
+	UserAgent string
+	// MaxBytes is how much of a page is read looking for its card.
+	MaxBytes int64
+}
+
+// ErrNotPage: the link isn't to an HTML page.
+var ErrNotPage = errors.New("preview: not an HTML page")
+
+// Fetch reads the card of the page at u.
+func (f *Fetcher) Fetch(ctx context.Context, u string) (Card, error) {
+	base, err := url.Parse(u)
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") {
+		return Card{}, fmt.Errorf("preview: bad URL %q", u)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return Card{}, err
+	}
+	req.Header.Set("User-Agent", f.UserAgent)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9")
+	res, err := f.Client.Do(req)
+	if err != nil {
+		return Card{}, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return Card{}, fmt.Errorf("preview: %s answered %d", u, res.StatusCode)
+	}
+	mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if mt != "text/html" && mt != "application/xhtml+xml" {
+		return Card{}, ErrNotPage
+	}
+	max := f.MaxBytes
+	if max <= 0 {
+		max = 512 << 10
+	}
+	body, err := charset.NewReader(io.LimitReader(res.Body, max), res.Header.Get("Content-Type"))
+	if err != nil {
+		return Card{}, err
+	}
+	// Redirects end somewhere else: relative images resolve against it.
+	return Parse(res.Request.URL, body), nil
+}
+
+// Parse reads a card from a page's head.
+func Parse(base *url.URL, r io.Reader) Card {
+	var c Card
+	var title, desc string
+	og := map[string]string{}
+	z := html.NewTokenizer(r)
+	inTitle := false
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return finish(base, c, og, title, desc)
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, hasAttr := z.TagName()
+			switch string(name) {
+			case "title":
+				inTitle = title == ""
+			case "meta":
+				var prop, content, mname string
+				for hasAttr {
+					var k, v []byte
+					k, v, hasAttr = z.TagAttr()
+					switch string(k) {
+					case "property":
+						prop = strings.ToLower(string(v))
+					case "name":
+						mname = strings.ToLower(string(v))
+					case "content":
+						content = string(v)
+					}
+				}
+				if prop == "" && strings.HasPrefix(mname, "og:") {
+					prop = mname // some pages say name="og:title"
+				}
+				switch {
+				case strings.HasPrefix(prop, "og:"):
+					if _, seen := og[prop]; !seen {
+						og[prop] = content
+					}
+				case mname == "description" && desc == "":
+					desc = content
+				case mname == "twitter:title" && og["og:title"] == "":
+					og["og:title"] = content
+				case mname == "twitter:description" && og["og:description"] == "":
+					og["og:description"] = content
+				}
+			case "body":
+				return finish(base, c, og, title, desc)
+			}
+		case html.TextToken:
+			if inTitle {
+				title += string(z.Text())
+			}
+		case html.EndTagToken:
+			name, _ := z.TagName()
+			switch string(name) {
+			case "title":
+				inTitle = false
+			case "head":
+				return finish(base, c, og, title, desc)
+			}
+		}
+	}
+}
+
+func finish(base *url.URL, c Card, og map[string]string, title, desc string) Card {
+	c.Title = clean(first(og["og:title"], title), 200)
+	c.Description = clean(first(og["og:description"], desc), 300)
+	c.Site = clean(og["og:site_name"], 80)
+	if c.Site == "" {
+		c.Site = strings.TrimPrefix(base.Hostname(), "www.")
+	}
+	if img := strings.TrimSpace(first(og["og:image:secure_url"], og["og:image"])); img != "" {
+		if u, err := base.Parse(img); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+			c.Image = u.String()
+		}
+	}
+	return c
+}
+
+func first(vs ...string) string {
+	for _, v := range vs {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// clean collapses whitespace and cuts at max runes.
+func clean(s string, max int) string {
+	s = strings.Join(strings.Fields(html.UnescapeString(s)), " ")
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	r := []rune(s)
+	return strings.TrimSpace(string(r[:max-1])) + "…"
+}

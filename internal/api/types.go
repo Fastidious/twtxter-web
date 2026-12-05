@@ -141,6 +141,8 @@ type Thread struct {
 	Size  int          `json:"size"`
 	// Forked is true when some reply opens a sub-thread (R).
 	Forked bool `json:"forked"`
+	// Muted is true when the viewer muted the conversation.
+	Muted bool `json:"muted"`
 }
 
 // Link is a "# link" of a feed's metadata.
@@ -167,6 +169,43 @@ type Feed struct {
 	HasArchive bool `json:"hasArchive"`
 	// FollowsYou is true when the feed follows the viewer.
 	FollowsYou bool `json:"followsYou"`
+	// Cert is the certificate change waiting for review while Status is
+	// cert_changed.
+	Cert *CertReview `json:"cert,omitempty"`
+}
+
+// LookupRequest opens a feed by its URL, known to the pod or not: POST
+// /api/feeds/lookup, answered with the Feed. A feed the pod doesn't keep
+// fresh is fetched first (a peek), so it shows its twts without being
+// followed. Errors: 422 bad_url.
+type LookupRequest struct {
+	URL string `json:"url"`
+}
+
+// CertReview is a Gemini server whose certificate changed before the one
+// trusted on first use expired. Its feeds aren't read until an admin
+// decides: POST /api/admin/certs/{server}/trust (CertDecision) trusts the
+// certificate it presents now and fetches its feeds again; POST
+// /api/admin/certs/{server}/keep refuses it. Errors: 403 not_admin,
+// 404 not_found, 409 cert_moved (it presented yet another certificate:
+// review again).
+type CertReview struct {
+	Server string `json:"server"` // host:port
+	// Name is the server as people know it: the host, with the port when
+	// it isn't 1965.
+	Name string `json:"name"`
+	// Fingerprints are SHA-256 digests of the certificates' public keys,
+	// in hex.
+	Trusted        string `json:"trusted"`
+	TrustedAt      int64  `json:"trustedAt,omitempty"`
+	TrustedUntil   int64  `json:"trustedUntil"`
+	Presented      string `json:"presented"`
+	PresentedUntil int64  `json:"presentedUntil"`
+}
+
+// CertDecision names the certificate an admin reviewed.
+type CertDecision struct {
+	Fingerprint string `json:"fingerprint"`
 }
 
 // FollowItem is a row of the viewer's following list.
@@ -225,6 +264,47 @@ type Settings struct {
 	HideBots    bool   `json:"hideBots"`    // hide feeds marked as bots
 	HoldSeconds int    `json:"holdSeconds"` // 0 publishes at once
 	SoftLimit   int    `json:"softLimit"`   // 0 shows a plain count
+}
+
+// Filter hides or dims the twts of others that match it, as twtxter's
+// filters: GET /api/me/filters lists them ({items}, oldest first); POST
+// adds one (FilterRequest) and answers with it; DELETE
+// /api/me/filters/{id} removes one. Errors: 422 bad_filter (Fields:
+// value), 409 filter_exists. A new hide filter marks the unread twts it
+// hides read.
+type Filter struct {
+	ID int64 `json:"id"`
+	// Kind is keyword (found in the text, in any case) or regex (Go's
+	// syntax, case-sensitive unless it starts with (?i)).
+	Kind      string `json:"kind"`
+	Value     string `json:"value"`
+	Action    string `json:"action"` // hide | dim
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// FilterRequest adds a filter.
+type FilterRequest struct {
+	Kind   string `json:"kind"`
+	Value  string `json:"value"`
+	Action string `json:"action"`
+}
+
+// Mutes are what the viewer muted: GET /api/mutes. PUT and DELETE
+// /api/mutes/{feedId} mute and unmute a feed; PUT and DELETE
+// /api/threads/{hash}/mute a conversation, named by any twt in it. Muted
+// feeds and conversations are left out of every list but a feed's own
+// page, and bring no news.
+type Mutes struct {
+	Feeds   []FeedRef     `json:"feeds"`
+	Threads []MutedThread `json:"threads"`
+}
+
+// MutedThread is a muted conversation.
+type MutedThread struct {
+	Root string `json:"root"`
+	// Twt is the twt that starts it, when the pod has it.
+	Twt     *Twt  `json:"twt,omitempty"`
+	MutedAt int64 `json:"mutedAt"`
 }
 
 // Pod describes this pod.

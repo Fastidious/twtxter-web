@@ -66,3 +66,14 @@ func (h *Hub) Listening(userID int64) bool {
 	defer h.mu.Unlock()
 	return len(h.subs[userID]) > 0
 }
+
+// Listeners lists the users with a stream open.
+func (h *Hub) Listeners() []int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := make([]int64, 0, len(h.subs))
+	for id := range h.subs {
+		out = append(out, id)
+	}
+	return out
+}

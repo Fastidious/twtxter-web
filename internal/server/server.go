@@ -22,6 +22,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/events"
 	"git.mills.io/fastidious/twtxter-web/internal/netguard"
 	"git.mills.io/fastidious/twtxter-web/internal/pod"
+	"git.mills.io/fastidious/twtxter-web/internal/preview"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
 	"git.mills.io/fastidious/twtxter-web/internal/view"
 	"git.mills.io/fastidious/twtxter/imagecache"
@@ -48,6 +49,11 @@ type Server struct {
 	imgKey []byte // signs image proxy URLs
 	flight singleflight.Group
 
+	visits     visits
+	peeking    sync.Map       // normalized feed URL: a peek is running
+	background sync.WaitGroup // peeks running
+	previews   *previews
+
 	stopOnce sync.Once
 	stopping chan struct{} // closed on shutdown, ending event streams
 }
@@ -65,8 +71,10 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 		lookupTXT: net.DefaultResolver.LookupTXT,
 		hub:       events.New(),
 		stopping:  make(chan struct{}),
+		visits:    visits{open: map[int64]int{}},
 	}
 	s.view = view.New(st, s.imageURL)
+	s.view.WantPreview = s.wantPreview
 
 	// Every outgoing connection, to feeds and images alike, stays on the
 	// public internet but for what the config allows.
@@ -81,6 +89,12 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	s.images = imagecache.New(filepath.Join(cfg.DataDir, "cache", "images"), 8<<20, pod.ClientName+"/"+version)
 	s.images.Client = &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second}
 	s.images.Fetcher = fetcher
+	if !cfg.Fetch.NoPreviews {
+		s.previews = &previews{queue: make(chan string, 256), f: &preview.Fetcher{
+			Client:    &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second},
+			UserAgent: pod.ClientName + "/" + version,
+		}}
+	}
 	return s
 }
 
@@ -109,8 +123,11 @@ func (s *Server) Prepare(ctx context.Context) error {
 	return nil
 }
 
-// Run fetches feeds until ctx ends.
-func (s *Server) Run(ctx context.Context) { s.sync.Run(ctx) }
+// Run fetches feeds, and the previews of links in twts, until ctx ends.
+func (s *Server) Run(ctx context.Context) {
+	go s.runPreviews(ctx)
+	s.sync.Run(ctx)
+}
 
 // Stop ends the event streams, which would otherwise hold a graceful
 // shutdown open: pass it to http.Server.RegisterOnShutdown.
@@ -136,6 +153,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/me/invites/{id}", s.authed(s.revokeInvite))
 
 	s.reads(mux)
+	s.reading(mux)
 	s.social(mux)
 	s.writes(mux)
 	s.domains(mux)

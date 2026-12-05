@@ -4,6 +4,7 @@ package pod
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -179,7 +180,12 @@ func (p *Pod) Fetch(ctx context.Context, f store.Feed) error {
 	every := p.interval(f)
 	if res.Err != nil {
 		status := "error"
-		if res.Status == http.StatusNotFound || res.Status == http.StatusGone || res.Status == 51 { // Gemini 51: not found
+		var cc *fetch.CertChangedError
+		switch {
+		case errors.As(res.Err, &cc):
+			// Not read until an admin reviews the new certificate.
+			status = "cert_changed"
+		case res.Status == http.StatusNotFound || res.Status == http.StatusGone || res.Status == 51: // Gemini 51: not found
 			status = "gone"
 		}
 		next := now.Add(fetch.Backoff(every, f.Failures+1))

@@ -57,19 +57,32 @@ func (s *Server) cursor(w http.ResponseWriter, r *http.Request) (store.Cursor, b
 	return c, true
 }
 
-// page answers with a page of twts.
+// page answers with a page of twts, and on the timeline's first page the
+// divider.
 func (s *Server) page(w http.ResponseWriter, r *http.Request, v view.Viewer, l store.List) {
-	ts, next, err := s.st.Twts(r.Context(), l)
+	ctx := r.Context()
+	read := s.listPage
+	if l.Archived {
+		read = s.archivePage
+	}
+	ts, next, err := read(ctx, v, l)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	items, err := s.view.Twts(r.Context(), v, ts)
+	items, err := s.view.Twts(ctx, v, ts)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.json(w, http.StatusOK, api.Page[api.Twt]{Items: items, Next: next})
+	out := api.Page[api.Twt]{Items: items, Next: next}
+	if l.View == "timeline" && l.Before.Key == "" {
+		if out.Divider, err = s.divider(ctx, v, l); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.json(w, http.StatusOK, out)
 }
 
 func (s *Server) list(name string) http.HandlerFunc {
@@ -202,7 +215,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	l := store.List{UserID: v.UserID, View: "search", HideBots: v.HideBots, Limit: 50}
+	c, ok := s.cursor(w, r)
+	if !ok {
+		return
+	}
+	l := store.List{UserID: v.UserID, View: "search", HideBots: v.HideBots, Limit: 50, Before: c}
 	if rest, ok := strings.CutPrefix(q, "from:"); ok {
 		l.From, l.Text, _ = strings.Cut(rest, " ")
 		l.Text = strings.TrimSpace(l.Text)
@@ -325,10 +342,27 @@ func (s *Server) thread(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// What the viewer's filters hide goes, with the replies under it, as
+	// in twtxter; but never the way to the twt asked for.
+	keep := map[string]bool{}
+	byHashT := map[string]store.Twt{}
+	for _, t := range ts {
+		byHashT[t.Hash] = t
+	}
+	for h, seen := r.PathValue("hash"), 0; h != "" && seen < len(ts)+1; seen++ {
+		keep[h] = true
+		h = byHashT[h].Parent
+	}
+	hidden := map[string]bool{}
+	for _, t := range ts {
+		if t.Hash != root && !keep[t.Hash] && v.Hidden(t) {
+			hidden[t.Hash] = true
+		}
+	}
 	byHash := map[string]*api.Twt{}
 	kids := map[string][]string{}
 	for i, t := range ts {
-		if _, dup := byHash[t.Hash]; dup {
+		if _, dup := byHash[t.Hash]; dup || hidden[t.Hash] {
 			continue
 		}
 		byHash[t.Hash] = &presented[i]
@@ -353,11 +387,25 @@ func (s *Server) thread(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	walk(root, "", 0)
-	// Replies to twts the pod no longer shows still belong here.
+	// Replies to twts the pod no longer shows still belong here; not those
+	// under a hidden one.
+	under := func(t store.Twt) bool {
+		for h, n := t.Parent, 0; h != "" && n <= len(ts); n++ {
+			if hidden[h] {
+				return true
+			}
+			h = byHashT[h].Parent
+		}
+		return false
+	}
 	for _, t := range ts {
-		if !seen[t.Hash] {
+		if !seen[t.Hash] && !hidden[t.Hash] && !under(t) {
 			walk(t.Hash, root, 1)
 		}
+	}
+	if out.Muted, err = s.st.ThreadMuted(ctx, v.UserID, root); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	for _, n := range out.Nodes {
 		if n.Twt != nil {
@@ -403,6 +451,7 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	out.Cert = s.certReview(r.Context(), f)
 	s.json(w, http.StatusOK, out)
 }
 
@@ -420,7 +469,7 @@ func (s *Server) feedTwts(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.page(w, r, v, store.List{UserID: v.UserID, View: "feed", FeedID: f.ID, Before: c})
+	s.page(w, r, v, store.List{UserID: v.UserID, View: "feed", FeedID: f.ID, Before: c, Archived: r.URL.Query().Get("archive") == "1"})
 }
 
 func (s *Server) card(w http.ResponseWriter, r *http.Request) {
@@ -514,6 +563,7 @@ func (s *Server) discover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.peekSuggestions(v.UserID, sgs)
 	var by []int64
 	for _, sg := range sgs {
 		by = append(by, sg.By...)
@@ -594,6 +644,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 	ch, stop := s.hub.Subscribe(v.UserID)
 	defer stop()
+	s.visitOpen(r.Context(), v.UserID)
+	defer s.visitClose(v.UserID)
 
 	rc := http.NewResponseController(w)
 	h := w.Header()

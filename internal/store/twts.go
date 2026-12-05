@@ -94,20 +94,29 @@ type List struct {
 	Text     string // search: words the text contains
 	From     string // search: the author's nick
 	HideBots bool
+	// Archived includes a feed's archived twts (feed).
+	Archived bool
 	Before   Cursor
 	Limit    int
 }
 
-// visible is what every list leaves out: twts gone from their feed or
-// archived, muted feeds and, if the user asks, bots.
+// where is what every list leaves out: twts gone from their feed or
+// archived, muted feeds and conversations and, if the user asks, bots.
 func (l List) where() (string, []any) { return l.whereAs("t", "f") }
 
 // whereAs is where, for the twts and feeds tables named t and f.
 func (l List) whereAs(t, f string) (string, []any) {
-	w := []string{"{t}.present = 1", "{t}.archived = 0", "({t}.held = 0 OR {f}.local_user_id IS :u)"}
+	w := []string{"{t}.present = 1", "({t}.held = 0 OR {f}.local_user_id IS :u)"}
+	if !l.Archived || l.View != "feed" {
+		w = append(w, "{t}.archived = 0")
+	}
 	args := []any{sql.Named("u", l.UserID)}
 	if l.View != "feed" {
 		w = append(w, "NOT EXISTS (SELECT 1 FROM mutes m WHERE m.user_id = :u AND m.feed_id = {t}.feed_id)")
+	}
+	switch l.View {
+	case "timeline", "mentions", "pod":
+		w = append(w, "NOT EXISTS (SELECT 1 FROM thread_mutes tm WHERE tm.user_id = :u AND tm.root = {t}.root)")
 	}
 	if l.HideBots && l.View != "feed" {
 		w = append(w, "{f}.kind NOT IN ('bot', 'rss')")
@@ -125,9 +134,11 @@ func (l List) whereAs(t, f string) (string, []any) {
 		w = append(w, "{t}.feed_id = :feed")
 		args = append(args, sql.Named("feed", l.FeedID))
 	case "search":
-		if l.Text != "" {
-			w = append(w, `{t}.text LIKE :text ESCAPE '\'`)
-			args = append(args, sql.Named("text", "%"+likeEscape(l.Text)+"%"))
+		if q := ftsQuery(l.Text); q != "" {
+			w = append(w, "{t}.id IN (SELECT rowid FROM twts_fts WHERE twts_fts MATCH :text)")
+			args = append(args, sql.Named("text", q))
+		} else if l.Text != "" {
+			w = append(w, "0") // nothing but punctuation: no words to find
 		}
 		if l.From != "" {
 			w = append(w, "lower({f}.nick) = lower(:from)")
@@ -135,10 +146,6 @@ func (l List) whereAs(t, f string) (string, []any) {
 		}
 	}
 	return strings.NewReplacer("{t}", t, "{f}", f).Replace(strings.Join(w, " AND ")), args
-}
-
-func likeEscape(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 // Twts returns a page of a list and the cursor of the next, if any.

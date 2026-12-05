@@ -293,6 +293,10 @@ export interface Thread {
    * Forked is true when some reply opens a sub-thread (R).
    */
   forked: boolean;
+  /**
+   * Muted is true when the viewer muted the conversation.
+   */
+  muted: boolean;
 }
 /**
  * Link is a "# link" of a feed's metadata.
@@ -328,6 +332,52 @@ export interface Feed extends FeedRef {
    * FollowsYou is true when the feed follows the viewer.
    */
   followsYou: boolean;
+  /**
+   * Cert is the certificate change waiting for review while Status is
+   * cert_changed.
+   */
+  cert?: CertReview;
+}
+/**
+ * LookupRequest opens a feed by its URL, known to the pod or not: POST
+ * /api/feeds/lookup, answered with the Feed. A feed the pod doesn't keep
+ * fresh is fetched first (a peek), so it shows its twts without being
+ * followed. Errors: 422 bad_url.
+ */
+export interface LookupRequest {
+  url: string;
+}
+/**
+ * CertReview is a Gemini server whose certificate changed before the one
+ * trusted on first use expired. Its feeds aren't read until an admin
+ * decides: POST /api/admin/certs/{server}/trust (CertDecision) trusts the
+ * certificate it presents now and fetches its feeds again; POST
+ * /api/admin/certs/{server}/keep refuses it. Errors: 403 not_admin,
+ * 404 not_found, 409 cert_moved (it presented yet another certificate:
+ * review again).
+ */
+export interface CertReview {
+  server: string; // host:port
+  /**
+   * Name is the server as people know it: the host, with the port when
+   * it isn't 1965.
+   */
+  name: string;
+  /**
+   * Fingerprints are SHA-256 digests of the certificates' public keys,
+   * in hex.
+   */
+  trusted: string;
+  trustedAt?: number /* int64 */;
+  trustedUntil: number /* int64 */;
+  presented: string;
+  presentedUntil: number /* int64 */;
+}
+/**
+ * CertDecision names the certificate an admin reviewed.
+ */
+export interface CertDecision {
+  fingerprint: string;
 }
 /**
  * FollowItem is a row of the viewer's following list.
@@ -400,6 +450,55 @@ export interface Settings {
   hideBots: boolean; // hide feeds marked as bots
   holdSeconds: number /* int */; // 0 publishes at once
   softLimit: number /* int */; // 0 shows a plain count
+}
+/**
+ * Filter hides or dims the twts of others that match it, as twtxter's
+ * filters: GET /api/me/filters lists them ({items}, oldest first); POST
+ * adds one (FilterRequest) and answers with it; DELETE
+ * /api/me/filters/{id} removes one. Errors: 422 bad_filter (Fields:
+ * value), 409 filter_exists. A new hide filter marks the unread twts it
+ * hides read.
+ */
+export interface Filter {
+  id: number /* int64 */;
+  /**
+   * Kind is keyword (found in the text, in any case) or regex (Go's
+   * syntax, case-sensitive unless it starts with (?i)).
+   */
+  kind: string;
+  value: string;
+  action: string; // hide | dim
+  createdAt: number /* int64 */;
+}
+/**
+ * FilterRequest adds a filter.
+ */
+export interface FilterRequest {
+  kind: string;
+  value: string;
+  action: string;
+}
+/**
+ * Mutes are what the viewer muted: GET /api/mutes. PUT and DELETE
+ * /api/mutes/{feedId} mute and unmute a feed; PUT and DELETE
+ * /api/threads/{hash}/mute a conversation, named by any twt in it. Muted
+ * feeds and conversations are left out of every list but a feed's own
+ * page, and bring no news.
+ */
+export interface Mutes {
+  feeds: FeedRef[];
+  threads: MutedThread[];
+}
+/**
+ * MutedThread is a muted conversation.
+ */
+export interface MutedThread {
+  root: string;
+  /**
+   * Twt is the twt that starts it, when the pod has it.
+   */
+  twt?: Twt;
+  mutedAt: number /* int64 */;
 }
 /**
  * Pod describes this pod.
