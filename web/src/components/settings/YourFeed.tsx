@@ -196,7 +196,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
                 placeholder="https://"
                 inputMode="url"
                 onChange={(e) => setLink(i, { url: e.target.value })}
-                className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70"
+                className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 pointer-coarse:text-read"
               />
               <IconButton label={`Remove link ${i + 1}`} onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}>
                 <X className="size-4" />

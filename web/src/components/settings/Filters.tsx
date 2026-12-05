@@ -74,7 +74,7 @@ function AddFilter() {
         spellCheck={kind === "keyword"}
         className={
           "h-10 w-full min-w-0 rounded-[8px] border border-line-strong bg-surface px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error " +
-          (kind === "regex" ? "font-mono text-small" : "")
+          (kind === "regex" ? "font-mono text-small pointer-coarse:text-read" : "")
         }
       />
       <p id="filter-error" className="min-h-5 text-small text-error" aria-live="polite">

@@ -47,7 +47,7 @@ function Discover() {
             placeholder="https://example.org/twtxt.txt"
             aria-label="Feed address"
             aria-invalid={!!error}
-            className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error"
+            className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error pointer-coarse:text-read"
           />
           <Button
             variant="outline"

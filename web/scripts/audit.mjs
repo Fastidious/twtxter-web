@@ -1,6 +1,7 @@
 // Responsive audit of the mock prototype: every route at every width, in
 // headless Chrome. Reports horizontal overflow (the page scrolls sideways,
-// or an element pokes out of the viewport) and controls too small to tap.
+// or an element pokes out of the viewport), controls too small to tap, and
+// text fields iOS would zoom into.
 //   npm run dev:mock -- --port 5179   (in another terminal)
 //   node scripts/audit.mjs http://127.0.0.1:5179 shots [width...]
 import { dark, launch } from "./cdp.mjs";
@@ -68,29 +69,42 @@ const probe = `(() => {
       if (w < 32 || h < 32) small.push(name(el) + " " + Math.round(w) + "x" + Math.round(h));
     }
   }
-  return { issues: [...new Set(out)].slice(0, 8), small: [...new Set(small)].slice(0, 12), coarse: matchMedia("(pointer: coarse)").matches };
+  // On a touch screen, iOS zooms the page in on a field whose text is under
+  // 16px when it's tapped, and leaves it zoomed.
+  const zoom = [];
+  if (matchMedia("(pointer: coarse)").matches) {
+    for (const el of document.querySelectorAll("input, textarea, select")) {
+      if (/^(checkbox|radio|range|file|hidden|button|submit|reset|color|image)$/.test(el.type) || !el.getClientRects().length) continue;
+      const px = parseFloat(getComputedStyle(el).fontSize);
+      if (px < 16) zoom.push(name(el) + " " + px + "px");
+    }
+  }
+  return { issues: [...new Set(out)].slice(0, 8), small: [...new Set(small)].slice(0, 12), zoom, coarse: matchMedia("(pointer: coarse)").matches };
 })()`;
 
 const b = await launch(app, out, 9336); // its own port, so it can run beside the others
 const found = new Map();
 const smallSeen = new Map();
+const zoomSeen = new Map();
 try {
   for (const w of widths) {
     const mobile = w < 768;
     await b.size(w, mobile ? 760 : 860, mobile);
     for (const r of routes) {
       await b.go(r, dark);
-      const { issues, small, coarse } = await b.evaluate(probe);
+      const { issues, small, zoom, coarse } = await b.evaluate(probe);
       if (mobile && !coarse) found.set(`${w}: touch emulation did not apply`, true);
       for (const i of issues) found.set(`${w} ${r}: ${i}`, true);
       for (const s of small) smallSeen.set(s, [...(smallSeen.get(s) ?? []), `${w} ${r}`]);
+      for (const z of zoom) zoomSeen.set(z, [...(zoomSeen.get(z) ?? []), `${w} ${r}`]);
     }
     await b.go("/", dark);
     for (const [label, k, mods] of overlays) {
       await b.key(k, mods);
       await new Promise((res) => setTimeout(res, 400));
-      const { issues } = await b.evaluate(probe);
+      const { issues, zoom } = await b.evaluate(probe);
       for (const i of issues) found.set(`${w} ${label}: ${i}`, true);
+      for (const z of zoom) zoomSeen.set(z, [...(zoomSeen.get(z) ?? []), `${w} ${label}`]);
       await b.key("Escape");
     }
     console.log(`${w}px checked`);
@@ -102,5 +116,9 @@ console.log(found.size ? `\nOverflow (${found.size}):\n${[...found.keys()].join(
 if (smallSeen.size) {
   console.log(`\nSmall tap targets under 768px (${smallSeen.size}):`);
   for (const [s, where] of smallSeen) console.log(`  ${s}  (${where.length} pages, e.g. ${where[0]})`);
+}
+if (zoomSeen.size) {
+  console.log(`\nFields iOS zooms into when tapped (${zoomSeen.size}):`);
+  for (const [z, where] of zoomSeen) console.log(`  ${z}  (${where.length} pages, e.g. ${where[0]})`);
 }
 if (b.errors.length) console.log(`\npage errors:\n${[...new Set(b.errors)].slice(0, 10).join("\n")}`);

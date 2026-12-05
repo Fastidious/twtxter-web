@@ -213,7 +213,7 @@ export function AttachmentList({
                 }}
                 aria-label={`Description of image ${i + 1}`}
                 placeholder="Describe it for people who can't see it"
-                className="block h-16 w-full resize-none bg-transparent py-0.5 text-small leading-snug text-fg outline-none placeholder:text-faint"
+                className="block h-16 w-full resize-none bg-transparent py-0.5 text-small leading-snug pointer-coarse:text-read text-fg outline-none placeholder:text-faint"
               />
             )}
           </div>

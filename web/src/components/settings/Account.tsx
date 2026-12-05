@@ -163,7 +163,7 @@ export function NewLink({
           value={url}
           aria-label={label}
           onFocus={(e) => e.currentTarget.select()}
-          className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none focus:border-accent/70"
+          className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none focus:border-accent/70 pointer-coarse:text-read"
         />
         <Button variant="primary" onClick={copy} className={cn("shrink-0", copied && "brightness-95")}>
           {copied ? <Check className="size-4" strokeWidth={2.5} /> : <Copy className="size-4" strokeWidth={2} />}

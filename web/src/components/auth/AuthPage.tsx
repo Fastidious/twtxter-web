@@ -60,7 +60,8 @@ export function TextField({ label, hint: hintIn, keepHint, error, onChange, type
           onChange={(e) => onChange(e.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          // 16px or more, or iOS zooms in on focus.
+          // 16px or more, or iOS zooms in on focus (and stays zoomed). Smaller
+          // fields elsewhere add pointer-coarse:text-read; scripts/audit.mjs checks.
           className={cn(
             "h-12 w-full rounded-[10px] border bg-surface px-3.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70",
             error ? "border-error" : "border-line-strong",
