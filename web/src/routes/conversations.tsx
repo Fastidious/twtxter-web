@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Empty, PageHeader, TimelineTabs } from "@/components/layout/PageHeader";
+import { Empty, TimelineHeader } from "@/components/layout/PageHeader";
 import { TwtList } from "@/components/twt/TwtList";
 
 export const Route = createFileRoute("/conversations")({ component: Conversations });
@@ -7,9 +7,7 @@ export const Route = createFileRoute("/conversations")({ component: Conversation
 function Conversations() {
   return (
     <>
-      <PageHeader title="Timeline">
-        <TimelineTabs />
-      </PageHeader>
+      <TimelineHeader />
       <TwtList
         view="timeline"
         grouped

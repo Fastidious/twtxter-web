@@ -52,12 +52,14 @@ export function HeldNote({ until }: { until: number }) {
 type RowProps = {
   twt: Twt;
   selected?: boolean;
+  // The list's one tab stop when nothing is selected yet (its first row).
+  tabbable?: boolean;
   onSelect?: () => void;
   footer?: ReactNode;
 };
 
 /** A twt in a list. Clicking opens its conversation. */
-export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, selected, onSelect, footer }, ref) {
+export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, selected, tabbable, onSelect, footer }, ref) {
   const open = useOpenTwt();
   const activate = () => {
     onSelect?.();
@@ -70,9 +72,13 @@ export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, s
       aria-current={selected || undefined}
       onClick={activate}
       onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && activate()}
-      tabIndex={-1}
+      // Roving focus: the selected row is the list's tab stop, j/k move
+      // focus along with the selection, and focusing a row selects it.
+      tabIndex={selected || tabbable ? 0 : -1}
+      onFocus={(e) => e.target === e.currentTarget && !selected && onSelect?.()}
       className={cn(
         "group/row relative flex scroll-mt-16 scroll-mb-4 cursor-pointer gap-3.5 px-(--gutter) pt-3.5 pb-2 outline-none transition-colors duration-150",
+        "focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_oklab,var(--tx-border-focus)_55%,transparent)]",
         "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_55%,transparent)]",
         selected && "bg-sel hover:bg-sel",
       )}
@@ -98,54 +104,63 @@ export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, s
 });
 
 /** A conversation in the grouped timeline: how it started, and its latest reply. */
-export const ConversationRow = forwardRef<HTMLElement, { conv: Conversation; selected?: boolean; onSelect?: () => void }>(
-  function ConversationRow({ conv, selected, onSelect }, ref) {
-    const open = useOpenTwt();
-    const latest = conv.latest;
-    const latestInk = useInk(latest?.feed.colorSeed ?? 0);
-    const footer =
-      latest && conv.replies > 0 ? (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect?.();
-            open(latest.hash);
-          }}
-          className="mt-1 mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-[8px] bg-surface/60 px-2.5 py-2 text-left text-small transition-colors hover:bg-surface-2"
-        >
-          <span className="flex shrink-0 -space-x-1.5">
-            {conv.participants.slice(0, 4).map((p) => (
-              <Avatar key={p.url} feed={p} size={18} className="ring-2 ring-canvas" />
-            ))}
+export const ConversationRow = forwardRef<
+  HTMLElement,
+  { conv: Conversation; selected?: boolean; tabbable?: boolean; onSelect?: () => void }
+>(function ConversationRow({ conv, selected, tabbable, onSelect }, ref) {
+  const open = useOpenTwt();
+  const latest = conv.latest;
+  const latestInk = useInk(latest?.feed.colorSeed ?? 0);
+  const footer =
+    latest && conv.replies > 0 ? (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect?.();
+          open(latest.hash);
+        }}
+        className="mt-1 mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-[8px] bg-surface/60 px-2.5 py-2 text-left text-small transition-colors hover:bg-surface-2"
+      >
+        <span className="flex shrink-0 -space-x-1.5">
+          {conv.participants.slice(0, 4).map((p) => (
+            <Avatar key={p.url} feed={p} size={18} className="ring-2 ring-canvas" />
+          ))}
+        </span>
+        <span className="shrink-0 font-semibold" style={{ color: latestInk }}>
+          {latest.feed.nick}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-muted">{latest.snippet}</span>
+        <span className="shrink-0 font-mono text-meta text-faint tabular-nums">
+          {conv.replies} {conv.replies === 1 ? "reply" : "replies"}
+        </span>
+        {conv.unread > 0 && (
+          <span className="size-1.5 shrink-0 rounded-full bg-unread" title={`${conv.unread} unread`}>
+            <span className="sr-only">{conv.unread} unread</span>
           </span>
-          <span className="shrink-0 font-semibold" style={{ color: latestInk }}>
-            {latest.feed.nick}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-muted">{latest.snippet}</span>
-          <span className="shrink-0 font-mono text-meta text-faint tabular-nums">
-            {conv.replies} {conv.replies === 1 ? "reply" : "replies"}
-          </span>
-          {conv.unread > 0 && (
-            <span className="size-1.5 shrink-0 rounded-full bg-unread" title={`${conv.unread} unread`}>
-              <span className="sr-only">{conv.unread} unread</span>
-            </span>
-          )}
-        </button>
-      ) : null;
-    if (!conv.root) {
-      return (
-        <article ref={ref} className="px-(--gutter) py-3">
-          <div className="rounded-[10px] border border-dashed border-line-strong px-3.5 py-3 text-small text-muted">
-            A conversation that starts with a twt we haven't seen. <span className="font-mono text-faint">#{conv.rootHash}</span>
-          </div>
-          {footer}
-        </article>
-      );
-    }
-    return <TwtRow ref={ref} twt={conv.root} selected={selected} onSelect={onSelect} footer={footer} />;
-  },
-);
+        )}
+      </button>
+    ) : null;
+  if (!conv.root) {
+    return (
+      <article
+        ref={ref}
+        tabIndex={selected || tabbable ? 0 : -1}
+        onFocus={(e) => e.target === e.currentTarget && !selected && onSelect?.()}
+        className={cn(
+          "px-(--gutter) py-3 outline-none focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_oklab,var(--tx-border-focus)_55%,transparent)]",
+          selected && "bg-sel",
+        )}
+      >
+        <div className="rounded-[10px] border border-dashed border-line-strong px-3.5 py-3 text-small text-muted">
+          A conversation that starts with a twt we haven't seen. <span className="font-mono text-faint">#{conv.rootHash}</span>
+        </div>
+        {footer}
+      </article>
+    );
+  }
+  return <TwtRow ref={ref} twt={conv.root} selected={selected} tabbable={tabbable} onSelect={onSelect} footer={footer} />;
+});
 
 /** Where the viewer stopped reading. */
 export function Divider({ count }: { count: number }) {

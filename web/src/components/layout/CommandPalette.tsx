@@ -51,14 +51,6 @@ export function CommandPalette() {
             Nothing matches. Try a view, a setting or a nick.
           </Command.Empty>
 
-          {q.trim() && (
-            <Command.Group heading="Search">
-              <Item icon={<Search />} value={`search ${q}`} onSelect={run(() => navigate({ to: "/search", search: { q } }))}>
-                Search twts for <span className="font-medium text-fg">“{q}”</span>
-              </Item>
-            </Command.Group>
-          )}
-
           {(feeds.data?.length ?? 0) > 0 && (
             <Command.Group heading="Feeds">
               {feeds.data?.map((f) => (
@@ -117,6 +109,20 @@ export function CommandPalette() {
               </Item>
             ))}
           </Command.Group>
+
+          {/* The fallback: always offered, never outranking a real match. */}
+          {q.trim() && (
+            <Command.Group heading="Search" forceMount>
+              <Item
+                icon={<Search />}
+                value="search-twts-fallback"
+                forceMount
+                onSelect={run(() => navigate({ to: "/search", search: { q } }))}
+              >
+                Search twts for <span className="font-medium text-fg">“{q}”</span>
+              </Item>
+            </Command.Group>
+          )}
         </Command.List>
       </Command>
     </Dialog>
@@ -127,18 +133,21 @@ function Item({
   icon,
   keys,
   value,
+  forceMount,
   onSelect,
   children,
 }: {
   icon: ReactNode;
   keys?: string;
   value: string;
+  forceMount?: boolean;
   onSelect: () => void;
   children: ReactNode;
 }) {
   return (
     <Command.Item
       value={value}
+      forceMount={forceMount}
       onSelect={onSelect}
       className="flex h-10 cursor-pointer items-center gap-3 rounded-[8px] px-2.5 text-small text-muted aria-selected:bg-surface-2 aria-selected:text-fg"
     >

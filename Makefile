@@ -67,6 +67,12 @@ check: fmt-check vet types ## Formatting, vet, generated types up to date, type 
 lint: ## Lint and format-check the web client (biome)
 	$(NPM) --prefix $(WEB) run lint
 
+MOCK_URL ?= http://127.0.0.1:5179
+ui-check: ## Check the running prototype (make dev-mock) in headless Chrome: widths, axe, keyboard
+	cd $(WEB) && node scripts/audit.mjs $(MOCK_URL) shots
+	cd $(WEB) && node scripts/a11y.mjs $(MOCK_URL) shots
+	cd $(WEB) && node scripts/keys.mjs $(MOCK_URL) shots
+
 clean: ## Remove build output
 	rm -rf $(BIN) $(WEB)/dist-prototype
 	@find $(DIST) -mindepth 1 ! -name .keep -delete

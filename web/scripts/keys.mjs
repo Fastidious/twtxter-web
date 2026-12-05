@@ -1,0 +1,99 @@
+// Keyboard-only walkthrough of the mock prototype: real key events in
+// headless Chrome, checking where focus and the URL end up after each step.
+//   npm run dev:mock -- --port 5179   (in another terminal)
+//   node scripts/keys.mjs http://127.0.0.1:5179 shots
+import { dark, launch, sleep } from "./cdp.mjs";
+
+const [app = "http://127.0.0.1:5179", out = "./shots"] = process.argv.slice(2);
+// Real scrollbars, so a scroll lock that shifts the page would show.
+process.env.SCROLLBARS ??= "1";
+const b = await launch(app, `${out}/keys`, 9334);
+const { key, evaluate } = b;
+const CMD = process.platform === "darwin" ? 4 : 2; // Meta on macOS, else Ctrl
+
+// What has focus, in words.
+const focused = () =>
+  evaluate(`(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return "body";
+    const role = el.getAttribute("role") || el.tagName.toLowerCase();
+    const name = el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.textContent.trim().replace(/\\s+/g, " ").slice(0, 50);
+    const hash = el.closest("[data-hash]")?.getAttribute("data-hash");
+    return role + ' "' + name + '"' + (hash ? " #" + hash : "") + (el.matches(":focus-visible") ? "" : " (no ring)");
+  })()`);
+const path = () => evaluate("location.pathname + location.search");
+const dialog = () => evaluate(`document.querySelector('[role=dialog]')?.getAttribute("aria-label") || document.querySelector('[role=dialog] h2')?.textContent || null`);
+
+const results = [];
+// The frame never moves: the center column's left edge, at the start.
+const frameX = () => evaluate(`document.querySelector("main").getBoundingClientRect().left`);
+let frame0;
+async function step(label, fn, expect) {
+  await fn();
+  await sleep(350);
+  const s = { label, path: await path(), focus: await focused(), dialog: await dialog() };
+  const x = await frameX();
+  frame0 ??= x;
+  const problem = (expect ? expect(s) : null) ?? (Math.abs(x - frame0) > 0.5 ? `the frame moved ${(x - frame0).toFixed(1)}px` : null);
+  results.push({ ...s, problem });
+  console.log(`${problem ? "✗" : "✓"} ${label.padEnd(34)} ${s.path.padEnd(22)} ${s.focus}${s.dialog ? `  [dialog: ${s.dialog}]` : ""}${problem ? `\n    ${problem}` : ""}`);
+}
+const tabs = async (n) => {
+  for (let i = 0; i < n; i++) await key("Tab");
+};
+
+try {
+  await b.size(1440, 900);
+  await b.go("/", dark);
+
+  // Tab order from the top of the page.
+  const order = [];
+  for (let i = 0; i < 16; i++) {
+    await key("Tab");
+    order.push(await focused());
+  }
+  console.log(`Tab order from the top:\n  ${order.join("\n  ")}\n`);
+
+  await b.go("/", dark);
+  await step("j selects and focuses the first twt", () => key("j"), (s) => (s.focus.startsWith("article") ? null : "focus did not move to the row"));
+  await step("j j moves down", async () => { await key("j"); await key("j"); }, (s) => (s.focus.startsWith("article") ? null : "focus lost"));
+  await step("k moves back up", () => key("k"), (s) => (s.focus.startsWith("article") ? null : "focus lost"));
+  await step("Tab goes into the row's actions", () => key("Tab"), (s) => (s.focus.startsWith("button") || s.focus.startsWith("a ") ? null : "expected a control inside the row"));
+  await step("Shift+Tab returns to the row", () => key("Tab", 8), (s) => (s.focus.startsWith("article") ? null : "expected the row"));
+  await step("Enter opens the conversation", () => key("Enter"), (s) => (s.path.startsWith("/t/") ? null : "did not open"));
+  await step("j/k move within the thread", async () => { await key("j"); await key("k"); }, (s) => (s.focus.startsWith("article") ? null : "thread row not focused"));
+  await step("t switches to flat", () => key("t"), (s) => (s.focus.startsWith("article") ? null : "focus lost on layout switch"));
+  await step("t back to the tree", () => key("t"), (s) => (s.focus.startsWith("article") ? null : "focus lost on layout switch"));
+  await step("r opens the reply composer", () => key("r"), (s) => (s.dialog && s.focus.startsWith("textarea") ? null : "composer or its focus missing"));
+  await step("Esc closes it, focus comes back", () => key("Escape"), (s) => (!s.dialog && s.focus.startsWith("article") ? null : "focus not restored to the twt"));
+  await step("Esc goes back to the timeline", () => key("Escape"), (s) => (s.path === "/" ? null : "did not go back"));
+  await step("…with the same twt focused", async () => {}, (s) => (s.focus.startsWith("article") ? null : "selection not restored"));
+  await step("n opens a new twt", () => key("n"), (s) => (s.dialog && s.focus.startsWith("textarea") ? null : "composer or its focus missing"));
+  await step("type, then @ completion opens", async () => {
+    for (const c of "hi @pro") await key(c);
+    await sleep(500);
+  }, (s) => (s.focus.startsWith("textarea") ? null : "textarea lost focus"));
+  await step("Esc closes the suggestions only", () => key("Escape"), (s) => (s.dialog ? null : "the composer closed too"));
+  await step("Esc closes the composer", () => key("Escape"), (s) => (!s.dialog ? null : "still open"));
+  await step("account menu opens from the keyboard", async () => {
+    await evaluate(`[...document.querySelectorAll("button")].find((x) => x.textContent.includes("your account")).focus(); true`);
+    await key("Enter");
+  }, (s) => (s.focus.startsWith("menuitem") ? null : "menu not open or not focused"));
+  await step("Esc closes it", () => key("Escape"), (s) => (s.focus.includes("your account") ? null : "focus not back on the button"));
+  await step("? opens shortcuts", () => key("?", 8), (s) => (s.dialog ? null : "no dialog"));
+  await step("Esc closes shortcuts", () => key("Escape"), (s) => (!s.dialog ? null : "still open"));
+  await step("⌘K opens commands", () => key("k", CMD), (s) => (s.dialog && s.focus.includes("Go to, do") ? null : "palette input not focused"));
+  await step("type a view and Enter", async () => {
+    for (const c of "mentions") await key(c);
+    await key("Enter");
+    await sleep(400);
+  }, (s) => (s.path === "/mentions" ? null : "palette did not navigate"));
+  await step("2 goes to a view by number", () => key("2"), (s) => (s.path !== "/mentions" || s.focus ? null : "no change"));
+  await step("1 back to the timeline", () => key("1"), (s) => (s.path === "/" ? null : "did not go home"));
+  await step("/ goes to search", () => key("/"), (s) => (s.path.startsWith("/search") && s.focus.startsWith("input") ? null : "search input not focused"));
+} finally {
+  b.close();
+}
+const bad = results.filter((r) => r.problem);
+console.log(bad.length ? `\n${bad.length} problem(s).` : "\nAll steps passed.");
+if (b.errors.length) console.log(`\npage errors:\n${[...new Set(b.errors)].filter((e) => !e.includes("ServiceWorker")).slice(0, 10).join("\n")}`);

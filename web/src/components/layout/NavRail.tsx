@@ -66,12 +66,16 @@ export function NavRail() {
                   />
                 )}
               </span>
-              <span className={cn("hidden flex-1 text-[15.5px] min-[1440px]:block", on && "font-semibold")}>{item.label}</span>
+              {/* Below 1440px the rail shows icons only; the name stays for screen readers. */}
+              <span className={cn("flex-1 text-[15.5px] max-[1439px]:sr-only", on && "font-semibold")}>{item.label}</span>
+              {n > 0 && <span className="sr-only">, {item.loud ? `${n} unread` : `${n} new`}</span>}
               {n > 0 && (
                 <span
+                  aria-hidden
                   className={cn(
                     "hidden font-mono text-meta tabular-nums min-[1440px]:block",
-                    item.loud ? "rounded-full bg-mention px-1.5 font-medium text-on-accent" : "text-faint",
+                    // A circle for one digit, a pill for more.
+                    item.loud ? "h-5 min-w-5 rounded-full bg-mention px-1 text-center leading-5 font-medium text-on-accent" : "text-faint",
                   )}
                 >
                   {n > 999 ? "999+" : n}
@@ -101,12 +105,13 @@ export function NavRail() {
               <button
                 type="button"
                 className="flex items-center gap-3 rounded-[12px] p-2 text-left transition-colors hover:bg-surface data-[state=open]:bg-surface"
-                aria-label="You"
               >
                 <Avatar feed={me.feed} size={36} />
-                <span className="hidden min-w-0 flex-1 min-[1440px]:block">
+                {/* The visible text is the button's name; screen readers only below 1440px. */}
+                <span className="min-w-0 flex-1 max-[1439px]:sr-only">
                   <span className="block truncate font-semibold text-fg">{me.nick}</span>
                   <span className="block truncate font-mono text-meta text-faint">{me.feed.url.replace(/^https?:\/\//, "")}</span>
+                  <span className="sr-only">, your account</span>
                 </span>
               </button>
             </MenuTrigger>

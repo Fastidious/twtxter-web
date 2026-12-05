@@ -45,7 +45,7 @@ export function Author({
         to="/f/$feedId"
         params={{ feedId: String(feed.id) }}
         onClick={(e) => e.stopPropagation()}
-        className="shrink-0 font-semibold decoration-1 underline-offset-[3px] hover:underline"
+        className="-my-[3px] shrink-0 py-[3px] font-semibold decoration-1 underline-offset-[3px] hover:underline"
         style={{ color: ink }}
       >
         {feed.nick}

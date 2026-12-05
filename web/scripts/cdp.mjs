@@ -20,7 +20,8 @@ export async function launch(app, out, port = 9333) {
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${profile}`,
     "--no-first-run",
-    "--hide-scrollbars",
+    // SCROLLBARS=1 keeps them, to check that nothing shifts when they change.
+    ...(process.env.SCROLLBARS ? [] : ["--hide-scrollbars"]),
     "--force-color-profile=srgb",
     "about:blank",
   ]);
@@ -91,7 +92,9 @@ export async function launch(app, out, port = 9333) {
     },
     async key(k, mods = 0) {
       const named = { Enter: "\r", Tab: "\t", " ": " " };
-      const code = k === " " ? "Space" : k.length === 1 ? `Key${k.toUpperCase()}` : k;
+      // Real keyboards always send a code, and tinykeys ignores events without one.
+      const punct = { " ": "Space", "?": "Slash", "/": "Slash", ":": "Semicolon", ";": "Semicolon", "@": "Digit2", ".": "Period", ",": "Comma", "-": "Minus" };
+      const code = punct[k] ?? (/^[0-9]$/.test(k) ? `Digit${k}` : /^[a-z]$/i.test(k) ? `Key${k.toUpperCase()}` : k);
       const text = k.length === 1 ? k : named[k];
       const vk = { Enter: 13, Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, " ": 32 }[k];
       await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, text, modifiers: mods, windowsVirtualKeyCode: vk });

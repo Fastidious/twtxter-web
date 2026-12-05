@@ -62,6 +62,19 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
   const [keepQuote, setKeepQuote] = useState(true);
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [suggest, setSuggest] = useState<Suggest | null>(null);
+  // Escape closes the suggestions, not the composer. The dialog listens on
+  // the document while capturing, so this listens on the window, before it.
+  useEffect(() => {
+    if (!suggest) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      setSuggest(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [suggest]);
   const [active, setActive] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
   const post = usePost();
@@ -222,7 +235,7 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
               onKeyDown={onKey}
               onBlur={() => setTimeout(() => setSuggest(null), 120)}
               aria-autocomplete="list"
-              aria-controls="composer-suggest"
+              aria-controls={suggest && options.length > 0 ? "composer-suggest" : undefined}
               aria-activedescendant={suggest && options.length > 0 ? `composer-option-${active}` : undefined}
               className="block min-h-[84px] w-full resize-none bg-transparent pt-2 text-lead leading-relaxed text-fg outline-none placeholder:text-faint"
             />

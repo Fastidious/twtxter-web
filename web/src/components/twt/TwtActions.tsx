@@ -45,6 +45,8 @@ export function TwtActions({ twt, className, compact }: { twt: Twt; className?: 
     >
       <IconButton
         label="Reply"
+        // The name includes the visible count, so "click 3" works by voice.
+        aria-label={twt.replyCount > 0 ? `Reply, ${twt.replyCount} ${twt.replyCount === 1 ? "reply" : "replies"}` : "Reply"}
         keys="r"
         onClick={() => ui.openCompose({ kind: "reply", twt, branch: false })}
         className="w-auto gap-1.5 px-2"

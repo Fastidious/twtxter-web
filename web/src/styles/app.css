@@ -59,7 +59,13 @@
   html {
     background: var(--tx-canvas);
     -webkit-text-size-adjust: 100%;
+    /* The scrollbar's room is always kept, so pages never shift sideways. */
     scrollbar-gutter: stable;
+  }
+  /* So a dialog's scroll lock (react-remove-scroll) mustn't add a margin for
+     the scrollbar too: that would shift the page left while it's open. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
   }
   body {
     background: var(--tx-canvas);

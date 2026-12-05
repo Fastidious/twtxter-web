@@ -105,6 +105,8 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   useEffect(() => {
     const el = refs.current.get(focus);
     if (!el) return;
+    // The focused twt takes DOM focus too, so a screen reader follows j/k.
+    (el.tagName === "ARTICLE" ? el : el.querySelector<HTMLElement>("article"))?.focus({ preventScroll: true });
     el.scrollIntoView({ block: first.current ? "center" : "nearest", behavior: first.current ? "instant" : "smooth" });
     first.current = false;
   }, [focus, flat, zoom]);
@@ -487,10 +489,13 @@ function TreeRow({
       <Rails rails={row.rails} index={index} lit={lit} inks={inks} />
       <article
         aria-current={focused || undefined}
+        tabIndex={focused ? 0 : -1}
         onClick={onFocus}
+        onFocus={(e) => e.target === e.currentTarget && !focused && onFocus()}
         onKeyDown={() => {}}
         className={cn(
-          "group/trow relative flex gap-3 pt-3 pr-(--gutter) pb-1 transition-colors",
+          "group/trow relative flex gap-3 pt-3 pr-(--gutter) pb-1 outline-none transition-colors",
+          "focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_oklab,var(--tx-border-focus)_55%,transparent)]",
           focused ? "bg-sel" : "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_45%,transparent)]",
         )}
         style={{ paddingLeft: indent(row.depth) }}
@@ -616,10 +621,13 @@ function FlatRow({
         if (el) refs.set(node.hash, el);
       }}
       aria-current={focused || undefined}
+      tabIndex={focused ? 0 : -1}
       onClick={onFocus}
+      onFocus={(e) => e.target === e.currentTarget && !focused && onFocus()}
       onKeyDown={() => {}}
       className={cn(
-        "flex scroll-mt-[calc(var(--pinned)+16px)] scroll-mb-24 gap-3 border-b border-line px-(--gutter) pt-3 pb-1",
+        "flex scroll-mt-[calc(var(--pinned)+16px)] scroll-mb-24 gap-3 border-b border-line px-(--gutter) pt-3 pb-1 outline-none",
+        "focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_oklab,var(--tx-border-focus)_55%,transparent)]",
         focused ? "bg-sel" : "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_45%,transparent)]",
       )}
     >

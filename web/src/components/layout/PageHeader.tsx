@@ -1,6 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CheckCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { useMarkViewRead } from "@/api/actions";
+import type { ListView } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { useGoBack } from "@/lib/ui";
 import { IconButton } from "../ui/primitives";
@@ -25,7 +27,27 @@ export function PageHeader({ title, sub, back, children }: { title: ReactNode; s
 }
 
 /** Latest or by conversation: the two ways to read the timeline (g). */
-export function TimelineTabs() {
+/** The same button, in the same place, on every view with unread twts. */
+export function MarkReadButton({ view }: { view: Exclude<ListView, "bookmarks"> }) {
+  const mark = useMarkViewRead();
+  return (
+    <IconButton label="Mark all read" keys="A" onClick={() => mark.mutate(view)}>
+      <CheckCheck className="size-[18px]" strokeWidth={1.75} />
+    </IconButton>
+  );
+}
+
+/** Latest and Conversations share one header, so it stays put between them. */
+export function TimelineHeader() {
+  return (
+    <PageHeader title="Timeline">
+      <TimelineTabs />
+      <MarkReadButton view="timeline" />
+    </PageHeader>
+  );
+}
+
+function TimelineTabs() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const tab = (to: "/" | "/conversations", label: string) => (
     <Link

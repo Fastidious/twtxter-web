@@ -1,20 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CheckCheck } from "lucide-react";
-import { useMarkViewRead } from "@/api/actions";
-import { Empty, PageHeader } from "@/components/layout/PageHeader";
+import { Empty, MarkReadButton, PageHeader } from "@/components/layout/PageHeader";
 import { TwtList } from "@/components/twt/TwtList";
-import { IconButton } from "@/components/ui/primitives";
 
 export const Route = createFileRoute("/mentions")({ component: Mentions });
 
 function Mentions() {
-  const mark = useMarkViewRead();
   return (
     <>
       <PageHeader title="Mentions">
-        <IconButton label="Mark all read" keys="A" onClick={() => mark.mutate("mentions")}>
-          <CheckCheck className="size-[18px]" strokeWidth={1.75} />
-        </IconButton>
+        <MarkReadButton view="mentions" />
       </PageHeader>
       <TwtList
         view="mentions"

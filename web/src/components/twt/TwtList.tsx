@@ -70,6 +70,9 @@ function ListBody({
   empty: ReactNode;
 }) {
   const [selected, setSelectedState] = useState<string | undefined>(() => lastSelected.get(listKey));
+  // Back from a conversation: focus returns to the row it was opened from
+  // (the router restores the scroll position).
+  const restoreFocus = useRef(lastSelected.has(listKey));
   const setSelected = useCallback(
     (key: string) => {
       lastSelected.set(listKey, key);
@@ -85,6 +88,15 @@ function ListBody({
   const markView = useMarkViewRead();
   const navigate = useNavigate();
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retried as rows arrive, until the row exists
+  useEffect(() => {
+    if (!restoreFocus.current || !selected) return;
+    const el = rows.current.get(selected);
+    if (!el) return;
+    restoreFocus.current = false;
+    el.focus({ preventScroll: true });
+  }, [selected, items]);
+
   const index = items.findIndex((i) => i.key === selected || i.twt?.hash === selected);
   const current = index >= 0 ? items[index] : undefined;
 
@@ -93,7 +105,9 @@ function ListBody({
       const it = items[Math.max(0, Math.min(items.length - 1, i))];
       if (!it) return;
       setSelected(it.key);
-      rows.current.get(it.key)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      const el = rows.current.get(it.key);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       if (it.twt && settings.markRead === "on-select") markRead(it.twt);
       if (openIt && it.twt) open(it.twt.hash);
     },
@@ -157,7 +171,7 @@ function ListBody({
     <div className="relative">
       {view && <NewPill view={view} />}
       <div className="divide-y divide-line">
-        {items.map((it) => (
+        {items.map((it, i) => (
           <div key={it.key}>
             {divider && it.twt?.hash === divider.afterHash && <Divider count={divider.count} />}
             {it.conv ? (
@@ -167,6 +181,7 @@ function ListBody({
                 }}
                 conv={it.conv}
                 selected={selected === it.key}
+                tabbable={index < 0 && i === 0}
                 onSelect={() => setSelected(it.key)}
               />
             ) : it.twt ? (
@@ -176,6 +191,7 @@ function ListBody({
                 }}
                 twt={it.twt}
                 selected={selected === it.key}
+                tabbable={index < 0 && i === 0}
                 onSelect={() => {
                   setSelected(it.key);
                   if (it.twt && settings.markRead === "on-select") markRead(it.twt);

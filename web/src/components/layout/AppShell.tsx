@@ -47,9 +47,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <TooltipProvider>
+      <a
+        href="#content"
+        className="sr-only z-50 rounded-[8px] bg-accent px-4 py-2.5 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to content
+      </a>
       <div className="flex min-h-dvh justify-center">
         {!mobile && <NavRail />}
-        <main className="relative w-full min-w-0 border-line pb-20 [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]">
+        <main
+          id="content"
+          tabIndex={-1}
+          className="relative w-full outline-none min-w-0 border-line pb-20 [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
+        >
           {mobile && !page && !path.startsWith("/f/") && <MobileHeader />}
           {children}
         </main>
@@ -123,7 +133,7 @@ function BottomTabs() {
             <Link
               key={t.to}
               to={t.to}
-              aria-label={t.label}
+              aria-label={n > 0 ? `${t.label}, ${n} new` : t.label}
               aria-current={on ? "page" : undefined}
               className={cn("relative flex h-14 flex-1 items-center justify-center", on ? "text-fg" : "text-faint")}
             >

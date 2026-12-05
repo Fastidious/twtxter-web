@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Dialog as D, DropdownMenu as DM, HoverCard as HC, Switch as SW, Tooltip as T } from "radix-ui";
-import { type ComponentProps, forwardRef, type ReactNode } from "react";
+import { type ComponentProps, forwardRef, type ReactNode, useRef } from "react";
 import { cn } from "@/lib/cn";
 
 /*
@@ -104,7 +104,10 @@ export const TooltipProvider = T.Provider;
 
 // Menus.
 
-export const Menu = DM.Root;
+/** Menus don't lock the page's scroll (Radix's default), so opening one moves nothing. */
+export function Menu(props: ComponentProps<typeof DM.Root>) {
+  return <DM.Root modal={false} {...props} />;
+}
 export const MenuTrigger = DM.Trigger;
 
 export function MenuContent({ children, align = "end" }: { children: ReactNode; align?: "start" | "end" | "center" }) {
@@ -174,12 +177,26 @@ export function Dialog({
   className?: string;
   describe?: string;
 }) {
+  // Our dialogs open from shortcuts, without a Radix Trigger to return to,
+  // so give focus back to whatever had it (a twt row, say) when they close.
+  // Noted while rendering the opening, before a child's autoFocus moves it.
+  const back = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open !== wasOpen.current) {
+    wasOpen.current = open;
+    if (open) back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-[color-mix(in_oklab,var(--tx-canvas)_70%,transparent)] backdrop-blur-[2px]" />
         <D.Content
           aria-describedby={describe ? undefined : undefined}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (back.current?.isConnected) back.current.focus({ preventScroll: true });
+            back.current = null;
+          }}
           className={cn(
             "fixed left-1/2 top-[12vh] z-50 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 rounded-[14px] border border-line-strong bg-surface shadow-pop outline-none",
             className,
