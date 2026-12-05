@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import { Check } from "lucide-react";
 import { Dialog as D, DropdownMenu as DM, HoverCard as HC, Switch as SW, Tooltip as T } from "radix-ui";
-import { type ComponentProps, forwardRef, type ReactNode, useRef } from "react";
+import { type ComponentProps, type CSSProperties, forwardRef, type ReactNode, useRef } from "react";
 import { cn } from "@/lib/cn";
 
 /*
@@ -156,6 +157,36 @@ export function MenuItem({
   );
 }
 
+/** Choosing one of a few, in a menu: the narrow form of Segmented. */
+export function MenuRadio<V extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: V;
+  onChange: (v: V) => void;
+  options: readonly { value: V; label: string }[];
+}) {
+  return (
+    <DM.RadioGroup value={value} onValueChange={(v) => onChange(v as V)}>
+      {options.map((o) => (
+        <DM.RadioItem
+          key={o.value}
+          value={o.value}
+          className="flex h-9 cursor-pointer select-none items-center gap-3 rounded-[7px] px-2.5 text-small text-fg outline-none data-[highlighted]:bg-surface-2"
+        >
+          <span className="flex size-4 items-center justify-center text-accent">
+            <DM.ItemIndicator>
+              <Check className="size-4" strokeWidth={2} />
+            </DM.ItemIndicator>
+          </span>
+          <span className="flex-1">{o.label}</span>
+        </DM.RadioItem>
+      ))}
+    </DM.RadioGroup>
+  );
+}
+
 export function MenuSeparator() {
   return <DM.Separator className="my-1.5 h-px bg-line" />;
 }
@@ -168,6 +199,7 @@ export function Dialog({
   title,
   children,
   className,
+  style,
   describe,
 }: {
   open: boolean;
@@ -175,6 +207,7 @@ export function Dialog({
   title: string;
   children: ReactNode;
   className?: string;
+  style?: CSSProperties;
   describe?: string;
 }) {
   // Our dialogs open from shortcuts, without a Radix Trigger to return to,
@@ -201,6 +234,7 @@ export function Dialog({
             "fixed left-1/2 top-[12vh] z-50 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 rounded-[14px] border border-line-strong bg-surface shadow-pop outline-none",
             className,
           )}
+          style={style}
         >
           <D.Title className="sr-only">{title}</D.Title>
           {describe && <D.Description className="sr-only">{describe}</D.Description>}
@@ -251,7 +285,7 @@ export function Segmented<V extends string>({
   className,
 }: {
   value: V;
-  options: { value: V; label: ReactNode }[];
+  options: readonly { value: V; label: ReactNode }[];
   onChange: (v: V) => void;
   label: string;
   className?: string;

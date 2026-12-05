@@ -9,7 +9,7 @@ import { IMAGE_TYPES, MaxImagesPerTwt } from "@/lib/attach";
 import { cn } from "@/lib/cn";
 import { loadEmoji, type Match, searchEmoji } from "@/lib/emoji/search";
 import { usePrefs } from "@/lib/prefs";
-import { type ComposeTarget, useUI } from "@/lib/ui";
+import { type ComposeTarget, useFullScreenDialogs, useUI, useVisibleViewport } from "@/lib/ui";
 import { Author } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
 import { useInk } from "../twt/ink";
@@ -31,14 +31,17 @@ export function editableText(t: Twt): string {
 export function ComposerDialog() {
   const ui = useUI();
   const target = ui.compose;
+  // On phones the composer is the whole screen, down to the keyboard's top.
+  const view = useVisibleViewport(useFullScreenDialogs() && !!target);
   return (
     <Dialog
       open={!!target}
       onOpenChange={(o) => !o && ui.closeCompose()}
       title={target?.kind === "edit" ? "Edit twt" : target?.kind === "reply" ? "Reply" : "New twt"}
       className="top-[9vh] max-sm:top-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0"
+      style={view ? { top: view.top, height: view.height } : undefined}
     >
-      {target && <Composer key={key(target)} target={target} onDone={ui.closeCompose} />}
+      {target && <Composer key={key(target)} target={target} onDone={ui.closeCompose} keyboard={!!view?.keyboard} />}
     </Dialog>
   );
 }
@@ -49,7 +52,7 @@ function key(t: ComposeTarget) {
 
 type Suggest = { kind: "nick"; start: number; query: string } | { kind: "emoji"; start: number; query: string };
 
-function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => void }) {
+function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone: () => void; keyboard: boolean }) {
   const me = useQuery(sessionQuery()).data?.user;
   const { settings } = usePrefs();
   const replyTo = target.kind === "reply" ? target.twt : undefined;
@@ -209,6 +212,9 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
   };
 
   const title = target.kind === "edit" ? "Edit your twt" : replyTo ? (branch ? "Start a sub-thread" : "Reply") : "What's on your mind?";
+  const action = target.kind === "edit" ? "Save" : replyTo ? "Reply" : "Post";
+  // Full screen on phones, where the action moves to the top bar.
+  const phone = useFullScreenDialogs();
 
   return (
     <div className="relative flex max-h-[80vh] flex-col max-sm:h-full max-sm:max-h-none">
@@ -217,7 +223,8 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
           {att.full ? `A twt can carry ${MaxImagesPerTwt} images` : "Drop images to attach them"}
         </div>
       )}
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
+      {/* Phones: Close on the left and the action on the right, away from the screen's rounded bottom. */}
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4 max-sm:pl-1.5">
         {replyTo ? (
           branch ? (
             <GitBranch className="size-4 text-accent" strokeWidth={2} />
@@ -225,10 +232,21 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
             <Reply className="size-4 text-accent" strokeWidth={2} />
           )
         ) : null}
-        <h2 className="flex-1 text-small font-semibold text-fg">{title}</h2>
-        <Button size="sm" variant="quiet" onClick={onDone} aria-label="Close" className="px-2">
-          <X className="size-[18px]" strokeWidth={1.75} />
+        <h2 className="min-w-0 flex-1 truncate text-small font-semibold text-fg">{title}</h2>
+        <Button
+          size="sm"
+          variant="quiet"
+          onClick={onDone}
+          aria-label="Close"
+          className="px-2 max-sm:order-first max-sm:size-10 max-sm:px-0"
+        >
+          <X className="size-[18px] max-sm:size-5" strokeWidth={1.75} />
         </Button>
+        {phone && (
+          <Button variant="primary" size="md" onClick={send} disabled={blocked}>
+            {action}
+          </Button>
+        )}
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -305,7 +323,13 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
         </div>
       </div>
 
-      <footer className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3">
+      <footer
+        className={cn(
+          "flex shrink-0 items-center gap-3 border-t border-line px-4 py-3",
+          // Clear of the home indicator, unless the keyboard covers it.
+          !keyboard && "max-sm:pb-[max(12px,env(safe-area-inset-bottom))]",
+        )}
+      >
         {canAttach && (
           <>
             <input
@@ -347,10 +371,12 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
         >
           {empty ? null : settings.softLimit > 0 ? `${length}/${settings.softLimit}` : length}
         </span>
-        <Button variant="primary" size="md" onClick={send} disabled={blocked} className="gap-2.5">
-          {target.kind === "edit" ? "Save" : replyTo ? "Reply" : "Post"}
-          <span className="keyhint font-mono text-[11px] opacity-70">⌘↵</span>
-        </Button>
+        {!phone && (
+          <Button variant="primary" size="md" onClick={send} disabled={blocked} className="gap-2.5">
+            {action}
+            <span className="keyhint font-mono text-[11px] opacity-70">⌘↵</span>
+          </Button>
+        )}
       </footer>
     </div>
   );

@@ -2,7 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { formErrors } from "./account";
-import { api } from "./client";
+import { ApiError, api } from "./client";
 import type { CertDecision, Feed, Filter, FilterRequest, LookupRequest, Mutes } from "./types.gen";
 
 /** Reading depth: filters, mutes, opening a feed by its address, certificate review. */
@@ -35,7 +35,8 @@ export function useMuteThread() {
 }
 
 /** Opens a feed by its address: the pod looks at it first if it has to. */
-export function useOpenFeedURL() {
+/** inline: as useFollow's. */
+export function useOpenFeedURL({ inline = false } = {}) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   return useMutation({
@@ -44,7 +45,9 @@ export function useOpenFeedURL() {
       qc.setQueryData(["feed", f.id], f);
       navigate({ to: "/f/$feedId", params: { feedId: String(f.id) } });
     },
-    onError: (e) => toast.error(formErrors(e).fields.url ?? formErrors(e).message ?? "Couldn't open that feed."),
+    onError: (e) => {
+      if (!(inline && e instanceof ApiError)) toast.error(formErrors(e).fields.url ?? formErrors(e).message ?? "Couldn't open that feed.");
+    },
   });
 }
 

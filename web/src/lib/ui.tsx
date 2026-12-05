@@ -1,5 +1,5 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Twt } from "@/api/types.gen";
 
 /** What the composer is for. */
@@ -62,6 +62,31 @@ function useMedia(query: string) {
 
 export const useWide = () => useMedia("(min-width: 1280px)");
 export const useMobile = () => useMedia("(max-width: 767px)");
+/** Below sm, dialogs such as the composer take the whole screen. */
+export const useFullScreenDialogs = () => useMedia("(max-width: 639px)");
+
+/**
+ * The part of the window the on-screen keyboard leaves. iOS covers the
+ * bottom of the page with its keyboard rather than resizing it, so a
+ * full-screen dialog sized to this keeps its bottom bar just above the
+ * keyboard. keyboard: whether one is up.
+ */
+export function useVisibleViewport(on: boolean) {
+  const [box, setBox] = useState<{ top: number; height: number; keyboard: boolean } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!on || !vv) return setBox(null);
+    const update = () => setBox({ top: vv.offsetTop, height: vv.height, keyboard: window.innerHeight - vv.height > 120 });
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [on]);
+  return on ? box : null;
+}
 
 /** Opens a twt's conversation, in place of the current view. */
 export function useOpenTwt() {

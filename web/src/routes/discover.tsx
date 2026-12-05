@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
 import { useFollow } from "@/api/actions";
-import { ApiError } from "@/api/client";
 import { discoverQuery } from "@/api/queries";
-import { useOpenFeedURL } from "@/api/reading";
+import { FollowByAddress } from "@/components/layout/FollowByAddress";
 import { Empty, PageHeader } from "@/components/layout/PageHeader";
 import { Author } from "@/components/twt/Author";
 import { Avatar } from "@/components/twt/Avatar";
@@ -17,9 +15,6 @@ export const Route = createFileRoute("/discover")({ component: Discover });
 function Discover() {
   const list = useQuery(discoverQuery());
   const { follow } = useFollow();
-  const openURL = useOpenFeedURL();
-  const [url, setUrl] = useState("");
-  const [error, setError] = useState<string>();
   const open = useOpenTwt();
   return (
     <>
@@ -27,47 +22,7 @@ function Discover() {
       <section className="border-b border-line px-(--gutter) py-5">
         <h2 className="font-semibold text-fg">Follow a feed by its address</h2>
         <p className="mt-0.5 text-small text-muted">Any twtxt.txt over https, Gemini or Gopher. Open it to read it before you follow.</p>
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setError(undefined);
-            follow.mutate(
-              { url: url.trim(), nick: "" },
-              {
-                onSuccess: () => setUrl(""),
-                onError: (err) => setError(err instanceof ApiError ? err.message : undefined),
-              },
-            );
-          }}
-        >
-          <input
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://example.org/twtxt.txt"
-            aria-label="Feed address"
-            inputMode="url"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-invalid={!!error}
-            className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error pointer-coarse:text-read"
-          />
-          <Button
-            variant="outline"
-            disabled={!url.trim() || openURL.isPending}
-            onClick={() =>
-              openURL.mutate({ url: url.trim() }, { onError: (err) => setError(err instanceof ApiError ? err.message : undefined) })
-            }
-          >
-            {openURL.isPending && <Spinner />}
-            Open
-          </Button>
-          <Button variant="primary" type="submit" disabled={!url.trim() || follow.isPending}>
-            Follow
-          </Button>
-        </form>
-        {error && <p className="mt-2 text-small text-error">{error}</p>}
+        <FollowByAddress className="mt-3" />
       </section>
 
       <h2 className="px-(--gutter) pt-5 pb-1 font-semibold text-fg">Followed by people you follow</h2>

@@ -17,6 +17,7 @@ import { TooltipProvider } from "../ui/primitives";
 import { CommandPalette } from "./CommandPalette";
 import { HelpDialog, RawDialog } from "./Dialogs";
 import { Discovery } from "./Discovery";
+import { MobileMenu } from "./MobileMenu";
 import { NavRail, Wordmark } from "./NavRail";
 import { nav } from "./nav";
 
@@ -112,7 +113,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function MobileHeader() {
   return (
-    <div className="flex h-12 items-center justify-center border-b border-line">
+    <div className="relative flex h-12 items-center justify-center border-b border-line">
+      <MobileMenu />
       <Link to="/" aria-label="twtxter, timeline" className="flex h-11 items-center px-3">
         <Wordmark />
       </Link>
@@ -120,19 +122,20 @@ function MobileHeader() {
   );
 }
 
-/** Phones: the five views that matter most, and a button to write. */
+/** Phones: the five views that matter most, and on the reading views a button to write. */
 function BottomTabs() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const counts = useQuery(countsQuery()).data;
   const ui = useUI();
-  const writing = path.startsWith("/t/") || path.startsWith("/settings");
+  // Only where people read twts as they come: the timeline, mentions and the pod.
+  const writes = ["/", "/conversations", "/mentions", "/pod"].includes(path);
   const tabs = [
     ...nav.filter((n) => ["/", "/mentions", "/pod", "/search"].includes(n.to)),
     { to: "/settings", label: "Settings", icon: Settings, key: "", count: undefined },
   ];
   return (
     <>
-      {!writing && (
+      {writes && (
         <button
           type="button"
           aria-label="New twt"

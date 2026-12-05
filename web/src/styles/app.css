@@ -238,6 +238,32 @@
   }
 }
 
+/* The phone's menu slides in over the page, which stays put. */
+.sheet[data-state="open"] {
+  animation: sheet-in 280ms var(--ease-out-quint);
+}
+.sheet[data-state="closed"] {
+  animation: sheet-in 180ms ease-in reverse;
+}
+.sheet-overlay[data-state="open"] {
+  animation: fade-in 280ms ease-out;
+}
+.sheet-overlay[data-state="closed"] {
+  animation: fade-in 180ms ease-in reverse;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -95,7 +95,11 @@ export function useReleaseHolds() {
   });
 }
 
-export function useFollow() {
+/**
+ * inline: the form shows the pod's refusal by its field, so only a failure
+ * to reach the pod gets a toast.
+ */
+export function useFollow({ inline = false } = {}) {
   const qc = useQueryClient();
   const follow = useMutation({
     mutationFn: (req: FollowRequest) => api<FeedRef>("/api/follows", { method: "POST", json: req }),
@@ -103,7 +107,7 @@ export function useFollow() {
       toast(`Following ${f.nick}`);
       qc.invalidateQueries();
     },
-    onError: failed("follow that feed"),
+    onError: (err) => (inline && err instanceof ApiError ? undefined : failed("follow that feed")(err)),
   });
   const unfollow = useMutation({
     mutationFn: (f: FeedRef) => api(`/api/follows/${f.id}`, { method: "DELETE" }),
