@@ -196,6 +196,15 @@ export const twtStates: { name: string; note: string; twt: Twt; selected?: boole
     ),
   },
   {
+    name: "Five images",
+    note: "Posted one to a paragraph, bare links among them: one gallery, four tiles, the last counting the rest.",
+    twt: twt(
+      feeds.movq,
+      `Various old Vims on various old OSes:\n\n${img("", 640, 400, 200)}\n\n${img("", 720, 400, 30)}\n\n${img("", 640, 480, 120)}\n\nhttps://movq.example/v/vim53-dos-32bit.mp4\n\n${img("", 800, 600, 280)}\n\n${img("", 1024, 768, 330)}`,
+      { ago: 5_800 },
+    ),
+  },
+  {
     name: "Quoting a twt",
     note: "A twt that links another shows it as a card.",
     twt: twt(feeds.movq, "This, exactly.", { ago: 6_000, embeds: [{ kind: "twt", twt: quoted }] }),

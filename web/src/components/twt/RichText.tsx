@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Block, type Inline, StyleBold, StyleItalic, StyleStrike } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { Dialog } from "../ui/primitives";
@@ -17,13 +18,12 @@ export function RichText({ blocks, className }: { blocks: Block[]; className?: s
 function renderBlock(b: Block, key: number): ReactNode {
   switch (b.t) {
     case "p": {
-      const images = b.c.filter((i) => i.t === "img");
-      const text = b.c.filter((i) => i.t !== "img");
-      const hasText = text.some((i) => i.t !== "br" && !(i.t === "text" && !i.v.trim()));
+      const images = b.c.filter((i): i is Img => i.t === "img");
+      const text = withoutImages(b.c);
       return (
         <div key={key}>
-          {hasText && <p>{renderInlines(trimBreaks(text))}</p>}
-          {images.length > 0 && <Images images={images as Extract<Inline, { t: "img" }>[]} />}
+          {text.length > 0 && <p>{renderInlines(text)}</p>}
+          {images.length > 0 && <Images images={images} />}
         </div>
       );
     }
@@ -47,12 +47,25 @@ function renderBlock(b: Block, key: number): ReactNode {
   }
 }
 
-function trimBreaks(c: Inline[]): Inline[] {
-  let s = 0;
-  let e = c.length;
-  while (s < e && c[s]?.t === "br") s++;
-  while (e > s && c[e - 1]?.t === "br") e--;
-  return c.slice(s, e);
+const blank = (i: Inline | undefined) => i?.t === "br" || (i?.t === "text" && !i.v.trim());
+
+/**
+ * A paragraph's words without its images, which show below it: a line that
+ * held only an image leaves no empty line behind, and none is left at
+ * either end.
+ */
+function withoutImages(c: Inline[]): Inline[] {
+  const out: Inline[] = [];
+  for (const i of c) {
+    if (i.t === "img") continue;
+    if (i.t === "br") {
+      while (out.length && blank(out[out.length - 1]) && out[out.length - 1]?.t !== "br") out.pop();
+      if (!out.length || out[out.length - 1]?.t === "br") continue;
+    }
+    out.push(i);
+  }
+  while (out.length && blank(out[out.length - 1])) out.pop();
+  return out;
 }
 
 function renderInlines(c: Inline[]): ReactNode[] {
@@ -131,71 +144,170 @@ function oneImage(img: Img): CSSProperties | undefined {
   return { aspectRatio: `${img.width} / ${img.height}`, width: `min(100%, ${Math.round((ONE_MAX_HEIGHT * img.width) / img.height)}px)` };
 }
 
+/** The most tiles a gallery shows; the last of them counts the rest. */
+const MAX_TILES = 4;
+
 function Images({ images }: { images: Img[] }) {
-  const [open, setOpen] = useState<Img | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   const n = images.length;
+  const tiles = images.slice(0, MAX_TILES);
+  const t = tiles.length;
+  const more = n - t;
   // Two to four share a box of fixed shape, each filling its cell; three
-  // put the first one tall on the left.
+  // put the first one tall on the left. More than four show four, the
+  // last with how many more the viewer holds.
   return (
-    <div className={cn("mt-2.5 grid gap-1.5", n === 2 && "aspect-[2/1] grid-cols-2", n > 2 && "aspect-[3/2] grid-cols-2 grid-rows-2")}>
-      {images.map((img, i) => (
-        <button
-          key={img.src}
-          type="button"
-          style={n === 1 ? oneImage(img) : undefined}
-          // Named by the image's alt when it has one.
-          aria-label={img.alt ? undefined : n > 1 ? `Image ${i + 1} of ${n}, not described` : "Image, not described"}
-          onClick={(e) => {
-            e.stopPropagation();
-            setOpen(img);
-          }}
-          className={cn(
-            "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line bg-surface-2 text-left",
-            n === 3 && i === 0 && "row-span-2",
-            n === 1 && !(img.width && img.height) && "aspect-[16/10] w-full",
-          )}
-        >
-          <img
-            src={img.src}
-            alt={img.alt}
-            width={img.width}
-            height={img.height}
-            loading="lazy"
-            decoding="async"
-            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover/img:scale-[1.015]"
-          />
-          {img.alt && (
-            <span className="absolute bottom-2 left-2 rounded-[5px] bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/85 opacity-0 transition-opacity group-hover/img:opacity-100">
-              alt
-            </span>
-          )}
-        </button>
-      ))}
-      <Dialog
-        open={!!open}
-        onOpenChange={(o) => !o && setOpen(null)}
-        title={open?.alt || "Image"}
-        className="top-[6vh] w-[min(1100px,calc(100vw-32px))] overflow-hidden bg-canvas p-0"
-      >
-        {open && (
-          <figure>
-            <img src={open.src} alt={open.alt} className="max-h-[78vh] w-full bg-black object-contain" />
-            {(open.alt || open.title) && (
-              <figcaption className="flex items-baseline justify-between gap-4 px-4 py-3 text-small text-muted">
-                <span>{open.alt}</span>
-                <a
-                  href={open.orig}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 font-mono text-meta text-faint hover:text-fg"
-                >
-                  original
-                </a>
-              </figcaption>
+    <div className={cn("mt-2.5 grid gap-1.5", t === 2 && "aspect-[2/1] grid-cols-2", t > 2 && "aspect-[3/2] grid-cols-2 grid-rows-2")}>
+      {tiles.map((img, i) => {
+        const counts = more > 0 && i === t - 1;
+        return (
+          <button
+            // biome-ignore lint/suspicious/noArrayIndexKey: a twt may show the same image twice
+            key={`${i}:${img.src}`}
+            type="button"
+            style={n === 1 ? oneImage(img) : undefined}
+            // Named by the image's alt when it has one.
+            aria-label={
+              counts
+                ? `${img.alt || `Image ${i + 1} of ${n}`}, and ${more} more`
+                : img.alt
+                  ? undefined
+                  : n > 1
+                    ? `Image ${i + 1} of ${n}, not described`
+                    : "Image, not described"
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(i);
+            }}
+            className={cn(
+              "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line bg-surface-2 text-left",
+              t === 3 && i === 0 && "row-span-2",
+              n === 1 && !(img.width && img.height) && "aspect-[16/10] w-full",
             )}
-          </figure>
-        )}
-      </Dialog>
+          >
+            <img
+              src={img.src}
+              alt={img.alt}
+              width={img.width}
+              height={img.height}
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover/img:scale-[1.015]"
+            />
+            {counts ? (
+              <span aria-hidden className="absolute inset-0 grid place-items-center bg-black/55 font-mono text-[22px] text-white">
+                +{more}
+              </span>
+            ) : (
+              img.alt && (
+                <span className="absolute bottom-2 left-2 rounded-[5px] bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/85 opacity-0 transition-opacity group-hover/img:opacity-100">
+                  alt
+                </span>
+              )
+            )}
+          </button>
+        );
+      })}
+      <Viewer images={images} index={open} onIndex={setOpen} />
     </div>
+  );
+}
+
+/** How far a swipe goes before it turns the image. */
+const SWIPE_PX = 40;
+
+/**
+ * A gallery's images one at a time, large. With more than one, arrows, the
+ * arrow keys and a swipe step through them, and the frame keeps one shape
+ * whatever each image's, so stepping doesn't resize the dialog.
+ */
+function Viewer({ images, index, onIndex }: { images: Img[]; index: number | null; onIndex: (i: number | null) => void }) {
+  const n = images.length;
+  const img = index === null ? undefined : images[index];
+  const step = (d: number) => index !== null && onIndex((index + d + n) % n);
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const many = n > 1;
+  const showing = index !== null;
+  useEffect(() => {
+    if (!showing || !many) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      stepRef.current(e.key === "ArrowLeft" ? -1 : 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showing, many]);
+  const swipeFrom = useRef<number | null>(null);
+  return (
+    <Dialog
+      open={showing}
+      onOpenChange={(o) => !o && onIndex(null)}
+      title={img?.alt || (many && index !== null ? `Image ${index + 1} of ${n}` : "Image")}
+      className="top-[6vh] w-[min(1100px,calc(100vw-32px))] overflow-hidden bg-canvas p-0"
+    >
+      {img && index !== null && (
+        <figure>
+          <div
+            className="relative bg-black"
+            onPointerDown={(e) => {
+              swipeFrom.current = many ? e.clientX : null;
+            }}
+            onPointerCancel={() => {
+              swipeFrom.current = null;
+            }}
+            onPointerUp={(e) => {
+              const from = swipeFrom.current;
+              swipeFrom.current = null;
+              if (from !== null && Math.abs(e.clientX - from) > SWIPE_PX) step(e.clientX < from ? 1 : -1);
+            }}
+          >
+            <img
+              key={img.src}
+              src={img.src}
+              alt={img.alt}
+              draggable={false}
+              className={cn("max-h-[78vh] w-full object-contain", many && "aspect-[4/3] touch-pan-y touch-pinch-zoom")}
+            />
+            {many && (
+              <>
+                <StepButton label="Previous image" side="left" onClick={() => step(-1)} />
+                <StepButton label="Next image" side="right" onClick={() => step(1)} />
+              </>
+            )}
+          </div>
+          <figcaption className="flex items-baseline gap-4 px-4 py-3 text-small text-muted">
+            {many && (
+              <span className="shrink-0 font-mono text-meta text-faint tabular-nums">
+                {index + 1} / {n}
+              </span>
+            )}
+            <span className="min-w-0 flex-1">{img.alt || img.title}</span>
+            <a href={img.orig} target="_blank" rel="noopener noreferrer" className="shrink-0 font-mono text-meta text-faint hover:text-fg">
+              original
+            </a>
+          </figcaption>
+        </figure>
+      )}
+    </Dialog>
+  );
+}
+
+function StepButton({ label, side, onClick }: { label: string; side: "left" | "right"; onClick: () => void }) {
+  const Icon = side === "left" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white/90 transition-colors hover:bg-black/75 hover:text-white",
+        side === "left" ? "left-3" : "right-3",
+      )}
+    >
+      <Icon size={22} strokeWidth={1.75} aria-hidden />
+    </button>
   );
 }

@@ -11,6 +11,7 @@ import (
 	"git.mills.io/fastidious/twtxter/twtxt"
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
+	"git.mills.io/fastidious/twtxter-web/internal/richtext"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
 )
 
@@ -136,11 +137,12 @@ func PreviewURL(link string) bool {
 	return QuotedHash(link) == "" && !strings.HasSuffix(strings.ToLower(u.Path), ".txt")
 }
 
-// links are the links of a twt's text, mentions and images left out.
+// links are the links of a twt's text, mentions and images left out, bare
+// links to images too: those show as the image.
 func links(text string) []string {
 	var out []string
 	for _, tok := range twtxt.ParseText(text).Tokens {
-		if tok.Kind == twtxt.KLink && tok.URL != "" {
+		if tok.Kind == twtxt.KLink && tok.URL != "" && !richtext.BareImage(tok) {
 			out = append(out, tok.URL)
 		}
 	}

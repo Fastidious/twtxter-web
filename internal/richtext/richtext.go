@@ -1,11 +1,14 @@
 // Package richtext turns a twt's tokens (twtxt.ParseText) into the block
 // tree the web client renders: paragraphs with line breaks, quotes, bulleted
 // lists and fenced code, with mentions resolved to feeds and images routed
-// through the image proxy.
+// through the image proxy. A bare link to an image shows as the image, and
+// paragraphs of nothing but images gather into one gallery.
 package richtext
 
 import (
 	"net/url"
+	"path"
+	"slices"
 	"strings"
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
@@ -187,7 +190,56 @@ func blocks(lines []line, r Resolver) []api.Block {
 		}
 	}
 	endPara()
+	return gather(out)
+}
+
+// gather makes one gallery of a twt's pictures, posted one to a paragraph
+// as often as not: a paragraph of nothing but images joins the one before
+// it, across paragraphs of nothing but links (a video, say), which then
+// follow the gallery. Any other paragraph ends it.
+func gather(bs []api.Block) []api.Block {
+	out := make([]api.Block, 0, len(bs))
+	gallery := -1
+	for _, b := range bs {
+		switch {
+		case only(b, "img"):
+			if gallery >= 0 {
+				g := &out[gallery]
+				g.C = slices.Clip(g.C)
+				for _, in := range b.C {
+					if in.T == "img" {
+						g.C = append(g.C, in)
+					}
+				}
+				continue
+			}
+			gallery = len(out)
+		case only(b, "link"):
+		default:
+			gallery = -1
+		}
+		out = append(out, b)
+	}
 	return out
+}
+
+// only reports whether b is a paragraph of inlines of kind t, with nothing
+// else but line breaks and spaces.
+func only(b api.Block, t string) bool {
+	if b.T != "p" {
+		return false
+	}
+	found := false
+	for _, in := range b.C {
+		switch {
+		case in.T == t:
+			found = true
+		case in.T == "br", in.T == "text" && strings.TrimSpace(in.V) == "":
+		default:
+			return false
+		}
+	}
+	return found
 }
 
 func inlines(toks []twtxt.Token, r Resolver) []api.Inline {
@@ -213,6 +265,10 @@ func inlines(toks []twtxt.Token, r Resolver) []api.Inline {
 			}
 			out = append(out, in)
 		case twtxt.KLink:
+			if BareImage(t) {
+				out = append(out, api.Inline{T: "img", Src: r.Image(t.URL), Orig: t.URL})
+				continue
+			}
 			text := t.Text
 			if text == "" {
 				text = t.URL
@@ -269,6 +325,23 @@ func safeURL(s string) bool {
 		return u.Opaque != ""
 	}
 	return false
+}
+
+// imageExts end the path of a bare link that shows as its image: the
+// formats the image proxy reads.
+var imageExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
+
+// BareImage reports whether a link token is a naked URL (or <url>) to an
+// image, which a twt shows as the image rather than as a link. Told by the
+// path's extension alone, so nothing is fetched to decide and the twt
+// doesn't change once its images load. A link with words of its own,
+// [text](url), stays a link.
+func BareImage(t twtxt.Token) bool {
+	if t.Kind != twtxt.KLink || t.Text != t.URL || !imageURL(t.URL) {
+		return false
+	}
+	u, _ := url.Parse(t.URL)
+	return imageExts[strings.ToLower(path.Ext(u.Path))]
 }
 
 // imageURL allows the schemes the image proxy fetches.

@@ -157,3 +157,61 @@ func TestImageProxiedAndMentionResolved(t *testing.T) {
 		t.Errorf("inlines = %s", j)
 	}
 }
+
+func TestBareImageLinks(t *testing.T) {
+	// movq's twt, as posted: each picture on its own, a video among them.
+	raw := "Enjoy my Vim fangirl-ism. Various old Vims on various old OSes:" + ls + ls +
+		"https://movq.de/v/082149bede/vim30-dos-16bit.png" + ls + ls +
+		"https://movq.de/v/082149bede/vim46-nt4-32bit.png" + ls + ls +
+		"https://movq.de/v/082149bede/vim50-os2-32bit.webp" + ls + ls +
+		"https://movq.de/v/082149bede/vim53-dos-32bit.mp4" + ls + ls +
+		"https://movq.de/v/082149bede/gvim50-nt4-32bit.PNG" + ls + ls +
+		"https://movq.de/v/082149bede/gvim63-nt4-32bit.png"
+	got := Body(raw, testResolver{})
+	if len(got) != 3 {
+		t.Fatalf("blocks = %d, want text, gallery, video link\n%s", len(got), js(t, got))
+	}
+	var imgs []api.Inline
+	for _, in := range got[1].C {
+		if in.T == "img" {
+			imgs = append(imgs, in)
+		}
+	}
+	if len(imgs) != 5 {
+		t.Fatalf("gallery = %s", js(t, got[1]))
+	}
+	if imgs[2].Orig != "https://movq.de/v/082149bede/vim50-os2-32bit.webp" || imgs[2].Src != "/img/"+imgs[2].Orig {
+		t.Errorf("third image = %+v", imgs[2])
+	}
+	if c := got[2].C; len(c) != 1 || c[0].T != "link" || !strings.HasSuffix(c[0].Href, ".mp4") {
+		t.Errorf("after the gallery = %s", js(t, got[2]))
+	}
+}
+
+func TestBareImageKeepsItsPlace(t *testing.T) {
+	cases := []struct{ raw, want string }{
+		// A link with words of its own stays a link.
+		{"[a cat](https://x.org/cat.png)", "p:link"},
+		// So does one to a page, or to an image the proxy doesn't read.
+		{"https://x.org/cat.html https://x.org/cat.svg", "p:link,text,link"},
+		// One beside words shows below them, in their paragraph.
+		{"Look: https://x.org/cat.jpg", "p:text,img"},
+		// Prose between pictures keeps them apart.
+		{"https://x.org/a.png" + ls + ls + "And then:" + ls + ls + "https://x.org/b.png", "p:img|p:text|p:img"},
+		// Pictures on consecutive lines are one paragraph already.
+		{"https://x.org/a.png" + ls + "https://x.org/b.gif?w=2", "p:img,br,img"},
+	}
+	for _, c := range cases {
+		var parts []string
+		for _, b := range Body(c.raw, testResolver{}) {
+			var kinds []string
+			for _, in := range b.C {
+				kinds = append(kinds, in.T)
+			}
+			parts = append(parts, b.T+":"+strings.Join(kinds, ","))
+		}
+		if got := strings.Join(parts, "|"); got != c.want {
+			t.Errorf("%q = %s, want %s", c.raw, got, c.want)
+		}
+	}
+}

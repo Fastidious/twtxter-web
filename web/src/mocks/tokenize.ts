@@ -5,6 +5,8 @@ import type { Block, FeedRef, Inline } from "@/api/types.gen";
  * real server builds rich text in Go (internal/richtext). Handles line
  * breaks (U+2028), paragraphs, "> " quotes, "- " lists, fenced code,
  * @<nick url> mentions, #tags, links, images, `code`, **bold** and *italic*.
+ * As the server does, a bare link to an image shows as the image, and
+ * paragraphs of nothing but images gather into one gallery.
  */
 export const LS = "\u2028";
 
@@ -47,7 +49,50 @@ export function toBlocks(raw: string, resolve: Resolve): Block[] {
     }
   }
   endPara();
+  return gather(out);
+}
+
+/**
+ * richtext.gather: a paragraph of nothing but images joins the gallery
+ * before it, across paragraphs of nothing but links.
+ */
+function gather(blocks: Block[]): Block[] {
+  const out: Block[] = [];
+  let gallery: Extract<Block, { t: "p" }> | null = null;
+  for (const b of blocks) {
+    if (only(b, "img")) {
+      if (gallery) {
+        gallery.c = [...gallery.c, ...b.c.filter((i) => i.t === "img")];
+        continue;
+      }
+      gallery = b;
+    } else if (!only(b, "link")) {
+      gallery = null;
+    }
+    out.push(b);
+  }
   return out;
+}
+
+function only(b: Block, t: Inline["t"]): b is Extract<Block, { t: "p" }> {
+  if (b.t !== "p") return false;
+  let found = false;
+  for (const i of b.c) {
+    if (i.t === t) found = true;
+    else if (!(i.t === "br" || (i.t === "text" && !i.v.trim()))) return false;
+  }
+  return found;
+}
+
+/** richtext.BareImage: the formats the image proxy reads. */
+const imagePath = /\.(png|jpe?g|gif|webp)$/i;
+
+function bareImage(url: string): boolean {
+  try {
+    return imagePath.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
 }
 
 const inlineRe =
@@ -82,7 +127,7 @@ export function toInlines(text: string, resolve: Resolve): Inline[] {
     } else if (m[17]) {
       pushText(m[18] ?? m[19] ?? "", 2);
     } else if (m[20]) {
-      out.push({ t: "link", text: m[20], href: m[20] });
+      out.push(bareImage(m[20]) ? { t: "img", alt: "", src: m[20], orig: m[20] } : { t: "link", text: m[20], href: m[20] });
     } else if (m[21]) {
       out.push({ t: "tag", v: m[22] ?? "" });
     }
