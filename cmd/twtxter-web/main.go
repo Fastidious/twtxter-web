@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"strconv"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -72,6 +73,8 @@ Commands:
   admin demote <nick>   make an admin an ordinary account
   admin quota <nick> <n>  let an account invite n more people
   admin users           list the accounts
+  admin domains         list the custom domains
+  admin verify <host>   verify a custom domain without its DNS record
   migrate               bring the database to this version's schema
   backup <file>         write a copy of the database, while the pod runs
   version               print the version
@@ -315,6 +318,38 @@ func admin(args []string) error {
 			fmt.Fprintf(tw, "%s\t%v\t%s\t%s\n", u.Nick, u.IsAdmin, left, u.CreatedAt.Format("2006-01-02"))
 		}
 		return tw.Flush()
+	case "domains":
+		ds, err := st.AllDomains(ctx)
+		if err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "DOMAIN\tOWNER\tFEED PATH\tVERIFIED")
+		for _, d := range ds {
+			verified := "no"
+			if d.VerifiedAt != 0 {
+				verified = time.UnixMilli(d.VerifiedAt).Format("2006-01-02")
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", d.Host, d.Owner, d.FeedPath, verified)
+		}
+		return tw.Flush()
+	case "verify":
+		host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(fs.Arg(0))), ".")
+		if host == "" {
+			return errors.New("admin verify <host>: which domain? Its owner adds it in their settings first")
+		}
+		d, err := st.DomainByHost(ctx, host)
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("no domain %q: its owner adds it in their settings first", host)
+		} else if err != nil {
+			return err
+		}
+		if d.VerifiedAt == 0 {
+			if err := st.VerifyDomain(ctx, host, time.Now()); err != nil {
+				return err
+			}
+		}
+		fmt.Fprintf(os.Stderr, "%s is verified. It serves its owner's feed now; their feed lists it once they press Verify in their settings, or the pod restarts.\n", host)
 	default:
 		return fmt.Errorf("unknown admin command %q", sub)
 	}

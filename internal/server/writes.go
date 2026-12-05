@@ -191,6 +191,7 @@ func (s *Server) getProfile(w http.ResponseWriter, r *http.Request) {
 	if out.URL == "" {
 		out.URL = f.URL
 	}
+	out.CanImport = s.sync.CanImport(r.Context(), u.ID) == nil
 	s.json(w, http.StatusOK, out)
 }
 

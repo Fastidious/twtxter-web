@@ -51,15 +51,16 @@ func main() {
 	interval := flag.Duration("interval", 30*time.Second, "how often the pod fetches each feed")
 	live := flag.Duration("live", 2*time.Minute, "how often a fixture feed posts a new twt (0: never)")
 	data := flag.String("data", "", "the pod's data folder (default: a fresh temporary one)")
+	hook := flag.String("hook", "", "a publish hook, run after each change to a feed")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	if err := run(log, *listen, *fxAddr, *interval, *live, *data); err != nil {
+	if err := run(log, *listen, *fxAddr, *interval, *live, *data, *hook); err != nil {
 		log.Error("devpod", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger, listen, fxAddr string, interval, live time.Duration, data string) error {
+func run(log *slog.Logger, listen, fxAddr string, interval, live time.Duration, data, hook string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	podURL := "http://" + listen
@@ -84,6 +85,7 @@ func run(log *slog.Logger, listen, fxAddr string, interval, live time.Duration, 
 	cfg := &config.Config{PublicURL: podURL, Listen: listen, DataDir: data, Name: "devpod"}
 	cfg.Fetch.AllowPrivate = []string{"127.0.0.1/32"}
 	cfg.Sync.Interval = config.Duration{Duration: interval}
+	cfg.Publish.Hook = hook
 	if err := cfg.Finish(); err != nil {
 		return err
 	}

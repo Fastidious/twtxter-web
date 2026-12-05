@@ -255,6 +255,31 @@ func (s *Store) Domains(ctx context.Context, userID int64) ([]Domain, error) {
 	return out, rows.Err()
 }
 
+// DomainWithOwner is a domain and the nick of whoever added it.
+type DomainWithOwner struct {
+	Domain
+	Owner string
+}
+
+// AllDomains lists every domain on the pod, for its admin.
+func (s *Store) AllDomains(ctx context.Context) ([]DomainWithOwner, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT d.host, d.user_id, d.feed_path, d.token, d.verified_at, d.created_at, u.nick
+		FROM domains d JOIN users u ON u.id = d.user_id ORDER BY d.host`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DomainWithOwner
+	for rows.Next() {
+		var d DomainWithOwner
+		if err := rows.Scan(&d.Host, &d.UserID, &d.FeedPath, &d.Token, &d.VerifiedAt, &d.CreatedAt, &d.Owner); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 // VerifyDomain marks a host verified.
 func (s *Store) VerifyDomain(ctx context.Context, host string, at time.Time) error {
 	return s.exec1(ctx, "UPDATE domains SET verified_at = ? WHERE host = ? AND verified_at = 0", ms(at), host)

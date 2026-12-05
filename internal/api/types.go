@@ -392,6 +392,9 @@ type Profile struct {
 	// FollowsPublic writes "# follow" lines for whom they follow, and
 	// names them to the feeds they follow when the pod fetches.
 	FollowsPublic bool `json:"followsPublic"`
+	// CanImport: the feed is still empty, so an existing feed can be
+	// imported into it. Read-only.
+	CanImport bool `json:"canImport"`
 }
 
 // Domain is a custom domain that serves the viewer's feed. GET
