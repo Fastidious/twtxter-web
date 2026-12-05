@@ -30,14 +30,15 @@ import (
 
 // Server answers the pod's requests.
 type Server struct {
-	cfg       *config.Config
-	st        *store.Store
-	log       *slog.Logger
-	version   string
-	web       http.Handler
-	limits    *limiter
-	importing sync.Map       // user id: an import is running
-	imports   sync.WaitGroup // running imports
+	cfg         *config.Config
+	st          *store.Store
+	log         *slog.Logger
+	version     string
+	web         http.Handler
+	limits      *limiter
+	uploadLimit uploadLimits
+	importing   sync.Map       // user id: an import is running
+	imports     sync.WaitGroup // running imports
 	// lookupTXT reads DNS TXT records, to verify custom domains.
 	lookupTXT func(ctx context.Context, name string) ([]string, error)
 	now       func() time.Time
@@ -74,6 +75,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 		visits:    visits{open: map[int64]int{}},
 	}
 	s.view = view.New(st, s.imageURL)
+	s.view.Media = cfg.PublicURL + "/media/"
 	s.view.WantPreview = s.wantPreview
 
 	// Every outgoing connection, to feeds and images alike, stays on the
@@ -126,6 +128,7 @@ func (s *Server) Prepare(ctx context.Context) error {
 // Run fetches feeds, and the previews of links in twts, until ctx ends.
 func (s *Server) Run(ctx context.Context) {
 	go s.runPreviews(ctx)
+	go s.sweepUploads(ctx)
 	s.sync.Run(ctx)
 }
 
@@ -154,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 
 	s.reads(mux)
 	s.reading(mux)
+	s.uploads(mux)
 	s.social(mux)
 	s.writes(mux)
 	s.domains(mux)

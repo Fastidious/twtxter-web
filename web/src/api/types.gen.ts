@@ -16,7 +16,7 @@ export type Inline =
   | { t: "mention"; nick: string; url?: string; feedId?: number; handle?: string; ambiguous?: boolean }
   | { t: "tag"; v: string; url?: string }
   | { t: "link"; text: string; href: string; s?: number }
-  | { t: "img"; alt: string; title?: string; src: string; orig: string }
+  | { t: "img"; alt: string; title?: string; src: string; orig: string; width?: number; height?: number }
   | { t: "code"; v: string };
 
 //////////
@@ -721,6 +721,12 @@ export interface Profile {
    * imported into it. Read-only.
    */
   canImport: boolean;
+  /**
+   * Avatar is where the feed's avatar is shown from, "" for none.
+   * Read-only: PUT /api/me/avatar (multipart, one "file", as uploads)
+   * sets it and DELETE removes it; both answer the Profile.
+   */
+  avatar?: string;
 }
 /**
  * Domain is a custom domain that serves the viewer's feed. GET

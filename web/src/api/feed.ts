@@ -7,6 +7,12 @@ import type { Domain, DomainRequest, ImportProgress, ImportRequest, Profile } fr
 
 export const profileQuery = () => queryOptions({ queryKey: ["profile"], queryFn: () => api<Profile>("/api/me/profile") });
 export const putProfile = (p: Profile) => api<Profile>("/api/me/profile", { method: "PUT", json: p });
+export function putAvatar(file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return api<Profile>("/api/me/avatar", { method: "PUT", body: form });
+}
+export const deleteAvatar = () => api<Profile>("/api/me/avatar", { method: "DELETE" });
 
 export const domainsQuery = () =>
   queryOptions({ queryKey: ["domains"], queryFn: () => api<{ items: Domain[] }>("/api/me/domains").then((d) => d.items) });

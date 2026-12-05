@@ -29,6 +29,9 @@ type Presenter struct {
 	Image func(src string) string
 	// WantPreview asks for a link's preview the pod hasn't fetched yet.
 	WantPreview func(url string)
+	// Media is where the pod's uploads are, <public_url>/media/: images
+	// there get their size.
+	Media string
 
 	mu    sync.Mutex
 	names *names
@@ -154,12 +157,17 @@ func (p *Presenter) ref(n *names, v Viewer, f store.Feed) api.FeedRef {
 		Local: f.LocalUserID != 0, Bot: f.Bot(),
 	}
 	if f.Avatar != "" {
-		// The avatar's URL in the query, hashed: a new avatar is a new URL,
-		// so browsers don't keep showing the old one.
-		sum := sha256.Sum256([]byte(f.Avatar))
-		r.Avatar = "/av/" + strconv.FormatInt(f.ID, 10) + "?v=" + hex.EncodeToString(sum[:4])
+		r.Avatar = AvatarPath(f)
 	}
 	return r
+}
+
+// AvatarPath is where a feed's avatar is shown from, on the pod. The
+// avatar's URL is in the query, hashed: a new avatar is a new URL, so
+// browsers don't keep showing the old one.
+func AvatarPath(f store.Feed) string {
+	sum := sha256.Sum256([]byte(f.Avatar))
+	return "/av/" + strconv.FormatInt(f.ID, 10) + "?v=" + hex.EncodeToString(sum[:4])
 }
 
 // mentionRef describes a mentioned feed, known to the pod or not.
@@ -280,12 +288,68 @@ func (p *Presenter) twts(ctx context.Context, v Viewer, ts []store.Twt, withEmbe
 		}
 		out = append(out, tw)
 	}
+	if err := p.imageSizes(ctx, out); err != nil {
+		return nil, err
+	}
 	if withEmbeds {
 		if err := p.embeds(ctx, v, ts, out); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// imageSizes gives the pod's own uploads in twts their width and height.
+func (p *Presenter) imageSizes(ctx context.Context, ts []api.Twt) error {
+	if p.Media == "" {
+		return nil
+	}
+	upload := func(in *api.Inline) string {
+		if in.T != "img" || !strings.HasPrefix(in.Orig, p.Media) {
+			return ""
+		}
+		id, _, _ := strings.Cut(strings.TrimPrefix(in.Orig, p.Media), ".")
+		return id
+	}
+	var ids []string
+	for i := range ts {
+		eachInline(ts[i].Body, func(in *api.Inline) {
+			if id := upload(in); id != "" {
+				ids = append(ids, id)
+			}
+		})
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	sizes, err := p.st.UploadSizes(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range ts {
+		eachInline(ts[i].Body, func(in *api.Inline) {
+			if wh, ok := sizes[upload(in)]; ok {
+				in.Width, in.Height = wh[0], wh[1]
+			}
+		})
+	}
+	return nil
+}
+
+// eachInline calls fn on every inline in blocks, nested ones too.
+func eachInline(blocks []api.Block, fn func(*api.Inline)) {
+	for i := range blocks {
+		b := &blocks[i]
+		for j := range b.C {
+			fn(&b.C[j])
+		}
+		for _, item := range b.Items {
+			for j := range item {
+				fn(&item[j])
+			}
+		}
+		eachInline(b.B, fn)
+	}
 }
 
 // Twt shapes one twt.

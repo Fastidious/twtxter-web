@@ -2,8 +2,12 @@ package pod
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -566,6 +570,52 @@ func (p *Pod) SetURLs(ctx context.Context, userID int64, extra []string) error {
 		}
 		ff.SetField("url", urls...)
 		return Change{Action: "metadata"}, nil
+	})
+	return err
+}
+
+// AvatarFiles are the names an avatar is kept under beside the feed.
+var AvatarFiles = []string{"avatar.jpg", "avatar.png"}
+
+// SetAvatar keeps an avatar beside a person's feed, as avatar.<ext>, and
+// points the feed's "# avatar" at it; with no data it removes both. The
+// address carries a short hash of the image, so readers that keep
+// avatars see a new one as new.
+func (p *Pod) SetAvatar(ctx context.Context, userID int64, data []byte, ext string) error {
+	_, err := p.mutate(ctx, userID, func(o owner, ff *twtxt.FeedFile, _ string) (Change, error) {
+		dir := p.FeedDir(userID)
+		name := ""
+		if data != nil {
+			name = "avatar." + ext
+			if !slices.Contains(AvatarFiles, name) {
+				return Change{}, fmt.Errorf("pod: an avatar can't be a .%s", ext)
+			}
+			if err := save(filepath.Join(dir, name), data); err != nil {
+				return Change{}, err
+			}
+		}
+		var files []string
+		for _, f := range AvatarFiles {
+			if f == name {
+				files = append(files, f)
+				continue
+			}
+			if err := os.Remove(filepath.Join(dir, f)); err == nil {
+				files = append(files, f)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return Change{}, err
+			}
+		}
+		if name == "" {
+			if ff.RemoveFields("avatar", func(string) bool { return true }) == 0 && len(files) == 0 {
+				return Change{}, errUnchanged
+			}
+			return Change{Action: "metadata", Files: files}, nil
+		}
+		sum := sha256.Sum256(data)
+		u := strings.TrimSuffix(o.feed.URL, path.Base(o.feed.URL)) + name + "?v=" + hex.EncodeToString(sum[:4])
+		ff.SetField("avatar", u)
+		return Change{Action: "metadata", Files: files}, nil
 	})
 	return err
 }

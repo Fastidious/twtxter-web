@@ -475,6 +475,10 @@ type Profile struct {
 	// CanImport: the feed is still empty, so an existing feed can be
 	// imported into it. Read-only.
 	CanImport bool `json:"canImport"`
+	// Avatar is where the feed's avatar is shown from, "" for none.
+	// Read-only: PUT /api/me/avatar (multipart, one "file", as uploads)
+	// sets it and DELETE removes it; both answer the Profile.
+	Avatar string `json:"avatar,omitempty"`
 }
 
 // Domain is a custom domain that serves the viewer's feed. GET

@@ -19,6 +19,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/events"
 	"git.mills.io/fastidious/twtxter-web/internal/pod"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/view"
 )
 
 // writes registers posting, editing and the viewer's feed.
@@ -48,10 +49,6 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &req) {
 		return
 	}
-	if len(req.Images) > 0 {
-		s.problem(w, http.StatusUnprocessableEntity, "bad_images", "Images can't be attached yet", "This pod doesn't take uploads yet.")
-		return
-	}
 	v, err := s.who(r)
 	if err != nil {
 		s.fail(w, r, err)
@@ -64,6 +61,15 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", lineSep))
+	images, uploads, why := s.attach(ctx, v.UserID, req.Images)
+	if why != "" {
+		s.problem(w, http.StatusUnprocessableEntity, "bad_images", why, "")
+		return
+	}
+	if len(images) > 0 {
+		// Each image on a line of its own, after the text.
+		text = strings.TrimSpace(strings.Join(append([]string{text}, images...), lineSep))
+	}
 	if text == "" {
 		s.problem(w, http.StatusUnprocessableEntity, "empty_twt", "Write something first", "")
 		return
@@ -95,6 +101,9 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if err := s.st.UseUploads(ctx, uploads, s.now().UnixMilli()); err != nil {
+		s.log.Warn("uploads", "err", err)
 	}
 	if v, err = s.who(r); err != nil {
 		s.fail(w, r, err)
@@ -178,11 +187,18 @@ func (s *Server) releaseHold(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getProfile(w http.ResponseWriter, r *http.Request) {
-	u := viewer(r)
-	f, err := s.ownFeed(r.Context(), *u)
+	out, err := s.profile(r.Context(), *viewer(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	s.json(w, http.StatusOK, out)
+}
+
+func (s *Server) profile(ctx context.Context, u store.User) (api.Profile, error) {
+	f, err := s.ownFeed(ctx, u)
+	if err != nil {
+		return api.Profile{}, err
 	}
 	out := api.Profile{Description: f.Description, Links: []api.Link{}, FollowsPublic: u.FollowsPublic, URL: f.HashURL}
 	for _, l := range f.Links {
@@ -191,8 +207,11 @@ func (s *Server) getProfile(w http.ResponseWriter, r *http.Request) {
 	if out.URL == "" {
 		out.URL = f.URL
 	}
-	out.CanImport = s.sync.CanImport(r.Context(), u.ID) == nil
-	s.json(w, http.StatusOK, out)
+	if f.Avatar != "" {
+		out.Avatar = view.AvatarPath(f)
+	}
+	out.CanImport = s.sync.CanImport(ctx, u.ID) == nil
+	return out, nil
 }
 
 func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
@@ -280,7 +299,7 @@ func (s *Server) TwtsGone(ctx context.Context, feed store.Feed, hashes []string)
 
 // feedFile matches what the pod serves of a person's feed: the feed, its
 // archives and its avatar.
-var feedFile = regexp.MustCompile(`^/~([a-z0-9_]+)/([a-z0-9][a-z0-9_.-]*\.(?:txt|png))$`)
+var feedFile = regexp.MustCompile(`^/~([a-z0-9_]+)/([a-z0-9][a-z0-9_.-]*\.(?:txt|png|jpg))$`)
 
 // serveFeedFile serves /~nick/twtxt.txt and the files beside it. It's
 // public: a feed is for anyone to read.
@@ -331,9 +350,12 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, path string) 
 	}
 	h := w.Header()
 	h.Set("ETag", `"`+hex.EncodeToString(sum.Sum(nil)[:16])+`"`)
-	if strings.HasSuffix(path, ".txt") {
+	switch filepath.Ext(path) {
+	case ".txt":
 		h.Set("Content-Type", "text/plain; charset=utf-8")
-	} else {
+	case ".jpg":
+		h.Set("Content-Type", "image/jpeg")
+	default:
 		h.Set("Content-Type", "image/png")
 	}
 	h.Set("Cache-Control", "no-cache")

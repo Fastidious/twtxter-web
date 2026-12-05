@@ -5,7 +5,7 @@
 //   make dev-mock                     then  node scripts/suite.mjs http://127.0.0.1:5179
 //   make web && make devpod           then  node scripts/suite.mjs http://127.0.0.1:8080
 // SUITE_NICK and SUITE_PASSWORD sign in where the app asks (the real pod).
-import { dark, launch, sleep } from "./cdp.mjs";
+import { dark, launch, pasteImage, sleep } from "./cdp.mjs";
 
 const [app = "http://127.0.0.1:5179", out = "./shots"] = process.argv.slice(2);
 const nick = process.env.SUITE_NICK ?? "ada";
@@ -216,6 +216,23 @@ await b.key("n");
 await compose(`A twt from the suite ${stamp}`);
 check("posting puts the twt at the top of the timeline", await until(`document.querySelector("main article[data-hash]")?.innerText.includes("A twt from the suite ${stamp}")`));
 
+// An image, pasted into the composer: uploaded, posted, and holding its
+// shape in the list before it loads.
+await b.go("/", { ...dark, extra: { holdSeconds: 0 } });
+await b.key("n");
+await until(`!!document.querySelector("[role=dialog] textarea")`);
+await evaluate(`document.querySelector("[role=dialog] textarea").focus(); true`);
+await evaluate(pasteImage(1200, 800));
+await fillArea("[role=dialog] textarea", `An image from the suite ${stamp}`);
+// The thumbnail is there, at full strength once its upload is done.
+await until(`!!document.querySelector("[role=dialog] img.object-cover:not(.opacity-50)") && !document.querySelector('[role=dialog] [role=progressbar]')`, 15000);
+await click(dialogButton("Post"));
+const shaped = `(() => {
+  const img = ${articleWith(`An image from the suite ${stamp}`)}?.querySelector("button > img");
+  return !!img && img.parentElement.style.aspectRatio === "1200 / 800";
+})()`;
+check("a pasted image posts, holding its shape", await until(shaped, 15000));
+
 await putSettings({ holdSeconds: 60 });
 await b.go("/", { ...dark, extra: { holdSeconds: 60 } });
 await b.key("n");
@@ -239,6 +256,25 @@ check("a reply joins the thread", replying && (await until(`document.querySelect
 await b.go("/settings", dark);
 const address = await evaluate(`[...document.querySelectorAll("main h2")].some((h) => h.textContent === "Your feed") && document.querySelector("main code")?.textContent`);
 check("settings show the feed's address", /\/twtxt\.txt$/.test(address ?? ""), address);
+// An avatar, uploaded from settings, shows in the rail; then it's removed.
+const setFile = (selector, expr) =>
+  evaluate(`(async () => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    if (!input) return false;
+    const dt = new DataTransfer(); dt.items.add(await ${expr});
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+const drawn = `new Promise((r) => { const c = document.createElement("canvas"); c.width = 300; c.height = 200;
+  const g = c.getContext("2d"); g.fillStyle = "hsl(30 70% 55%)"; g.fillRect(0, 0, 300, 200); g.fillStyle = "#222"; g.fillRect(120, 60, 60, 80);
+  c.toBlob((b) => r(new File([b], "me.png", { type: "image/png" })), "image/png"); })`;
+const avatarInput = 'main input[type=file][accept*="image/png"]';
+await setFile(avatarInput, drawn);
+const railAvatar = `[...document.querySelectorAll("button[aria-haspopup] img")].find((i) => i.closest("button").textContent.includes(${JSON.stringify(nick)}))?.getAttribute("src") ?? ""`;
+check("an avatar uploads from settings", await until(toastSays("/Avatar saved/")) && (await until(`["/av/", "blob:"].some((p) => (${railAvatar}).startsWith(p))`)));
+await click(`[...document.querySelectorAll("main button")].find((x) => x.textContent.trim() === "Remove" && x.closest("div")?.querySelector("input[type=file]"))`);
+check("and is removed", await until(toastSays("/Avatar removed/")));
 await fillArea("#profile-description", `Described by the suite ${stamp}`);
 await click(`[...document.querySelectorAll("main button")].find((x) => x.textContent.trim() === "Save profile")`);
 check("the profile saves", await until(toastSays("/Profile saved/")));

@@ -25,5 +25,5 @@ packages:
         | { t: "mention"; nick: string; url?: string; feedId?: number; handle?: string; ambiguous?: boolean }
         | { t: "tag"; v: string; url?: string }
         | { t: "link"; text: string; href: string; s?: number }
-        | { t: "img"; alt: string; title?: string; src: string; orig: string }
+        | { t: "img"; alt: string; title?: string; src: string; orig: string; width?: number; height?: number }
         | { t: "code"; v: string };

@@ -12,6 +12,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/auth"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/view"
 	"git.mills.io/fastidious/twtxter/avatar"
 	"git.mills.io/fastidious/twtxter/twtxt"
 )
@@ -20,16 +21,20 @@ func (s *Server) pod() api.Pod {
 	return api.Pod{Name: s.cfg.Name, URL: s.cfg.PublicURL, Version: s.version}
 }
 
-func (s *Server) apiUser(u store.User, feedID int64) *api.User {
+func (s *Server) apiUser(u store.User, own store.Feed) *api.User {
 	url := s.feedURL(u.Nick)
 	quota := u.InviteQuota
 	if u.IsAdmin {
 		quota = -1
 	}
-	return &api.User{
+	out := &api.User{
 		ID: u.ID, Nick: u.Nick, IsAdmin: u.IsAdmin, InviteQuota: quota,
-		Feed: api.FeedRef{ID: feedID, URL: url, Nick: u.Nick, Handle: s.cfg.Public.Host, ColorSeed: avatar.Seed(url), Sub: "own", Local: true},
+		Feed: api.FeedRef{ID: own.ID, URL: url, Nick: u.Nick, Handle: s.cfg.Public.Host, ColorSeed: avatar.Seed(url), Sub: "own", Local: true},
 	}
+	if own.Avatar != "" {
+		out.Feed.Avatar = view.AvatarPath(own)
+	}
+	return out
 }
 
 // ownFeed is the user's feed, which the pod serves (and which every
@@ -76,7 +81,7 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, status int
 			s.fail(w, r, err)
 			return
 		}
-		out.User, out.Settings = s.apiUser(fresh, own.ID), &set
+		out.User, out.Settings = s.apiUser(fresh, own), &set
 	} else {
 		n, err := s.st.CountUsers(r.Context())
 		if err != nil {

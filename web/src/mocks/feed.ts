@@ -1,5 +1,6 @@
 import { delay, HttpResponse, http } from "msw";
 import type { Domain, DomainRequest, ImportProgress, ImportRequest, Problem, Profile } from "@/api/types.gen";
+import { IMAGE_TYPES } from "@/lib/attach";
 import { db } from "./db";
 
 /*
@@ -24,6 +25,7 @@ const profile = (): Profile => ({
   links: db.me.links ?? [],
   followsPublic: true,
   canImport: newFeed && !imported,
+  avatar: db.me.avatar || undefined,
 });
 
 let followsPublic = true;
@@ -42,6 +44,19 @@ export const feedHandlers = [
     db.me.description = p.description.trim() || undefined;
     db.me.links = p.links.filter((l) => l.url.trim());
     followsPublic = p.followsPublic;
+    return HttpResponse.json({ ...profile(), followsPublic });
+  }),
+
+  http.put("/api/me/avatar", async ({ request }) => {
+    const file = (await request.formData()).get("file");
+    if (!(file instanceof File)) return problem(400, "no_file", "Choose an image to upload");
+    if (!IMAGE_TYPES.includes(file.type)) return problem(415, "unsupported_type", "Only JPEG, PNG, GIF and WebP images can be uploaded.");
+    await delay(500);
+    db.setAvatar(file);
+    return HttpResponse.json({ ...profile(), followsPublic });
+  }),
+  http.delete("/api/me/avatar", () => {
+    db.setAvatar(null);
     return HttpResponse.json({ ...profile(), followsPublic });
   }),
 

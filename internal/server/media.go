@@ -77,6 +77,9 @@ func (s *Server) imageURL(src string) string {
 	if strings.HasPrefix(src, "/") || src == "" {
 		return src
 	}
+	if p, ok := strings.CutPrefix(src, s.cfg.PublicURL+"/media/"); ok && mediaName.MatchString(p) {
+		return "/media/" + p // the pod's own upload, served as it is
+	}
 	return "/img?u=" + url.QueryEscape(src) + "&s=" + s.sign(src)
 }
 
@@ -103,6 +106,9 @@ func (s *Server) avatar(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.Avatar == "" {
 		http.NotFound(w, r)
+		return
+	}
+	if s.localAvatar(w, r, f) {
 		return
 	}
 	s.serveImage(w, r, "av:"+f.Avatar, f.Avatar, square, 1024)

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { type Block, type Inline, StyleBold, StyleItalic, StyleStrike } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { Dialog } from "../ui/primitives";
@@ -118,6 +118,19 @@ function renderInline(i: Inline, key: number): ReactNode {
 
 type Img = Extract<Inline, { t: "img" }>;
 
+/** The tallest a lone image stands in a list. */
+const ONE_MAX_HEIGHT = 420;
+
+/**
+ * A lone image whose size the pod knows keeps its own shape, up to
+ * ONE_MAX_HEIGHT tall, and holds that space before it loads. Without a
+ * size it fills a fixed box instead, cropped, so the list never moves.
+ */
+function oneImage(img: Img): CSSProperties | undefined {
+  if (!img.width || !img.height) return undefined;
+  return { aspectRatio: `${img.width} / ${img.height}`, width: `min(100%, ${Math.round((ONE_MAX_HEIGHT * img.width) / img.height)}px)` };
+}
+
 function Images({ images }: { images: Img[] }) {
   const [open, setOpen] = useState<Img | null>(null);
   const n = images.length;
@@ -129,6 +142,7 @@ function Images({ images }: { images: Img[] }) {
         <button
           key={img.src}
           type="button"
+          style={n === 1 ? oneImage(img) : undefined}
           // Named by the image's alt when it has one.
           aria-label={img.alt ? undefined : n > 1 ? `Image ${i + 1} of ${n}, not described` : "Image, not described"}
           onClick={(e) => {
@@ -138,17 +152,17 @@ function Images({ images }: { images: Img[] }) {
           className={cn(
             "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line bg-surface-2 text-left",
             n === 3 && i === 0 && "row-span-2",
+            n === 1 && !(img.width && img.height) && "aspect-[16/10] w-full",
           )}
         >
           <img
             src={img.src}
             alt={img.alt}
+            width={img.width}
+            height={img.height}
             loading="lazy"
             decoding="async"
-            className={cn(
-              "w-full object-cover transition-transform duration-500 group-hover/img:scale-[1.015]",
-              n === 1 ? "max-h-[420px]" : "absolute inset-0 h-full",
-            )}
+            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover/img:scale-[1.015]"
           />
           {img.alt && (
             <span className="absolute bottom-2 left-2 rounded-[5px] bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/85 opacity-0 transition-opacity group-hover/img:opacity-100">

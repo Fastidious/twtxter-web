@@ -1,4 +1,5 @@
 import type {
+  Block,
   Card,
   Conversation,
   Counts,
@@ -8,6 +9,7 @@ import type {
   FilterRequest,
   FollowItem,
   FollowRequest,
+  Inline,
   Mutes,
   Page,
   PostRequest,
@@ -364,7 +366,7 @@ export class MockDB {
   write(raw: string, body: string, opts: { parent?: string; root?: string; to?: FeedRef[]; at?: number; feed?: Feed }) {
     const feed = opts.feed ?? this.me;
     const own = feed.id === this.me.id;
-    const blocks = toBlocks(body, this.resolve);
+    const blocks = this.sized(toBlocks(body, this.resolve));
     const hash = randomHash();
     const at = opts.at ?? Date.now();
     const t: MockTwt = {
@@ -414,6 +416,30 @@ export class MockDB {
     const u = { id, url, type: ext === "jpg" ? "image/jpeg" : `image/${ext}`, width, height };
     this.uploads.set(id, { ...u, blob: file });
     return u;
+  }
+
+  /** Gives the pod's own uploads in blocks their size, as the pod does. */
+  private sized(blocks: Block[]): Block[] {
+    const bySrc = new Map([...this.uploads.values()].map((u) => [u.url, u]));
+    const each = (ins: Inline[]) => {
+      for (const i of ins) {
+        const u = i.t === "img" ? bySrc.get(i.orig) : undefined;
+        if (u && i.t === "img") Object.assign(i, { width: u.width, height: u.height });
+      }
+    };
+    for (const b of blocks) {
+      if (b.t === "p") each(b.c);
+      if (b.t === "ul") for (const it of b.items) each(it);
+      if (b.t === "quote") this.sized(b.b);
+    }
+    return blocks;
+  }
+
+  /** Sets or removes the viewer's avatar: on their feed and in the session. */
+  setAvatar(file: File | null) {
+    const url = file ? URL.createObjectURL(file) : "";
+    this.me.avatar = url;
+    this.snap.user.feed.avatar = url;
   }
 
   media(name: string): (Upload & { blob: Blob }) | undefined {
@@ -472,7 +498,7 @@ export class MockDB {
     const body = this.expandMentions(text).replace(/\r?\n/g, LS);
     const prefix = t.raw.slice(0, t.raw.length - (t.raw.split(") ").at(-1)?.length ?? 0));
     t.raw = t.parent ? prefix + body : body;
-    t.body = toBlocks(body, this.resolve);
+    t.body = this.sized(toBlocks(body, this.resolve));
     t.snippet = snippetOf(t.body.filter((b) => b.t !== "quote"));
     if (t.state.held) {
       this.holdUntil = Date.now() + this.settings.holdSeconds * 1000;

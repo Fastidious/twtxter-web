@@ -5,18 +5,23 @@ import { toast } from "sonner";
 import { formErrors } from "@/api/account";
 import {
   addDomain,
+  deleteAvatar,
   deleteDomain,
   domainsQuery,
   profileQuery,
+  putAvatar,
   putProfile,
   setImportProgress,
   startImport,
   useImportProgress,
   verifyDomain,
 } from "@/api/feed";
+import { sessionQuery } from "@/api/queries";
 import type { Domain, ImportProgress, Link, Profile } from "@/api/types.gen";
+import { IMAGE_TYPES, rejectReason } from "@/lib/attach";
 import { cn } from "@/lib/cn";
 import { FormError, TextField } from "../auth/AuthPage";
+import { Avatar } from "../twt/Avatar";
 import { Button, Dialog, IconButton, Spinner, Switch } from "../ui/primitives";
 import { Field } from "./Field";
 
@@ -29,11 +34,82 @@ export function YourFeedSettings() {
       <Field label="Address" hint="Where twtxt clients follow you. It's part of every twt's hash, so it never changes.">
         {p ? <CopyText text={p.url} label="Feed address" /> : <Spinner />}
       </Field>
+      {p && <AvatarField profile={p} />}
       {p && <ProfileForm profile={p} />}
       {p && <FollowsPublic profile={p} />}
       <Domains />
       {p && <Import canImport={p.canImport} />}
     </>
+  );
+}
+
+/** The feed's avatar: uploaded, cropped square by the pod, or none. */
+function AvatarField({ profile }: { profile: Profile }) {
+  const qc = useQueryClient();
+  const me = useQuery(sessionQuery()).data?.user?.feed;
+  const done = (p: Profile) => {
+    qc.setQueryData(["profile"], p);
+    // The avatar shows in the rail, on every twt and on the feed's page.
+    void qc.invalidateQueries();
+  };
+  const set = useMutation({
+    mutationFn: putAvatar,
+    onSuccess: (p) => {
+      done(p);
+      toast("Avatar saved");
+    },
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't save that image. Try another."),
+  });
+  const remove = useMutation({
+    mutationFn: deleteAvatar,
+    onSuccess: (p) => {
+      done(p);
+      toast("Avatar removed");
+    },
+    onError: () => toast.error("Couldn't remove it. Try again."),
+  });
+  const busy = set.isPending || remove.isPending;
+  return (
+    <Field label="Avatar" hint="A square image works best: the pod crops it to its middle. It's part of your feed, for every reader.">
+      <div className="flex items-center gap-3">
+        {me && <Avatar feed={{ ...me, avatar: profile.avatar ?? "" }} size={48} />}
+        <label
+          className={cn(
+            "tap inline-flex h-9 cursor-pointer items-center gap-2 rounded-[8px] border border-line-strong px-3.5 text-small font-medium text-fg transition-colors hover:bg-surface-2 focus-within:outline-2 focus-within:outline-accent",
+            busy && "pointer-events-none opacity-60",
+          )}
+        >
+          {/* The same width uploading or not, so nothing moves. */}
+          <span className="grid">
+            <span className={cn("col-start-1 row-start-1", set.isPending && "invisible")}>
+              {profile.avatar ? "Change" : "Upload image"}
+            </span>
+            <span className={cn("col-start-1 row-start-1 inline-flex items-center justify-center", !set.isPending && "invisible")}>
+              <Spinner />
+            </span>
+          </span>
+          <input
+            type="file"
+            accept={IMAGE_TYPES.join(",")}
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              const why = rejectReason(f);
+              if (why) toast.error(why);
+              else set.mutate(f);
+            }}
+          />
+        </label>
+        {profile.avatar && (
+          <Button size="sm" variant="quiet" onClick={() => remove.mutate()} disabled={busy}>
+            Remove
+          </Button>
+        )}
+      </div>
+    </Field>
   );
 }
 

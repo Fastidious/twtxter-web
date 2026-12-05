@@ -32,7 +32,7 @@ type Block struct {
 //	mention  Nick, URL, FeedID, Handle, Ambiguous
 //	tag      V (without #), URL
 //	link     Text, Href, S
-//	img      Alt, Title, Src (proxied), Orig (as written)
+//	img      Alt, Title, Src (proxied), Orig (as written), Width, Height
 //	code     V
 type Inline struct {
 	T         string `json:"t"`
@@ -49,4 +49,8 @@ type Inline struct {
 	Title     string `json:"title,omitempty"`
 	Src       string `json:"src,omitempty"`
 	Orig      string `json:"orig,omitempty"`
+	// Width and Height of an image, when the pod knows them (its own
+	// uploads), so the image keeps its space before it loads.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
 }

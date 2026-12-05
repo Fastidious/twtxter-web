@@ -292,4 +292,4 @@ func (s *Server) withDomains(next http.Handler) http.Handler {
 }
 
 // siblingFile is a file served beside a feed: an archive or the avatar.
-var siblingFile = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*\.(?:txt|png)$`)
+var siblingFile = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*\.(?:txt|png|jpg)$`)

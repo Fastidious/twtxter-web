@@ -44,6 +44,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // The browser scripts keep Chrome's profile and screenshots in shots/:
+    // a file Chrome writes there must not reload the page under test.
+    watch: { ignored: ["**/shots/**", "**/dist-prototype/**"] },
     proxy: mock ? undefined : Object.fromEntries(proxied.map((p) => [p, { target: backend, changeOrigin: false }])),
   },
   build: {
