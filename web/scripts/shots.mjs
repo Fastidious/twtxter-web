@@ -2,7 +2,7 @@
 // Until the Playwright suite lands (M3):
 //   npm run dev:mock -- --port 5179   (in another terminal)
 //   node scripts/shots.mjs http://127.0.0.1:5179 shots [only-these-names...]
-import { dark, launch, light, sleep } from "./cdp.mjs";
+import { dark, launch, light, pasteImage, sleep } from "./cdp.mjs";
 
 const [app = "http://127.0.0.1:5179", out = "./shots", ...only] = process.argv.slice(2);
 const b = await launch(app, out);
@@ -28,6 +28,35 @@ const scenes = {
     await sleep(900);
     const after = await evaluate("Math.round(scrollY)");
     console.log(`scrollY before ${before}, opened ${inThread}, after back ${after}`);
+  },
+  "1440-composer-images-dark": async () => {
+    await size(1440, 900);
+    await go("/?scenario=quiet", dark);
+    await key("n");
+    await sleep(400);
+    await evaluate(pasteImage(1600, 1000, 210));
+    await evaluate(pasteImage(900, 1200, 330));
+    await sleep(2000);
+  },
+  "390-composer-images-light": async () => {
+    await size(390, 844, true);
+    await go("/?scenario=quiet", light);
+    await key("n");
+    await sleep(400);
+    await evaluate(pasteImage(1200, 900, 20));
+    await sleep(2000);
+  },
+  "1440-pill-dark": async () => {
+    await size(1440, 900);
+    await go("/", dark);
+    await evaluate("scrollTo(0, 700); __twtxterMock.arrive(); __twtxterMock.arrive(); __twtxterMock.arrive(); true");
+    await sleep(900);
+  },
+  "390-pill-light": async () => {
+    await size(390, 844, true);
+    await go("/", light);
+    await evaluate("scrollTo(0, 500); __twtxterMock.arrive(); true");
+    await sleep(900);
   },
   "1440-timeline-light": async () => { await size(1440, 900); await go("/", light); await setLook(light); },
   "1440-thread-light": async () => { await size(1440, 900); await go("/t/y5jmkzfyn23a", light); await sleep(600); },

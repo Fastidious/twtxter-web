@@ -120,9 +120,12 @@ type Img = Extract<Inline, { t: "img" }>;
 
 function Images({ images }: { images: Img[] }) {
   const [open, setOpen] = useState<Img | null>(null);
+  const n = images.length;
+  // Two to four share a box of fixed shape, each filling its cell; three
+  // put the first one tall on the left.
   return (
-    <div className={cn("mt-2.5 grid gap-1.5", images.length > 1 && "grid-cols-2")}>
-      {images.map((img) => (
+    <div className={cn("mt-2.5 grid gap-1.5", n === 2 && "aspect-[2/1] grid-cols-2", n > 2 && "aspect-[3/2] grid-cols-2 grid-rows-2")}>
+      {images.map((img, i) => (
         <button
           key={img.src}
           type="button"
@@ -130,14 +133,20 @@ function Images({ images }: { images: Img[] }) {
             e.stopPropagation();
             setOpen(img);
           }}
-          className="group/img relative block overflow-hidden rounded-[10px] border border-line bg-surface-2 text-left"
+          className={cn(
+            "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line bg-surface-2 text-left",
+            n === 3 && i === 0 && "row-span-2",
+          )}
         >
           <img
             src={img.src}
             alt={img.alt}
             loading="lazy"
             decoding="async"
-            className="max-h-[420px] w-full object-cover transition-transform duration-500 group-hover/img:scale-[1.015]"
+            className={cn(
+              "w-full object-cover transition-transform duration-500 group-hover/img:scale-[1.015]",
+              n === 1 ? "max-h-[420px]" : "absolute inset-0 h-full",
+            )}
           />
           {img.alt && (
             <span className="absolute bottom-2 left-2 rounded-[5px] bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/85 opacity-0 transition-opacity group-hover/img:opacity-100">

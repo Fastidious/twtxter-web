@@ -426,7 +426,57 @@ export interface PostRequest {
    * trimmed; empty drops it.
    */
   quote?: string;
+  /**
+   * Images are the author's uploads to append to the text, in order.
+   */
+  images?: PostImage[];
 }
+/**
+ * PostImage attaches an upload to a twt. The pod appends each image to the
+ * text on a line of its own, as ![Alt](URL), after checking the upload is
+ * the author's. At most MaxImagesPerTwt; 422 bad_images otherwise.
+ */
+export interface PostImage {
+  uploadId: string;
+  /**
+   * Alt describes the image for people who can't see it, and it's what
+   * plain-text readers show. Whitespace collapses to single spaces, square
+   * brackets become parentheses, and it's cut at MaxImageAltRunes.
+   */
+  alt?: string;
+}
+/**
+ * Upload is an image stored on the pod, ready to attach to a twt.
+ * POST /api/uploads takes multipart/form-data with one "file": a JPEG, PNG,
+ * GIF or WebP of at most MaxUploadBytes. The pod applies the EXIF
+ * orientation, strips metadata, re-encodes it, and serves it at URL.
+ * Errors: 413 too_large, 415 unsupported_type.
+ */
+export interface Upload {
+  id: string;
+  /**
+   * URL is absolute, on this pod: <public_url>/media/<id>.<ext>.
+   */
+  url: string;
+  /**
+   * Type is the stored type: image/jpeg, image/png or image/gif.
+   */
+  type: string;
+  width: number /* int */;
+  height: number /* int */;
+}
+/**
+ * Upload limits, shared with the web client.
+ */
+export const MaxUploadBytes = 10 << 20;
+/**
+ * Upload limits, shared with the web client.
+ */
+export const MaxImagesPerTwt = 4;
+/**
+ * Upload limits, shared with the web client.
+ */
+export const MaxImageAltRunes = 1000;
 /**
  * EditRequest replaces the text of one of the viewer's twts.
  */

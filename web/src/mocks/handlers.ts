@@ -1,5 +1,6 @@
 import { delay, HttpResponse, http, sse } from "msw";
 import type { EditRequest, FollowRequest, PostRequest, Problem, Session, Settings } from "@/api/types.gen";
+import { IMAGE_TYPES, MaxUploadBytes } from "@/lib/attach";
 import { db } from "./db";
 
 /**
@@ -78,8 +79,24 @@ export const handlers = [
   http.post("/api/twts", async ({ request }) => {
     await wait();
     const req = (await request.json()) as PostRequest;
-    if (!req.text.trim()) return problem(422, "empty_twt", "Write something first");
+    if (!req.text.trim() && !req.images?.length) return problem(422, "empty_twt", "Write something first");
+    const images = db.imageLines(req);
+    if (typeof images === "string") return problem(422, "bad_images", images);
     return HttpResponse.json(db.post(req), { status: 201 });
+  }),
+  http.post("/api/uploads", async ({ request }) => {
+    const file = (await request.formData()).get("file");
+    if (!(file instanceof File)) return problem(400, "no_file", "Choose an image to upload");
+    if (!IMAGE_TYPES.includes(file.type)) return problem(415, "unsupported_type", "Only JPEG, PNG, GIF and WebP images can be uploaded");
+    if (file.size > MaxUploadBytes) return problem(413, "too_large", "Images can be up to 10 MB");
+    // Roughly what a home connection and a re-encode take; ?scenario=slow for a phone.
+    await delay(slow() ? 2500 : 300 + Math.min(file.size / 4000, 1200));
+    return HttpResponse.json(await db.upload(file), { status: 201 });
+  }),
+  http.get("/media/:name", ({ params }) => {
+    const u = db.media(String(params.name));
+    if (!u) return notFound();
+    return new HttpResponse(u.blob, { headers: { "Content-Type": u.blob.type, "Cache-Control": "public, max-age=31536000, immutable" } });
   }),
   http.patch("/api/twts/:hash", async ({ params, request }) => {
     const { text } = (await request.json()) as EditRequest;
@@ -165,6 +182,9 @@ export const handlers = [
     client.send({ event: "counts", data: db.counts() } as never);
   }),
 ];
+
+// For scripted checks (scripts/keys.mjs): bring a twt in on demand.
+Object.assign(globalThis, { __twtxterMock: { arrive: () => db.arrive()?.hash } });
 
 // Twts trickle in while the prototype is open: one timer for all
 // connections.

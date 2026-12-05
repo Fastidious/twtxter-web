@@ -9,6 +9,19 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const dark = { theme: "twtxter", mode: "dark" };
 export const light = { theme: "twtxter", mode: "light" };
 
+/** An expression that pastes a drawn image into whatever has focus. */
+export const pasteImage = (w = 1200, h = 800, hue = 210) => `(async () => {
+  const c = document.createElement("canvas"); c.width = ${w}; c.height = ${h};
+  const g = c.getContext("2d");
+  const grad = g.createLinearGradient(0, 0, 0, ${h});
+  grad.addColorStop(0, "hsl(${hue} 65% 62%)"); grad.addColorStop(1, "hsl(${hue + 40} 60% 28%)");
+  g.fillStyle = grad; g.fillRect(0, 0, ${w}, ${h});
+  const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+  const dt = new DataTransfer(); dt.items.add(new File([blob], "pasted.png", { type: "image/png" }));
+  document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  return true;
+})()`;
+
 export async function launch(app, out, port = 9333) {
   const chromePath = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   mkdirSync(out, { recursive: true });
@@ -78,7 +91,8 @@ export async function launch(app, out, port = 9333) {
     async go(path, look = dark) {
       await send("Page.navigate", { url: `${app}/` });
       await sleep(600);
-      await evaluate(`localStorage.setItem("twtxter.look", ${JSON.stringify(JSON.stringify(look))});
+      // Drafts (sessionStorage) would carry from one scene into the next.
+      await evaluate(`sessionStorage.clear(); localStorage.setItem("twtxter.look", ${JSON.stringify(JSON.stringify(look))});
         localStorage.setItem("twtxter.mock.settings", ${JSON.stringify(JSON.stringify({ ...look, ...(look.extra ?? {}) }))}); true`);
       await send("Page.navigate", { url: app + path });
       await b.settle();

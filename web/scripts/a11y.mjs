@@ -6,7 +6,7 @@
 //   node scripts/a11y.mjs http://127.0.0.1:5179 shots [theme[:mode]...]
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { launch, sleep } from "./cdp.mjs";
+import { launch, pasteImage, sleep } from "./cdp.mjs";
 
 const [app = "http://127.0.0.1:5179", out = "./shots", ...only] = process.argv.slice(2);
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -53,7 +53,7 @@ const run = `(async () => {
   }));
 })()`;
 
-const b = await launch(app, out);
+const b = await launch(app, out, 9335); // its own port, so it can run beside the others
 // rule -> key -> { count, where:Set, sample }
 const found = new Map();
 const note = (look, where, v) => {
@@ -86,6 +86,13 @@ try {
       await sleep(500);
       for (const v of await b.evaluate(run)) note(name, label, v);
     }
+    // The composer with an image attached, uploaded and undescribed.
+    await b.go("/", look);
+    await b.key("n");
+    await sleep(400);
+    await b.evaluate(pasteImage());
+    await sleep(2000);
+    for (const v of await b.evaluate(run)) note(name, "composer+image", v);
     // Phones: the bottom tabs and the docked reply bar.
     await b.size(390, 844, true);
     for (const r of ["/", "/t/y5jmkzfyn23a"]) {

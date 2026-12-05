@@ -90,6 +90,42 @@ try {
   }, (s) => (s.path === "/mentions" ? null : "palette did not navigate"));
   await step("2 goes to a view by number", () => key("2"), (s) => (s.path !== "/mentions" || s.focus ? null : "no change"));
   await step("1 back to the timeline", () => key("1"), (s) => (s.path === "/" ? null : "did not go home"));
+  // Live twts: the list mustn't jump; the pill counts them, a live region
+  // says so, and "." brings them in from the top.
+  await b.go("/", dark);
+  await evaluate("scrollTo(0, 900); true");
+  await sleep(500);
+  const firstBefore = await evaluate(`document.querySelector("main article")?.dataset.hash`);
+  const anchor = await evaluate(`(() => { const a = [...document.querySelectorAll("main article")].find((e) => e.getBoundingClientRect().top > 80); return { hash: a.dataset.hash, top: Math.round(a.getBoundingClientRect().top) }; })()`);
+  const pillText = `[...document.querySelectorAll("main button")].find((x) => /new twts?$/.test(x.textContent.trim()))?.textContent.trim() ?? null`;
+  let live = {};
+  await step(
+    "twts arrive while scrolled down",
+    async () => {
+      await evaluate("__twtxterMock.arrive(); true");
+      await sleep(300);
+      await evaluate("__twtxterMock.arrive(); true");
+      await sleep(900);
+      live = await evaluate(`({ top: Math.round(document.querySelector('main article[data-hash="${anchor.hash}"]').getBoundingClientRect().top), pill: ${pillText}, said: document.querySelector('[aria-live="polite"]')?.textContent ?? "" })`);
+    },
+    () =>
+      !/^[2-9] new twts$/.test(live.pill ?? "")
+        ? `pill says ${live.pill}`
+        : Math.abs(live.top - anchor.top) > 1
+          ? `the list jumped ${live.top - anchor.top}px`
+          : live.said !== live.pill
+            ? `screen readers hear "${live.said}"`
+            : null,
+  );
+  await step(
+    ". shows them, from the top",
+    async () => {
+      await key(".");
+      await sleep(1500);
+      live = await evaluate(`({ y: Math.round(scrollY), pill: ${pillText}, first: document.querySelector("main article")?.dataset.hash })`);
+    },
+    () => (live.y > 5 ? `not at the top (${live.y})` : live.pill ? "pill still there" : live.first === firstBefore ? "list not refreshed" : null),
+  );
   await step("/ goes to search", () => key("/"), (s) => (s.path.startsWith("/search") && s.focus.startsWith("input") ? null : "search input not focused"));
 } finally {
   b.close();

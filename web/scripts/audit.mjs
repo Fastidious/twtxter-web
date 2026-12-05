@@ -66,7 +66,7 @@ const probe = `(() => {
   return { issues: [...new Set(out)].slice(0, 8), small: [...new Set(small)].slice(0, 12), coarse: matchMedia("(pointer: coarse)").matches };
 })()`;
 
-const b = await launch(app, out);
+const b = await launch(app, out, 9336); // its own port, so it can run beside the others
 const found = new Map();
 const smallSeen = new Map();
 try {

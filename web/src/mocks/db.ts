@@ -14,7 +14,9 @@ import type {
   Thread,
   ThreadNode,
   Twt,
+  Upload,
 } from "@/api/types.gen";
+import { imageLine, MaxImagesPerTwt } from "@/lib/attach";
 import snapshotJson from "./data/snapshot.json";
 import { LS, snippetOf, toBlocks } from "./tokenize";
 import type { MockTwt, Snapshot } from "./types";
@@ -72,6 +74,8 @@ export class MockDB {
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<(e: MockEvent) => void>();
   private nextFeedId = 1000;
+  // Uploads live in memory, as blobs served at /media/<id>.<ext>.
+  private uploads = new Map<string, Upload & { blob: Blob }>();
 
   constructor() {
     this.snap = hydrate();
@@ -358,6 +362,33 @@ export class MockDB {
     return t;
   }
 
+  async upload(file: File): Promise<Upload> {
+    const { width, height } = await createImageBitmap(file).catch(() => ({ width: 0, height: 0 }));
+    // The pod re-encodes WebP as JPEG (Go has no WebP encoder).
+    const ext = file.type === "image/png" ? "png" : file.type === "image/gif" ? "gif" : "jpg";
+    const id = randomHash() + randomHash();
+    const u = { id, url: `${location.origin}/media/${id}.${ext}`, type: ext === "jpg" ? "image/jpeg" : `image/${ext}`, width, height };
+    this.uploads.set(id, { ...u, blob: file });
+    return u;
+  }
+
+  media(name: string): (Upload & { blob: Blob }) | undefined {
+    return this.uploads.get(name.replace(/\.\w+$/, ""));
+  }
+
+  /** The images' Markdown lines, or why they can't be attached. */
+  imageLines(req: PostRequest): string[] | string {
+    const imgs = req.images ?? [];
+    if (imgs.length > MaxImagesPerTwt) return `A twt can carry up to ${MaxImagesPerTwt} images`;
+    const lines: string[] = [];
+    for (const i of imgs) {
+      const u = this.uploads.get(i.uploadId);
+      if (!u) return "One of the images is no longer on the pod. Remove it and attach it again.";
+      lines.push(imageLine(i.alt ?? "", u.url));
+    }
+    return lines;
+  }
+
   post(req: PostRequest): Twt {
     let prefix = "";
     let parent: string | undefined;
@@ -373,7 +404,9 @@ export class MockDB {
         if (!x.state.own) to = [this.ref(x.feed)];
       }
     }
-    const text = this.expandMentions(req.text, req.picked).replace(/\r?\n/g, LS);
+    const typed = this.expandMentions(req.text, req.picked).replace(/\r?\n/g, LS).trim();
+    const images = this.imageLines(req);
+    const text = [typed, ...(Array.isArray(images) ? images : [])].filter(Boolean).join(LS);
     const quote = (req.quote ?? "").trim().replace(/\r?\n/g, LS);
     const body = quote ? `${quote}${LS}${LS}${text}` : text;
     const raw = quote ? `${prefix.trimEnd()}, re:${LS}${body}` : `${prefix}${text}`;

@@ -254,7 +254,42 @@ type PostRequest struct {
 	// Quote is the "> " excerpt of ReplyPrefill the author kept, possibly
 	// trimmed; empty drops it.
 	Quote string `json:"quote,omitempty"`
+	// Images are the author's uploads to append to the text, in order.
+	Images []PostImage `json:"images,omitempty"`
 }
+
+// PostImage attaches an upload to a twt. The pod appends each image to the
+// text on a line of its own, as ![Alt](URL), after checking the upload is
+// the author's. At most MaxImagesPerTwt; 422 bad_images otherwise.
+type PostImage struct {
+	UploadID string `json:"uploadId"`
+	// Alt describes the image for people who can't see it, and it's what
+	// plain-text readers show. Whitespace collapses to single spaces, square
+	// brackets become parentheses, and it's cut at MaxImageAltRunes.
+	Alt string `json:"alt,omitempty"`
+}
+
+// Upload is an image stored on the pod, ready to attach to a twt.
+// POST /api/uploads takes multipart/form-data with one "file": a JPEG, PNG,
+// GIF or WebP of at most MaxUploadBytes. The pod applies the EXIF
+// orientation, strips metadata, re-encodes it, and serves it at URL.
+// Errors: 413 too_large, 415 unsupported_type.
+type Upload struct {
+	ID string `json:"id"`
+	// URL is absolute, on this pod: <public_url>/media/<id>.<ext>.
+	URL string `json:"url"`
+	// Type is the stored type: image/jpeg, image/png or image/gif.
+	Type   string `json:"type"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+// Upload limits, shared with the web client.
+const (
+	MaxUploadBytes   = 10 << 20
+	MaxImagesPerTwt  = 4
+	MaxImageAltRunes = 1000
+)
 
 // EditRequest replaces the text of one of the viewer's twts.
 type EditRequest struct {

@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Clock, GitBranch, Reply, X } from "lucide-react";
+import { Clock, GitBranch, ImagePlus, Reply, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useEditTwt, usePost } from "@/api/actions";
 import { nicksQuery, replyPrefillQuery, sessionQuery } from "@/api/queries";
 import type { FeedRef, Twt } from "@/api/types.gen";
+import { IMAGE_TYPES, MaxImagesPerTwt } from "@/lib/attach";
 import { cn } from "@/lib/cn";
 import { loadEmoji, type Match, searchEmoji } from "@/lib/emoji/search";
 import { usePrefs } from "@/lib/prefs";
@@ -13,7 +14,8 @@ import { Author } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
 import { useInk } from "../twt/ink";
 import { RichText } from "../twt/RichText";
-import { Button, Dialog, Kbd } from "../ui/primitives";
+import { Button, Dialog, IconButton, Kbd } from "../ui/primitives";
+import { AttachmentList, imageFiles, useAttachments, useFileDrag } from "./Attachments";
 
 const LS = "\u2028";
 
@@ -79,6 +81,11 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
   const area = useRef<HTMLTextAreaElement>(null);
   const post = usePost();
   const edit = useEditTwt();
+  // Images can be pasted, dropped anywhere, or picked; not added in an edit.
+  const canAttach = target.kind !== "edit";
+  const att = useAttachments(canAttach ? draftKey : undefined);
+  const picker = useRef<HTMLInputElement>(null);
+  const dragging = useFileDrag((files) => canAttach && att.add(files));
 
   useEffect(() => {
     if (target.kind !== "edit") sessionStorage.setItem(draftKey, text);
@@ -137,12 +144,15 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
   };
 
   const quote = replyTo && keepQuote ? prefill.data?.quote : undefined;
-  const length = useMemo(() => [...text.trim()].length + (quote ? [...quote].length + 2 : 0), [text, quote]);
+  const typed = useMemo(() => [...text.trim()].length + (quote ? [...quote].length + 2 : 0), [text, quote]);
+  const length = typed + att.extraLength;
   const over = settings.softLimit > 0 && length > settings.softLimit;
   const busy = post.isPending || edit.isPending;
+  const empty = !text.trim() && !att.items.length;
+  const blocked = empty || busy || att.pending || att.failed;
 
   const send = () => {
-    if (!text.trim() || busy) return;
+    if (blocked) return;
     if (target.kind === "edit") {
       edit.mutate(
         { hash: target.twt.hash, text },
@@ -156,10 +166,11 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
       return;
     }
     post.mutate(
-      { text, picked, replyTo: replyTo?.hash, branch, quote },
+      { text, picked, replyTo: replyTo?.hash, branch, quote, images: att.images.length ? att.images : undefined },
       {
         onSuccess: (t) => {
           sessionStorage.removeItem(draftKey);
+          att.forget();
           toast(t.state.held ? "Posted. It goes out when the hold ends." : "Posted");
           onDone();
         },
@@ -200,7 +211,12 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
   const title = target.kind === "edit" ? "Edit your twt" : replyTo ? (branch ? "Start a sub-thread" : "Reply") : "What's on your mind?";
 
   return (
-    <div className="flex max-h-[80vh] flex-col max-sm:h-full max-sm:max-h-none">
+    <div className="relative flex max-h-[80vh] flex-col max-sm:h-full max-sm:max-h-none">
+      {dragging && canAttach && (
+        <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-[12px] border-2 border-dashed border-accent bg-surface/90 text-small font-medium text-accent">
+          {att.full ? `A twt can carry ${MaxImagesPerTwt} images` : "Drop images to attach them"}
+        </div>
+      )}
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
         {replyTo ? (
           branch ? (
@@ -233,6 +249,12 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
               }}
               onSelect={(e) => scan(e.currentTarget.value, e.currentTarget.selectionStart)}
               onKeyDown={onKey}
+              onPaste={(e) => {
+                const files = canAttach ? imageFiles(e.clipboardData, { textWins: true }) : [];
+                if (!files.length) return;
+                e.preventDefault();
+                att.add(files);
+              }}
               onBlur={() => setTimeout(() => setSuggest(null), 120)}
               aria-autocomplete="list"
               aria-controls={suggest && options.length > 0 ? "composer-suggest" : undefined}
@@ -278,25 +300,54 @@ function Composer({ target, onDone }: { target: ComposeTarget; onDone: () => voi
                 ))}
               </div>
             )}
+            <AttachmentList items={att.items} onAlt={att.setAlt} onRemove={att.remove} onRetry={att.retry} onSend={send} />
           </div>
         </div>
       </div>
 
       <footer className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3">
+        {canAttach && (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              accept={IMAGE_TYPES.join(",")}
+              multiple
+              hidden
+              onChange={(e) => {
+                att.add([...(e.target.files ?? [])]);
+                e.target.value = "";
+              }}
+            />
+            <IconButton
+              label={att.full ? `A twt can carry ${MaxImagesPerTwt} images` : "Add images"}
+              aria-disabled={att.full}
+              onClick={() => !att.full && picker.current?.click()}
+              className={cn("-ml-1.5", att.full && "opacity-40 hover:bg-transparent hover:text-faint")}
+            >
+              <ImagePlus className="size-[18px]" strokeWidth={1.75} />
+            </IconButton>
+          </>
+        )}
         {settings.holdSeconds > 0 && target.kind !== "edit" ? (
           <span className="flex min-w-0 items-center gap-1.5 text-small text-muted">
             <Clock className="size-3.5 shrink-0 text-accent" strokeWidth={2} />
-            <span className="truncate">Held {Math.round(settings.holdSeconds / 60) || 1} min before it's published</span>
+            <span className="truncate">
+              Held {Math.round(settings.holdSeconds / 60) || 1} min<span className="max-sm:hidden"> before it's published</span>
+            </span>
           </span>
         ) : (
           <span className="hidden items-center gap-1.5 text-small text-faint sm:flex">
             <Kbd>@</Kbd> mention <Kbd>:</Kbd> emoji
           </span>
         )}
-        <span className={cn("ml-auto font-mono text-meta tabular-nums", over ? "text-warn" : "text-faint")}>
-          {text.trim() ? (settings.softLimit > 0 ? `${length}/${settings.softLimit}` : length) : null}
+        <span
+          title={att.items.length ? `Counts the ${att.extraLength} characters the images' links add` : undefined}
+          className={cn("ml-auto font-mono text-meta tabular-nums", over ? "text-warn" : "text-faint")}
+        >
+          {empty ? null : settings.softLimit > 0 ? `${length}/${settings.softLimit}` : length}
         </span>
-        <Button variant="primary" size="md" onClick={send} disabled={!text.trim() || busy} className="gap-2.5">
+        <Button variant="primary" size="md" onClick={send} disabled={blocked} className="gap-2.5">
           {target.kind === "edit" ? "Save" : replyTo ? "Reply" : "Post"}
           <span className="keyhint font-mono text-[11px] opacity-70">⌘↵</span>
         </Button>

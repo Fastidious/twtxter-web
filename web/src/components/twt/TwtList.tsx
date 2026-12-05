@@ -87,6 +87,7 @@ function ListBody({
   const { markRead, toggleBookmark } = useTwtState();
   const markView = useMarkViewRead();
   const navigate = useNavigate();
+  const showNew = useShowNew(view);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: retried as rows arrive, until the row exists
   useEffect(() => {
@@ -137,6 +138,7 @@ function ListBody({
     e: () => twt?.state.own && ui.openCompose({ kind: "edit", twt }),
     p: () => twt && navigate({ to: "/f/$feedId", params: { feedId: String(twt.feed.id) } }),
     "Shift+A": () => view && view !== "bookmarks" && markView.mutate(view),
+    ".": () => showNew(),
   });
 
   // Infinite scroll.
@@ -213,35 +215,50 @@ function ListBody({
 }
 
 /** "3 new twts": new arrivals wait here instead of shifting what you read. */
+/** Brings in the twts that arrived since the list loaded, from the top. */
+function useShowNew(view: ListView | undefined) {
+  const qc = useQueryClient();
+  return useCallback(() => {
+    if (!view) return;
+    clearNew(view);
+    qc.resetQueries({ queryKey: ["list", view] });
+    qc.resetQueries({ queryKey: ["list", "conversations"] });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [view, qc]);
+}
+
 function NewPill({ view }: { view: ListView }) {
   const count = useNewCount(view);
-  const qc = useQueryClient();
+  const showNew = useShowNew(view);
+  const label = `${count} new ${count === 1 ? "twt" : "twts"}`;
   return (
-    <AnimatePresence>
-      {count > 0 && (
-        <motion.div
-          initial={{ y: -12, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -12, opacity: 0 }}
-          transition={{ type: "spring", stiffness: 420, damping: 32 }}
-          className="pointer-events-none sticky top-[64px] z-20 flex h-0 justify-center"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              clearNew(view);
-              qc.resetQueries({ queryKey: ["list", view] });
-              qc.resetQueries({ queryKey: ["list", "conversations"] });
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className="pointer-events-auto mt-3 flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-small font-medium text-on-accent shadow-pop transition hover:brightness-110"
+    <>
+      {/* Said once per change, politely, for screen readers. */}
+      <div aria-live="polite" className="sr-only">
+        {count > 0 ? label : ""}
+      </div>
+      <AnimatePresence>
+        {count > 0 && (
+          <motion.div
+            initial={{ y: -12, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -12, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            className="pointer-events-none sticky top-[64px] z-20 flex h-0 justify-center"
           >
-            <ArrowUp className="size-4" strokeWidth={2.25} />
-            {count} new {count === 1 ? "twt" : "twts"}
-          </button>
-        </motion.div>
-      )}
-    </AnimatePresence>
+            <button
+              type="button"
+              onClick={showNew}
+              aria-keyshortcuts="."
+              className="pointer-events-auto mt-3 flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-small font-medium text-on-accent shadow-pop transition hover:brightness-110"
+            >
+              <ArrowUp className="size-4" strokeWidth={2.25} />
+              {label}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 

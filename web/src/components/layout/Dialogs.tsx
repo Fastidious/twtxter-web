@@ -33,6 +33,7 @@ const groups: { title: string; keys: [string, string][] }[] = [
       ["x", "View the raw line"],
       ["p", "Open the author's profile"],
       ["A", "Mark the view read"],
+      [".", "Show new twts"],
     ],
   },
   {
