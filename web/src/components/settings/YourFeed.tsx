@@ -12,7 +12,9 @@ import {
   putAvatar,
   putProfile,
   setImportProgress,
+  setMainDomain,
   startImport,
+  startUsingDomain,
   useImportProgress,
   verifyDomain,
 } from "@/api/feed";
@@ -31,7 +33,14 @@ export function YourFeedSettings() {
   const p = q.data;
   return (
     <>
-      <Field label="Address" hint="Where twtxt clients follow you. It's part of every twt's hash, so it never changes.">
+      <Field
+        label="Address"
+        hint={
+          p?.canImport
+            ? "Where twtxt clients follow you. It's part of every twt's hash, so it's fixed once you post. A custom domain can take its place until then."
+            : "Where twtxt clients follow you. It's part of every twt's hash, so it never changes."
+        }
+      >
         {p ? <CopyText text={p.url} label="Feed address" /> : <Spinner />}
       </Field>
       {p && <AvatarField profile={p} />}
@@ -279,23 +288,79 @@ function DomainRow({ d: initial }: { d: Domain }) {
   });
   const remove = useMutation({
     mutationFn: () => deleteDomain(d.host),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["domains"] });
+    // A main domain takes the feed's handle with it.
+    onSuccess: () => void qc.invalidateQueries(),
+    onError: () => toast.error(d.pod ? "Couldn't stop using it. Try again." : "Couldn't remove it. Try again."),
+  });
+  const use = useMutation({
+    mutationFn: () => startUsingDomain(d.host),
+    onSuccess: (items) => {
+      qc.setQueryData(["domains"], items);
       void qc.invalidateQueries({ queryKey: ["profile"] });
     },
-    onError: () => toast.error("Couldn't remove it. Try again."),
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't start using it. Try again."),
+  });
+  const nick = useQuery(sessionQuery()).data?.user?.nick;
+  // Serving the feed: verified, or a pod domain in use.
+  const live = d.pod ? d.inUse : !!d.verifiedAt;
+  const main = useMutation({
+    mutationFn: (on: boolean) => setMainDomain(d.host, on),
+    onSuccess: (items, on) => {
+      qc.setQueryData(["domains"], items);
+      // The handle shows on every twt, in the rail and on the feed's page.
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "domains" });
+      toast(on ? `You're ${nick}@${d.host} now` : "The pod's address is your main one again");
+    },
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't change it. Try again."),
   });
   return (
     <li className="flex flex-col gap-2.5 px-3.5 py-3 text-small">
       <div className="flex min-h-8 items-center gap-3">
         <span className="min-w-0 truncate font-mono text-fg">{d.host}</span>
-        <span className={cn("shrink-0", d.verifiedAt ? "text-accent" : "text-muted")}>{d.verifiedAt ? "Verified" : "Waiting for DNS"}</span>
-        <Button size="sm" variant="quiet" className="-mr-1.5 ml-auto" onClick={() => remove.mutate()} disabled={remove.isPending}>
-          Remove
-        </Button>
+        <span className={cn("shrink-0", live ? "text-accent" : "text-muted")}>
+          {d.main ? "Main address" : d.pod ? (d.inUse ? "In use" : "Pod domain") : d.verifiedAt ? "Verified" : "Waiting for DNS"}
+        </span>
+        {d.pod && !d.inUse ? (
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => use.mutate()} disabled={use.isPending}>
+            {use.isPending && <Spinner />}
+            Use
+          </Button>
+        ) : (
+          <Button size="sm" variant="quiet" className="-mr-1.5 ml-auto" onClick={() => remove.mutate()} disabled={remove.isPending}>
+            {d.pod ? "Stop using" : "Remove"}
+          </Button>
+        )}
       </div>
-      {d.verifiedAt ? (
-        <CopyText text={d.feedUrl} label="Feed address on this domain" />
+      {d.pod && !d.inUse ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-muted">One of the pod's domains. Use it, and your feed answers here too:</p>
+          <p className="truncate font-mono text-fg" title={d.feedUrl}>
+            {d.feedUrl}
+          </p>
+        </div>
+      ) : live ? (
+        <>
+          <CopyText text={d.feedUrl} label="Feed address on this domain" />
+          {d.switchable && (
+            <div className="flex flex-col items-start gap-2">
+              <p className="text-muted">
+                {d.main
+                  ? "Your feed's identity: twts are hashed with it. Once you post it can't change."
+                  : `Make it your main address to post as ${nick}@${d.host}. Twts are hashed with it, so once you post it can't change.`}
+              </p>
+              <Button
+                size="sm"
+                variant={d.main ? "quiet" : "outline"}
+                className={cn(d.main && "-ml-2")}
+                onClick={() => main.mutate(!d.main)}
+                disabled={main.isPending}
+              >
+                {main.isPending && <Spinner />}
+                {d.main ? "Use the pod's address" : "Make main address"}
+              </Button>
+            </div>
+          )}
+        </>
       ) : (
         <>
           <p className="text-muted">Point the domain at this pod, then add a TXT record to prove it's yours:</p>

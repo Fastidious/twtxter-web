@@ -73,7 +73,7 @@ Commands:
   admin demote <nick>   make an admin an ordinary account
   admin quota <nick> <n>  let an account invite n more people
   admin users           list the accounts
-  admin domains         list the custom domains
+  admin domains         list the custom domains, the pod's too
   admin verify <host>   verify a custom domain without its DNS record
   migrate               bring the database to this version's schema
   backup <file>         write a copy of the database, while the pod runs
@@ -332,6 +332,13 @@ func admin(args []string) error {
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", d.Host, d.Owner, d.FeedPath, verified)
 		}
+		pds, err := st.PodDomains(ctx)
+		if err != nil {
+			return err
+		}
+		for _, d := range pds {
+			fmt.Fprintf(tw, "%s\t(pod: %d using)\t/~<nick>/twtxt.txt\t-\n", d.Host, d.Users)
+		}
 		return tw.Flush()
 	case "verify":
 		host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(fs.Arg(0))), ".")
@@ -339,6 +346,9 @@ func admin(args []string) error {
 			return errors.New("admin verify <host>: which domain? Its owner adds it in their settings first")
 		}
 		d, err := st.DomainByHost(ctx, host)
+		if _, perr := st.PodDomainByHost(ctx, host); perr == nil {
+			return fmt.Errorf("%s is one of the pod's domains: it needs no verifying", host)
+		}
 		if errors.Is(err, store.ErrNotFound) {
 			return fmt.Errorf("no domain %q: its owner adds it in their settings first", host)
 		} else if err != nil {

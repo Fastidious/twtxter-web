@@ -495,6 +495,14 @@ type Profile struct {
 // Domain is a custom domain that serves the viewer's feed. GET
 // /api/me/domains lists them; POST adds one (DomainRequest); POST
 // /api/me/domains/{host}/verify checks its DNS record; DELETE removes it.
+// The list ends with the pod's domains (Pod), which an admin adds for
+// everyone: POST /api/me/domains/{host}/use starts using one, answering
+// the domains ({items}), and DELETE /api/me/domains/{host} stops.
+// POST /api/me/domains/{host}/main makes a verified domain, or a pod
+// domain in use, the feed's main address, and DELETE
+// /api/me/domains/{host}/main makes the pod's address the main one again;
+// both answer the domains ({items}). Errors: 409 not_verified, 409
+// not_in_use, 409 feed_not_empty (Switchable was false).
 type Domain struct {
 	Host string `json:"host"`
 	// FeedURL is where the feed answers on it, once verified.
@@ -504,6 +512,19 @@ type Domain struct {
 	RecordName  string `json:"recordName"`
 	RecordValue string `json:"recordValue"`
 	VerifiedAt  int64  `json:"verifiedAt,omitempty"`
+	// Pod: one of the pod's domains, which serves the feed of each person
+	// who uses it at /~nick/twtxt.txt. It needs no TXT record; FeedURL is
+	// the viewer's address on it, and InUse says they use it.
+	Pod   bool `json:"pod,omitempty"`
+	InUse bool `json:"inUse,omitempty"`
+	// Main: FeedURL is the feed's main address, its identity: twts are
+	// hashed with it, and people see the feed as nick@host.
+	Main bool `json:"main,omitempty"`
+	// Switchable: the main address can change now, to this domain, or
+	// back to the pod's address for the main one. Twts are hashed with
+	// the main address, so only while the feed has none, or to the
+	// identity they're hashed with already.
+	Switchable bool `json:"switchable,omitempty"`
 	// Error is why the last check failed.
 	Error string `json:"error,omitempty"`
 }

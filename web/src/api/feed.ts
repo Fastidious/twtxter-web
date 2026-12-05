@@ -19,6 +19,12 @@ export const domainsQuery = () =>
 export const addDomain = (req: DomainRequest) => api<Domain>("/api/me/domains", { method: "POST", json: req });
 export const verifyDomain = (host: string) => api<Domain>(`/api/me/domains/${encodeURIComponent(host)}/verify`, { method: "POST" });
 export const deleteDomain = (host: string) => api<void>(`/api/me/domains/${encodeURIComponent(host)}`, { method: "DELETE" });
+/** Starts using one of the pod's domains; deleteDomain stops. */
+export const startUsingDomain = (host: string) =>
+  api<{ items: Domain[] }>(`/api/me/domains/${encodeURIComponent(host)}/use`, { method: "POST" }).then((d) => d.items);
+/** Makes a verified domain, or a pod domain in use, the feed's main address; or (main false) the pod's address again. */
+export const setMainDomain = (host: string, main: boolean) =>
+  api<{ items: Domain[] }>(`/api/me/domains/${encodeURIComponent(host)}/main`, { method: main ? "POST" : "DELETE" }).then((d) => d.items);
 
 export const startImport = (req: ImportRequest) => api<ImportProgress>("/api/me/import", { method: "POST", json: req });
 

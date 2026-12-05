@@ -125,19 +125,13 @@ var ErrAliasTaken = errors.New("another feed here has that address")
 func (s *Store) AddAlias(ctx context.Context, feedID int64, url, norm string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var canon string
-		var remote sql.NullInt64
 		if err := tx.QueryRowContext(ctx, "SELECT norm FROM feeds WHERE id = ?", feedID).Scan(&canon); err != nil {
 			return err
 		}
 		if canon == norm {
 			return nil
 		}
-		var local sql.NullInt64
-		err := tx.QueryRowContext(ctx, "SELECT id, local_user_id FROM feeds WHERE norm = ?", norm).Scan(&remote, &local)
-		switch {
-		case err == nil && local.Valid:
-			return ErrAliasTaken
-		case err != nil && !errors.Is(err, sql.ErrNoRows):
+		if err := mergeCopy(ctx, tx, feedID, norm); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, "INSERT INTO feed_aliases (norm, url, feed_id) VALUES (?, ?, ?) ON CONFLICT (norm) DO UPDATE SET url = excluded.url WHERE feed_id = excluded.feed_id",
@@ -148,24 +142,79 @@ func (s *Store) AddAlias(ctx context.Context, feedID int64, url, norm string) er
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrAliasTaken
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE mentions SET norm = ? WHERE norm = ?", canon, norm); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM mentions WHERE norm = ?", norm); err != nil {
-			return err
-		}
-		if remote.Valid {
-			if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE subscriptions SET feed_id = ? WHERE feed_id = ?", feedID, remote.Int64); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE twts SET feed_id = ? WHERE feed_id = ?", feedID, remote.Int64); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, "DELETE FROM feeds WHERE id = ?", remote.Int64); err != nil {
-				return err
-			}
-		}
+		return moveMentions(ctx, tx, norm, canon)
+	})
+}
+
+// mergeCopy merges a copy the pod fetched from norm into the feed: its
+// followers follow the feed, and its twts become the feed's. Another
+// feed of someone here can't be merged.
+func mergeCopy(ctx context.Context, tx *sql.Tx, feedID int64, norm string) error {
+	var remote, local sql.NullInt64
+	err := tx.QueryRowContext(ctx, "SELECT id, local_user_id FROM feeds WHERE norm = ? AND id != ?", norm, feedID).Scan(&remote, &local)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		return nil
+	case err != nil:
+		return err
+	case local.Valid:
+		return ErrAliasTaken
+	}
+	for _, q := range []string{
+		"UPDATE OR IGNORE subscriptions SET feed_id = ? WHERE feed_id = ?",
+		"UPDATE OR IGNORE twts SET feed_id = ? WHERE feed_id = ?",
+	} {
+		if _, err := tx.ExecContext(ctx, q, feedID, remote.Int64); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM feeds WHERE id = ?", remote.Int64)
+	return err
+}
+
+// moveMentions makes mentions of one address mentions of another.
+func moveMentions(ctx context.Context, tx *sql.Tx, from, to string) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE mentions SET norm = ? WHERE norm = ?", to, from); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM mentions WHERE norm = ?", from)
+	return err
+}
+
+// SetFeedURL gives a feed the pod hosts a new main address, the one the
+// pod knows it by; the old one stays as another of its addresses.
+func (s *Store) SetFeedURL(ctx context.Context, feedID int64, url, norm string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var oldURL, oldNorm string
+		if err := tx.QueryRowContext(ctx, "SELECT url, norm FROM feeds WHERE id = ? AND local_user_id IS NOT NULL", feedID).Scan(&oldURL, &oldNorm); errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if oldNorm == norm {
+			_, err := tx.ExecContext(ctx, "UPDATE feeds SET url = ? WHERE id = ?", url, feedID)
+			return err
+		}
+		var owner int64
+		switch err := tx.QueryRowContext(ctx, "SELECT feed_id FROM feed_aliases WHERE norm = ?", norm).Scan(&owner); {
+		case err == nil && owner != feedID:
+			return ErrAliasTaken
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+		if err := mergeCopy(ctx, tx, feedID, norm); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM feed_aliases WHERE norm = ?", norm); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE feeds SET url = ?, norm = ? WHERE id = ?", url, norm, feedID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO feed_aliases (norm, url, feed_id) VALUES (?, ?, ?)", oldNorm, oldURL, feedID); err != nil {
+			return err
+		}
+		return moveMentions(ctx, tx, oldNorm, norm)
 	})
 }
 
@@ -219,9 +268,11 @@ func scanDomain(row scanner) (Domain, error) {
 	return d, err
 }
 
-// AddDomain adds a host for a user to verify.
+// AddDomain adds a host for a user to verify, unless it's taken, as one
+// of the pod's domains too.
 func (s *Store) AddDomain(ctx context.Context, d Domain) error {
-	res, err := s.w.ExecContext(ctx, "INSERT INTO domains ("+domainCols+") VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT (host) DO NOTHING",
+	res, err := s.w.ExecContext(ctx, "INSERT INTO domains ("+domainCols+`) SELECT ?1, ?2, ?3, ?4, 0, ?5
+		WHERE NOT EXISTS (SELECT 1 FROM pod_domains WHERE host = ?1) ON CONFLICT (host) DO NOTHING`,
 		d.Host, d.UserID, d.FeedPath, d.Token, d.CreatedAt)
 	if err != nil {
 		return err
@@ -288,6 +339,114 @@ func (s *Store) VerifyDomain(ctx context.Context, host string, at time.Time) err
 // DeleteDomain removes one of a user's hosts.
 func (s *Store) DeleteDomain(ctx context.Context, host string, userID int64) error {
 	return s.exec1(ctx, "DELETE FROM domains WHERE host = ? AND user_id = ?", host, userID)
+}
+
+// Pod domains.
+
+// PodDomain is a domain an admin added for everyone here: it serves the
+// feed of whoever uses it at /~nick/twtxt.txt.
+type PodDomain struct {
+	Host      string
+	CreatedAt int64
+	Users     int // how many use it
+}
+
+const podDomainCols = "d.host, d.created_at, (SELECT count(*) FROM pod_domain_users u WHERE u.host = d.host)"
+
+func scanPodDomain(row scanner) (PodDomain, error) {
+	var d PodDomain
+	err := row.Scan(&d.Host, &d.CreatedAt, &d.Users)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, ErrNotFound
+	}
+	return d, err
+}
+
+// AddPodDomain adds a pod domain, unless the host is taken, as someone's
+// own domain too.
+func (s *Store) AddPodDomain(ctx context.Context, host string, now time.Time) error {
+	res, err := s.w.ExecContext(ctx, `INSERT INTO pod_domains (host, created_at) SELECT ?1, ?2
+		WHERE NOT EXISTS (SELECT 1 FROM domains WHERE host = ?1) ON CONFLICT (host) DO NOTHING`, host, ms(now))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrDomainTaken
+	}
+	return nil
+}
+
+// PodDomainByHost finds a pod domain.
+func (s *Store) PodDomainByHost(ctx context.Context, host string) (PodDomain, error) {
+	return scanPodDomain(s.r.QueryRowContext(ctx, "SELECT "+podDomainCols+" FROM pod_domains d WHERE d.host = ?", host))
+}
+
+// PodDomains lists the pod domains by host.
+func (s *Store) PodDomains(ctx context.Context) ([]PodDomain, error) {
+	rows, err := s.r.QueryContext(ctx, "SELECT "+podDomainCols+" FROM pod_domains d ORDER BY d.host")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PodDomain
+	for rows.Next() {
+		d, err := scanPodDomain(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// DeletePodDomain removes a pod domain, and whoever used it stops.
+func (s *Store) DeletePodDomain(ctx context.Context, host string) error {
+	return s.exec1(ctx, "DELETE FROM pod_domains WHERE host = ?", host)
+}
+
+// PodDomainUsers are the users of a pod domain.
+func (s *Store) PodDomainUsers(ctx context.Context, host string) ([]int64, error) {
+	return s.ids(ctx, "SELECT user_id FROM pod_domain_users WHERE host = ? ORDER BY user_id", host)
+}
+
+// PodDomainsOf are the pod domains a user uses, by host.
+func (s *Store) PodDomainsOf(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := s.r.QueryContext(ctx, "SELECT host FROM pod_domain_users WHERE user_id = ? ORDER BY host", userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// UsesPodDomain says whether a user uses a pod domain.
+func (s *Store) UsesPodDomain(ctx context.Context, host string, userID int64) (bool, error) {
+	var one int
+	err := s.r.QueryRowContext(ctx, "SELECT 1 FROM pod_domain_users WHERE host = ? AND user_id = ?", host, userID).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// UsePodDomain makes a user use a pod domain.
+func (s *Store) UsePodDomain(ctx context.Context, host string, userID int64, now time.Time) error {
+	_, err := s.w.ExecContext(ctx, "INSERT INTO pod_domain_users (host, user_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", host, userID, ms(now))
+	return err
+}
+
+// StopPodDomain makes a user stop using a pod domain.
+func (s *Store) StopPodDomain(ctx context.Context, host string, userID int64) error {
+	_, err := s.w.ExecContext(ctx, "DELETE FROM pod_domain_users WHERE host = ? AND user_id = ?", host, userID)
+	return err
 }
 
 // Hook runs.

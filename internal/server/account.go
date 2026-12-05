@@ -22,14 +22,17 @@ func (s *Server) pod() api.Pod {
 }
 
 func (s *Server) apiUser(u store.User, own store.Feed) *api.User {
-	url := s.feedURL(u.Nick)
+	url := own.URL // the pod's address, or a custom domain made main
+	if url == "" {
+		url = s.feedURL(u.Nick)
+	}
 	quota := u.InviteQuota
 	if u.IsAdmin {
 		quota = -1
 	}
 	out := &api.User{
 		ID: u.ID, Nick: u.Nick, IsAdmin: u.IsAdmin, InviteQuota: quota,
-		Feed: api.FeedRef{ID: own.ID, URL: url, Nick: u.Nick, Handle: s.cfg.Public.Host, ColorSeed: avatar.Seed(url), Sub: "own", Local: true},
+		Feed: api.FeedRef{ID: own.ID, URL: url, Nick: u.Nick, Handle: view.HostOf(url), ColorSeed: avatar.Seed(url), Sub: "own", Local: true},
 	}
 	if own.Avatar != "" {
 		out.Feed.Avatar = view.AvatarPath(own)

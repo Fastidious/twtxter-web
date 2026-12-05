@@ -81,14 +81,30 @@ export interface ResetInfo {
   nick: string;
 }
 /**
- * AdminDomain is a custom domain on the pod.
+ * AdminDomain is a custom domain on the pod: someone's own, or (Pod) one
+ * of the pod's domains, which serves the feed of each person who uses it
+ * at /~nick/twtxt.txt. GET /api/admin/domains lists both; POST adds a pod
+ * domain (DomainRequest, its path ignored); DELETE
+ * /api/admin/domains/{host} removes either. Errors: 422 bad_host, 409
+ * domain_taken.
  */
 export interface AdminDomain {
   host: string;
+  /**
+   * Owner is whose own domain it is; "" for a pod domain.
+   */
   owner: string;
+  /**
+   * FeedURL is the feed it serves; "" for a pod domain.
+   */
   feedUrl: string;
   verifiedAt?: number /* int64 */;
   createdAt: number /* int64 */;
+  pod?: boolean;
+  /**
+   * Users is how many use a pod domain.
+   */
+  users?: number /* int */;
 }
 /**
  * FailingFeed is a feed people read that the pod can't fetch.
@@ -935,6 +951,14 @@ export interface Profile {
  * Domain is a custom domain that serves the viewer's feed. GET
  * /api/me/domains lists them; POST adds one (DomainRequest); POST
  * /api/me/domains/{host}/verify checks its DNS record; DELETE removes it.
+ * The list ends with the pod's domains (Pod), which an admin adds for
+ * everyone: POST /api/me/domains/{host}/use starts using one, answering
+ * the domains ({items}), and DELETE /api/me/domains/{host} stops.
+ * POST /api/me/domains/{host}/main makes a verified domain, or a pod
+ * domain in use, the feed's main address, and DELETE
+ * /api/me/domains/{host}/main makes the pod's address the main one again;
+ * both answer the domains ({items}). Errors: 409 not_verified, 409
+ * not_in_use, 409 feed_not_empty (Switchable was false).
  */
 export interface Domain {
   host: string;
@@ -949,6 +973,25 @@ export interface Domain {
   recordName: string;
   recordValue: string;
   verifiedAt?: number /* int64 */;
+  /**
+   * Pod: one of the pod's domains, which serves the feed of each person
+   * who uses it at /~nick/twtxt.txt. It needs no TXT record; FeedURL is
+   * the viewer's address on it, and InUse says they use it.
+   */
+  pod?: boolean;
+  inUse?: boolean;
+  /**
+   * Main: FeedURL is the feed's main address, its identity: twts are
+   * hashed with it, and people see the feed as nick@host.
+   */
+  main?: boolean;
+  /**
+   * Switchable: the main address can change now, to this domain, or
+   * back to the pod's address for the main one. Twts are hashed with
+   * the main address, so only while the feed has none, or to the
+   * identity they're hashed with already.
+   */
+  switchable?: boolean;
   /**
    * Error is why the last check failed.
    */

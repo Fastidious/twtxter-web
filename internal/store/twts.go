@@ -398,9 +398,10 @@ func (s *Store) StatsOf(ctx context.Context, f Feed, userID int64) (FeedStats, e
 	var st FeedStats
 	err := s.r.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM twts WHERE feed_id = :id AND present = 1 AND archived = 0),
-		(SELECT count(*) FROM (SELECT feed_id FROM feed_follows WHERE norm = :norm
+		(SELECT count(*) FROM (SELECT feed_id FROM feed_follows WHERE norm = :norm OR norm IN (SELECT norm FROM feed_aliases WHERE feed_id = :id)
 			UNION SELECT lf.id FROM subscriptions s JOIN feeds lf ON lf.local_user_id = s.user_id WHERE s.feed_id = :id AND s.kind = 'follow')),
-		EXISTS (SELECT 1 FROM feed_follows ff JOIN feeds own ON own.norm = ff.norm WHERE ff.feed_id = :id AND own.local_user_id = :u)
+		EXISTS (SELECT 1 FROM feed_follows ff WHERE ff.feed_id = :id AND ff.norm IN (SELECT norm FROM feeds WHERE local_user_id = :u
+				UNION SELECT a.norm FROM feed_aliases a JOIN feeds own ON own.id = a.feed_id WHERE own.local_user_id = :u))
 			OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = (SELECT id FROM feeds WHERE local_user_id = :u)
 				AND s.user_id = :local AND s.kind = 'follow')`,
 		sql.Named("id", f.ID), sql.Named("norm", f.Norm), sql.Named("u", userID), sql.Named("local", f.LocalUserID)).Scan(&st.Twts, &st.Followers, &st.FollowsYou)
@@ -450,7 +451,8 @@ type Suggestion struct {
 func (s *Store) Suggestions(ctx context.Context, userID int64, limit int) ([]Suggestion, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT ff.norm, min(ff.url), min(ff.nick), group_concat(ff.feed_id) FROM feed_follows ff
 		WHERE ff.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = :u)
-		AND ff.norm NOT IN (SELECT f.norm FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = :u)
+		AND ff.norm NOT IN (SELECT f.norm FROM subscriptions s JOIN feeds f ON f.id = s.feed_id WHERE s.user_id = :u
+			UNION SELECT a.norm FROM subscriptions s JOIN feed_aliases a ON a.feed_id = s.feed_id WHERE s.user_id = :u)
 		GROUP BY ff.norm ORDER BY count(*) DESC, min(ff.nick) LIMIT :n`, sql.Named("u", userID), sql.Named("n", limit))
 	if err != nil {
 		return nil, err

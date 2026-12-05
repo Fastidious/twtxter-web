@@ -552,15 +552,26 @@ func (p *Pod) SetProfile(ctx context.Context, userID int64, pr Profile) error {
 	return err
 }
 
-// SetURLs makes a feed's "# url" lines its identity first, then the rest,
-// once each: when a custom domain is added or removed.
+// SetURLs makes a feed's "# url" lines its identity first, then its main
+// address, then the rest, once each: when a custom domain is added or
+// removed. A feed with twts keeps its identity, which their hashes cover;
+// an empty feed's identity is its main address.
 func (p *Pod) SetURLs(ctx context.Context, userID int64, extra []string) error {
-	_, err := p.mutate(ctx, userID, func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
-		urls := []string{hashURL}
-		if !slices.Contains(urls, o.feed.URL) {
-			urls = append(urls, o.feed.URL)
+	_, err := p.mutate(ctx, userID, p.setURLs(ctx, extra))
+	return err
+}
+
+func (p *Pod) setURLs(ctx context.Context, extra []string) func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
+	return func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
+		has, err := p.st.HasTwts(ctx, o.feed.ID)
+		if err != nil {
+			return Change{}, err
 		}
-		for _, u := range extra {
+		urls := []string{hashURL}
+		if !has {
+			urls[0] = o.feed.URL
+		}
+		for _, u := range append([]string{o.feed.URL}, extra...) {
 			if !slices.ContainsFunc(urls, func(x string) bool { return twtxt.SameFeedURL(x, u) }) {
 				urls = append(urls, u)
 			}
@@ -570,9 +581,67 @@ func (p *Pod) SetURLs(ctx context.Context, userID int64, extra []string) error {
 		}
 		ff.SetField("url", urls...)
 		return Change{Action: "metadata"}, nil
+	}
+}
+
+// SetMain makes url a person's main address: the one the pod knows their
+// feed by, and its identity. Twts are hashed with the identity, so it can
+// change only while the feed has none, or to the identity it already has
+// (an imported feed's address). extra are its other addresses, as for
+// SetURLs.
+func (p *Pod) SetMain(ctx context.Context, userID int64, url string, extra []string) error {
+	return p.setMain(ctx, userID, url, extra, true)
+}
+
+// ResetMain makes url the main address again when the main one goes away.
+// A feed with twts keeps its identity, as an imported feed does.
+func (p *Pod) ResetMain(ctx context.Context, userID int64, url string, extra []string) error {
+	return p.setMain(ctx, userID, url, extra, false)
+}
+
+func (p *Pod) setMain(ctx context.Context, userID int64, url string, extra []string, check bool) error {
+	unlock := p.lock(userID)
+	defer unlock()
+	o, err := p.owner(ctx, userID)
+	if err != nil {
+		return err
+	}
+	ff, _, err := p.load(ctx, o)
+	if err != nil {
+		return err
+	}
+	if check && !twtxt.SameFeedURL(hashURL(ff, o.feed.URL), url) {
+		has, err := p.st.HasTwts(ctx, o.feed.ID)
+		if err != nil {
+			return err
+		}
+		if has {
+			return ErrNotEmpty
+		}
+	}
+	if err := p.st.SetFeedURL(ctx, o.feed.ID, url, twtxt.NormalizeFeedURL(url)); err != nil {
+		return err
+	}
+	set := p.setURLs(ctx, extra)
+	was, now := urlDir(o.feed.URL), urlDir(url)
+	_, err = p.mutateLocked(ctx, userID, func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
+		ch, err := set(o, ff, hashURL)
+		if err != nil && !errors.Is(err, errUnchanged) {
+			return ch, err
+		}
+		// The avatar beside the feed moves to the main address too.
+		rest, ok := strings.CutPrefix(ff.Parse().Meta.Get("avatar"), was)
+		if ok && was != now && !strings.Contains(rest, "/") {
+			ff.SetField("avatar", now+rest)
+			return Change{Action: "metadata"}, nil
+		}
+		return ch, err
 	})
 	return err
 }
+
+// urlDir is a URL up to its last slash.
+func urlDir(u string) string { return u[:strings.LastIndex(u, "/")+1] }
 
 // AvatarFiles are the names an avatar is kept under beside the feed.
 var AvatarFiles = []string{"avatar.jpg", "avatar.png"}

@@ -7,7 +7,8 @@ import { db } from "./db";
  * The viewer's feed in the mock: its profile, custom domains and import.
  * A domain verifies on the second try, the first finding no record yet.
  * Import only works into an empty feed, and the snapshot's user has
- * posted, so ?scenario=newfeed pretends they haven't.
+ * posted, so ?scenario=newfeed pretends they haven't. The same goes for
+ * making a domain the main address (only the flags change here).
  */
 
 const problem = (status: number, code: string, title: string, fields?: Record<string, string>) =>
@@ -31,7 +32,38 @@ const profile = (): Profile => ({
 let followsPublic = true;
 const domains = new Map<string, Domain & { tries: number }>();
 
-const out = ({ tries: _, ...d }: Domain & { tries: number }): Domain => d;
+let mainHost = "";
+
+/** The pod's domains, which the admin mock adds and removes; users counts others than the viewer. */
+export const podDomains = new Map<string, { createdAt: number; users: number }>([
+  ["twtxt.example", { createdAt: Date.now() - 30 * 86400_000, users: 3 }],
+]);
+const using = new Set<string>();
+
+const out = ({ tries: _, ...d }: Domain & { tries: number }): Domain =>
+  d.verifiedAt ? { ...d, main: d.host === mainHost, switchable: profile().canImport } : d;
+
+const podOut = (host: string): Domain => {
+  const nick = db.snap.user.nick;
+  const d: Domain = {
+    host,
+    feedUrl: `https://${host}/~${nick}/twtxt.txt`,
+    recordName: "",
+    recordValue: "",
+    pod: true,
+    inUse: using.has(host),
+  };
+  return d.inUse ? { ...d, main: host === mainHost, switchable: profile().canImport } : d;
+};
+
+const listDomains = () => ({ items: [...[...domains.values()].map(out), ...[...podDomains.keys()].sort().map(podOut)] });
+
+/** The admin mock removed a pod domain. */
+export const droppedPodDomain = (host: string) => {
+  using.delete(host);
+  if (mainHost === host) mainHost = "";
+};
+export const usesPodDomain = (host: string) => using.has(host);
 
 export const feedHandlers = [
   http.get("/api/me/profile", () => HttpResponse.json({ ...profile(), followsPublic })),
@@ -60,7 +92,7 @@ export const feedHandlers = [
     return HttpResponse.json({ ...profile(), followsPublic });
   }),
 
-  http.get("/api/me/domains", () => HttpResponse.json({ items: [...domains.values()].map(out) })),
+  http.get("/api/me/domains", () => HttpResponse.json(listDomains())),
 
   http.post("/api/me/domains", async ({ request }) => {
     const req = (await request.json()) as DomainRequest;
@@ -94,9 +126,35 @@ export const feedHandlers = [
     return HttpResponse.json(out(d));
   }),
 
-  http.delete("/api/me/domains/:host", ({ params }) =>
-    domains.delete(String(params.host)) ? new HttpResponse(null, { status: 204 }) : problem(404, "not_found", "No such domain"),
-  ),
+  http.delete("/api/me/domains/:host", ({ params }) => {
+    const host = String(params.host);
+    if (podDomains.has(host)) using.delete(host);
+    else if (!domains.delete(host)) return problem(404, "not_found", "No such domain");
+    if (mainHost === host) mainHost = "";
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.post("/api/me/domains/:host/use", async ({ params }) => {
+    const host = String(params.host);
+    if (!podDomains.has(host)) return problem(404, "not_found", "No such pod domain");
+    await delay(300);
+    using.add(host);
+    return HttpResponse.json(listDomains());
+  }),
+
+  http.all("/api/me/domains/:host/main", async ({ params, request }) => {
+    const host = String(params.host);
+    const d = domains.get(host);
+    if (!d && !podDomains.has(host)) return problem(404, "not_found", "No such domain");
+    if (d && !d.verifiedAt) return problem(409, "not_verified", "Verify the domain first");
+    if (!d && !using.has(host)) return problem(409, "not_in_use", "Use the domain first");
+    const on = request.method === "POST";
+    if (on !== (mainHost === host) && !profile().canImport) return problem(409, "feed_not_empty", "Your feed already has twts");
+    await delay(300);
+    if (on) mainHost = host;
+    else if (mainHost === host) mainHost = "";
+    return HttpResponse.json(listDomains());
+  }),
 
   http.post("/api/me/import", async ({ request }) => {
     const { url } = (await request.json()) as ImportRequest;

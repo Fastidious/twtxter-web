@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/certs", s.admin(s.adminCerts))
 	mux.HandleFunc("GET /api/admin/feeds", s.admin(s.failingFeeds))
 	mux.HandleFunc("GET /api/admin/domains", s.admin(s.adminDomains))
+	mux.HandleFunc("POST /api/admin/domains", s.admin(s.adminAddPodDomain))
 	mux.HandleFunc("POST /api/admin/domains/{host}/verify", s.admin(s.adminVerifyDomain))
 	mux.HandleFunc("DELETE /api/admin/domains/{host}", s.admin(s.adminRemoveDomain))
 	mux.HandleFunc("GET /api/admin/hook", s.admin(s.adminHook))
@@ -334,17 +336,70 @@ func (s *Server) adminDomain(d store.Domain, owner string) api.AdminDomain {
 	return api.AdminDomain{Host: d.Host, Owner: owner, FeedURL: s.domainURL(d), VerifiedAt: d.VerifiedAt, CreatedAt: d.CreatedAt}
 }
 
+func adminPodDomain(d store.PodDomain) api.AdminDomain {
+	return api.AdminDomain{Host: d.Host, Pod: true, Users: d.Users, CreatedAt: d.CreatedAt}
+}
+
+// adminDomains lists people's own domains and the pod's, by host.
 func (s *Server) adminDomains(w http.ResponseWriter, r *http.Request) {
 	ds, err := s.st.AllDomains(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out := make([]api.AdminDomain, 0, len(ds))
+	pds, err := s.st.PodDomains(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := make([]api.AdminDomain, 0, len(ds)+len(pds))
 	for _, d := range ds {
 		out = append(out, s.adminDomain(d.Domain, d.Owner))
 	}
+	for _, d := range pds {
+		out = append(out, adminPodDomain(d))
+	}
+	slices.SortFunc(out, func(a, b api.AdminDomain) int { return strings.Compare(a.Host, b.Host) })
 	s.json(w, http.StatusOK, out)
+}
+
+// adminAddPodDomain adds a pod domain. It needs no TXT record: the admin
+// points it at the pod, and Caddy gets its certificate.
+func (s *Server) adminAddPodDomain(w http.ResponseWriter, r *http.Request) {
+	var req api.DomainRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	host, ok := normHost(req.Host)
+	if !ok {
+		s.problemFields(w, http.StatusUnprocessableEntity, "bad_host", "That isn't a domain name", "", map[string]string{"host": "Enter a domain such as example.com."})
+		return
+	}
+	if host == s.podHost() {
+		s.problemFields(w, http.StatusUnprocessableEntity, "bad_host", "That's the pod's own domain", "", map[string]string{"host": "Enter another domain."})
+		return
+	}
+	ctx := r.Context()
+	if err := s.st.AddPodDomain(ctx, host, s.now()); errors.Is(err, store.ErrDomainTaken) {
+		hint := "It's one of the pod's domains already."
+		if d, err := s.st.DomainByHost(ctx, host); err == nil {
+			if owner, err := s.st.UserByID(ctx, d.UserID); err == nil {
+				hint = "It's " + owner.Nick + "'s own domain. Remove it first, here or in their settings."
+			}
+		}
+		s.problemFields(w, http.StatusConflict, "domain_taken", "That domain is already on this pod", "", map[string]string{"host": hint})
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.log.Info("pod domain added", "host", host, "by", viewer(r).Nick)
+	d, err := s.st.PodDomainByHost(ctx, host)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.json(w, http.StatusCreated, adminPodDomain(d))
 }
 
 // domainOf is the domain the path names, or a 404.
@@ -389,12 +444,27 @@ func (s *Server) adminVerifyDomain(w http.ResponseWriter, r *http.Request) {
 	s.json(w, http.StatusOK, s.adminDomain(d, owner.Nick))
 }
 
+// adminRemoveDomain removes someone's own domain or one of the pod's.
 func (s *Server) adminRemoveDomain(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	host, _ := normHost(r.PathValue("host"))
+	if _, err := s.st.PodDomainByHost(ctx, host); err == nil {
+		if err := s.dropPodDomain(ctx, host); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.log.Info("pod domain removed", "host", host, "by", viewer(r).Nick)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	} else if !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
 	d, ok := s.domainOf(w, r)
 	if !ok {
 		return
 	}
-	if err := s.dropDomain(r.Context(), d); err != nil {
+	if err := s.dropDomain(ctx, d); err != nil {
 		s.fail(w, r, err)
 		return
 	}

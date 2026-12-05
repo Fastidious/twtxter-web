@@ -218,7 +218,7 @@ func (s *Server) publicHead(r *http.Request) (string, int, bool) {
 		return "<title>Not found · " + html.EscapeString(s.podName()) + "</title>", http.StatusNotFound, true
 	}
 	nick := m[1]
-	handle := "@" + nick + "@" + s.cfg.Public.Host
+	handle := "@" + nick + "@" + view.HostOf(f.URL)
 	h := head{}
 	h.add("og:site_name", s.podName())
 	h.link("alternate", "text/plain", f.URL) // the feed, for twtxt clients

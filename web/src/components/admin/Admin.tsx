@@ -5,6 +5,7 @@ import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { formErrors } from "@/api/account";
 import {
+  addPodDomain,
   adminCertsQuery,
   adminDomainsQuery,
   adminHookQuery,
@@ -485,36 +486,51 @@ export function Domains() {
     },
     onError: (e) => toast.error(formErrors(e).message ?? "Couldn't remove it. Try again."),
   });
+  const [adding, setAdding] = useState(false);
   if (!q.data) return <Pending q={q} />;
-  if (q.data.length === 0) return <Note>No custom domains. People add theirs in Settings, under Your feed.</Note>;
   return (
     <>
-      <Note>Verify trusts a domain without its TXT record, for when you know it's theirs.</Note>
-      <List label="Custom domains">
-        {q.data.map((d) => (
-          <li key={d.host} className="flex min-h-12 items-center gap-2 px-3.5 py-2 text-small">
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-mono text-fg">{d.host}</div>
-              <div className="text-meta text-faint">
-                {d.owner}'s feed, {d.verifiedAt ? `verified ${shortAgo(d.verifiedAt)}` : "waiting for its TXT record"}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <Note>
+            A pod domain serves the feed of everyone who chooses it in Settings, at /~nick/twtxt.txt. Verify trusts someone's own domain
+            without its TXT record, for when you know it's theirs.
+          </Note>
+        </div>
+        <Button variant="outline" onClick={() => setAdding(true)}>
+          Add pod domain
+        </Button>
+      </div>
+      {q.data.length === 0 && <Note>No custom domains yet.</Note>}
+      {q.data.length > 0 && (
+        <List label="Custom domains">
+          {q.data.map((d) => (
+            <li key={d.host} className="flex min-h-12 items-center gap-2 px-3.5 py-2 text-small">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-mono text-fg">{d.host}</div>
+                <div className="text-meta text-faint">
+                  {d.pod
+                    ? `Pod domain, ${d.users ? `used by ${count(d.users, "person", "people")}` : "used by nobody yet"}`
+                    : `${d.owner}'s feed, ${d.verifiedAt ? `verified ${shortAgo(d.verifiedAt)}` : "waiting for its TXT record"}`}
+                </div>
               </div>
-            </div>
-            {!d.verifiedAt && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => verify.mutate(d.host)}
-                disabled={verify.isPending && verify.variables === d.host}
-              >
-                Verify
+              {!d.pod && !d.verifiedAt && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => verify.mutate(d.host)}
+                  disabled={verify.isPending && verify.variables === d.host}
+                >
+                  Verify
+                </Button>
+              )}
+              <Button size="sm" variant="quiet" className="-mr-1.5" onClick={() => setRemoving(d)}>
+                Remove
               </Button>
-            )}
-            <Button size="sm" variant="quiet" className="-mr-1.5" onClick={() => setRemoving(d)}>
-              Remove
-            </Button>
-          </li>
-        ))}
-      </List>
+            </li>
+          ))}
+        </List>
+      )}
       <Confirm
         open={!!removing}
         onClose={() => setRemoving(null)}
@@ -523,10 +539,71 @@ export function Domains() {
         pending={remove.isPending}
         onConfirm={() => removing && remove.mutate(removing.host)}
       >
-        {removing?.owner}'s feed stops answering there, and stops listing it as an address. Anyone following it by that address loses it
-        until they follow the pod's.
+        {removing?.pod
+          ? removing.users
+            ? `The feeds of the ${count(removing.users, "person", "people")} using it stop answering there, and stop listing it as an address. Anyone following them by it loses them until they follow another address.`
+            : "Nobody uses it yet, so no feed changes."
+          : `${removing?.owner}'s feed stops answering there, and stops listing it as an address. Anyone following it by that address loses it until they follow the pod's.`}
       </Confirm>
+      <AddPodDomain open={adding} onOpenChange={setAdding} />
     </>
+  );
+}
+
+function AddPodDomain({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const qc = useQueryClient();
+  const [host, setHost] = useState("");
+  const m = useMutation({
+    mutationFn: () => addPodDomain(host),
+    onSuccess: (d) => {
+      toast(`${d.host} added`);
+      refresh(qc);
+      onOpenChange(false);
+      setHost("");
+    },
+  });
+  const { message, fields } = formErrors(m.error);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        if (!o) m.reset();
+      }}
+      title="Add a pod domain"
+      className="w-[min(480px,calc(100vw-24px))]"
+    >
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate();
+        }}
+        className="flex flex-col gap-5 p-6"
+      >
+        <h2 className="text-title font-semibold text-fg">Add a pod domain</h2>
+        <TextField
+          label="Domain"
+          value={host}
+          onChange={setHost}
+          placeholder="example.com"
+          autoFocus
+          error={fields.host}
+          inputMode="url"
+          hint="Point it at the pod first. Everyone here can then serve their feed there, at /~nick/twtxt.txt."
+        />
+        <FormError>{message}</FormError>
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={m.isPending || !host.trim()}>
+            {m.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+            Add domain
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

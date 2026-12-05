@@ -13,6 +13,7 @@ import type {
 } from "@/api/types.gen";
 import { myInvites, withdrawMine } from "./account";
 import { db } from "./db";
+import { droppedPodDomain, podDomains, usesPodDomain } from "./feed";
 
 /** The admin pages over a made-up pod: the snapshot's local feeds as its people. */
 
@@ -230,7 +231,41 @@ export const adminHandlers = [
   }),
   http.get("/api/admin/certs", () => HttpResponse.json(certs())),
   http.get("/api/admin/feeds", () => HttpResponse.json(failing())),
-  http.get("/api/admin/domains", () => HttpResponse.json(domains)),
+  http.get("/api/admin/domains", () =>
+    HttpResponse.json(
+      [
+        ...domains,
+        ...[...podDomains].map(
+          ([host, p]): AdminDomain => ({
+            host,
+            owner: "",
+            feedUrl: "",
+            pod: true,
+            users: p.users + (usesPodDomain(host) ? 1 : 0),
+            createdAt: p.createdAt,
+          }),
+        ),
+      ].sort((a, b) => a.host.localeCompare(b.host)),
+    ),
+  ),
+  http.post("/api/admin/domains", async ({ request }) => {
+    const host = String(((await request.json()) as { host?: string }).host ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/\.$/, "");
+    if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(host) || /^[\d.]+$/.test(host))
+      return problem(422, "bad_host", "That isn't a domain name", undefined, { host: "Enter a domain such as example.com." });
+    const own = domains.find((x) => x.host === host);
+    if (own || podDomains.has(host))
+      return problem(409, "domain_taken", "That domain is already on this pod", undefined, {
+        host: own
+          ? `It's ${own.owner}'s own domain. Remove it first, here or in their settings.`
+          : "It's one of the pod's domains already.",
+      });
+    podDomains.set(host, { createdAt: Date.now(), users: 0 });
+    const added: AdminDomain = { host, owner: "", feedUrl: "", pod: true, createdAt: Date.now() };
+    return HttpResponse.json(added, { status: 201 });
+  }),
   http.post("/api/admin/domains/:host/verify", ({ params }) => {
     const d = domains.find((x) => x.host === params.host);
     if (!d) return problem(404, "not_found", "No such domain");
@@ -238,6 +273,11 @@ export const adminHandlers = [
     return HttpResponse.json(d);
   }),
   http.delete("/api/admin/domains/:host", ({ params }) => {
+    const host = String(params.host);
+    if (podDomains.delete(host)) {
+      droppedPodDomain(host);
+      return new HttpResponse(null, { status: 204 });
+    }
     if (!domains.some((x) => x.host === params.host)) return problem(404, "not_found", "No such domain");
     domains = domains.filter((x) => x.host !== params.host);
     return new HttpResponse(null, { status: 204 });

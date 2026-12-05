@@ -50,13 +50,23 @@ type ResetInfo struct {
 	Nick string `json:"nick"`
 }
 
-// AdminDomain is a custom domain on the pod.
+// AdminDomain is a custom domain on the pod: someone's own, or (Pod) one
+// of the pod's domains, which serves the feed of each person who uses it
+// at /~nick/twtxt.txt. GET /api/admin/domains lists both; POST adds a pod
+// domain (DomainRequest, its path ignored); DELETE
+// /api/admin/domains/{host} removes either. Errors: 422 bad_host, 409
+// domain_taken.
 type AdminDomain struct {
-	Host       string `json:"host"`
-	Owner      string `json:"owner"`
+	Host string `json:"host"`
+	// Owner is whose own domain it is; "" for a pod domain.
+	Owner string `json:"owner"`
+	// FeedURL is the feed it serves; "" for a pod domain.
 	FeedURL    string `json:"feedUrl"`
 	VerifiedAt int64  `json:"verifiedAt,omitempty"`
 	CreatedAt  int64  `json:"createdAt"`
+	Pod        bool   `json:"pod,omitempty"`
+	// Users is how many use a pod domain.
+	Users int `json:"users,omitempty"`
 }
 
 // FailingFeed is a feed people read that the pod can't fetch.
