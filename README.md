@@ -209,3 +209,9 @@ without it.
 | `internal/auth`, `internal/events`, `internal/config` | passwords and tokens, live updates, configuration |
 | `internal/webui` | the embedded web client |
 | `web` | the client: React, TypeScript, Vite, TanStack Router and Query, Tailwind |
+
+## License
+
+MIT. See [LICENSE](LICENSE). The composer's emoji shortcodes come from
+GitHub's gemoji, by way of twtxter, also MIT: its notice is in
+[web/src/lib/emoji/gemoji-license.txt](web/src/lib/emoji/gemoji-license.txt).
