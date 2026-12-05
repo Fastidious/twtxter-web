@@ -67,6 +67,14 @@ let invites: Invite[] = [
   { id: 1, status: "revoked", createdAt: start - 30 * DAY, expiresAt: start - 23 * DAY },
 ];
 
+/** The signed-in admin's invites, for the admin page's list of everyone's. */
+export const myInvites = () => invites;
+export function withdrawMine(id: number): boolean {
+  if (!invites.some((i) => i.id === id && i.status === "open")) return false;
+  invites = invites.map((i) => (i.id === id ? { ...i, status: "revoked" } : i));
+  return true;
+}
+
 const gone: Record<string, [string, string, string]> = {
   used: ["invite_used", "Invite used", "This invite has been used. Ask whoever sent it for a new one."],
   revoked: ["invite_revoked", "Invite withdrawn", "This invite was withdrawn. Ask whoever sent it for a new one."],

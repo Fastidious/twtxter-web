@@ -21,7 +21,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       return; // the pod is unreachable: let the page say so
     }
     if (s.user) {
-      if (signedOutPage(path)) throw redirect({ to: "/", replace: true });
+      // A reset link works signed in too: from a phone still signed in,
+      // say, while the password is forgotten elsewhere.
+      if (signedOutPage(path) && path !== "/reset") throw redirect({ to: "/", replace: true });
     } else if (s.setupNeeded) {
       if (path !== "/setup") throw redirect({ to: "/setup", replace: true });
     } else if ((!signedOutPage(path) && !publicPage(path)) || path === "/setup") {

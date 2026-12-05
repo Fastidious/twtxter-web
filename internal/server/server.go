@@ -61,6 +61,7 @@ type Server struct {
 	background sync.WaitGroup // peeks running
 	previews   *previews
 
+	started  time.Time
 	stopOnce sync.Once
 	stopping chan struct{} // closed on shutdown, ending event streams
 }
@@ -75,6 +76,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 		web:       web,
 		limits:    newLimiter(),
 		now:       time.Now,
+		started:   time.Now(),
 		lookupTXT: net.DefaultResolver.LookupTXT,
 		hub:       events.New(),
 		stopping:  make(chan struct{}),
@@ -177,6 +179,7 @@ func (s *Server) Handler() http.Handler {
 	s.social(mux)
 	s.writes(mux)
 	s.domains(mux)
+	s.adminRoutes(mux)
 
 	// Public: for feed owners and the pod's pages.
 	mux.HandleFunc("GET /whoFollows", s.whoFollows)

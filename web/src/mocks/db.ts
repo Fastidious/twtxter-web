@@ -573,7 +573,8 @@ export class MockDB {
 
   counts(): Counts {
     const unread = (v: View) => this.sorted((t) => this.inView(v, t) && !this.read.has(t.hash)).length;
-    return { timeline: unread("timeline"), mentions: unread("mentions"), pod: unread("pod") };
+    const certs = new Set([...this.feeds.values()].flatMap((f) => (f.cert ? [f.cert.server] : []))).size;
+    return { timeline: unread("timeline"), mentions: unread("mentions"), pod: unread("pod"), admin: certs || undefined };
   }
 
   // Feeds.
@@ -745,6 +746,10 @@ export class MockDB {
     f.cert = undefined;
     if (trust) f.status = "ok";
     return true;
+  }
+
+  allFeeds(): Feed[] {
+    return [...this.feeds.values()];
   }
 
   /** The feed of the person on the pod with this nick. */

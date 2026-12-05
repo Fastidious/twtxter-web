@@ -297,6 +297,28 @@ check("a custom domain waits for its DNS record", await until(`${row}?.innerText
 await click(`[...(${row})?.querySelectorAll("button") ?? []].find((x) => x.textContent.trim() === "Remove")`);
 check("and can be removed", await until(`!${row}`));
 
+// The pod's admin page: its people, and a reset link for one of them,
+// whose page names them.
+await nav("/admin");
+const people = `document.querySelectorAll('main ul[aria-label="People on the pod"] > li')`;
+check("the admin page lists the pod's people", await until(`${people}.length >= 3`), `${await evaluate(`${people}.length`)} people`);
+const whose = await evaluate(`${people}[1]?.querySelector("a")?.textContent ?? ""`);
+// Menus open on a press, not a click event; the list may still be
+// settling, so press again if the first one missed.
+for (let i = 0; i < 3; i++) {
+  await evaluate(`${people}[1]?.querySelector('button[aria-label^="Manage"]')?.focus() ?? false`);
+  await b.key("Enter");
+  if (await until(`!!document.querySelector('[role=menuitem]')`, 2000)) break;
+}
+await click(`[...document.querySelectorAll("[role=menuitem]")].find((x) => x.textContent.includes("password reset link"))`);
+const resetURL = (await until(`(document.querySelector('[role=dialog] input[aria-label="Reset link"]')?.value ?? "").includes("/reset#token=")`))
+  ? await evaluate(`document.querySelector('[role=dialog] input[aria-label="Reset link"]').value`)
+  : "";
+await b.key("Escape");
+if (resetURL) await nav(new URL(resetURL).pathname + new URL(resetURL).hash);
+check("an admin's reset link opens a page for that person", !!resetURL && (await until(`document.querySelector("main")?.innerText.includes("For ${whose}.")`)), `${whose} ${resetURL || "no link"} ${await evaluate("location.pathname")}`);
+await nav("/");
+
 // New twts wait in a pill instead of moving the list.
 await b.go("/", dark);
 const top = await evaluate(`document.querySelector("main article[data-hash]")?.dataset.hash`);

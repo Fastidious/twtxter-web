@@ -20,6 +20,153 @@ export type Inline =
   | { t: "code"; v: string };
 
 //////////
+// source: admin.go
+
+/**
+ * AdminUser is an account as the pod's admins see it.
+ */
+export interface AdminUser {
+  id: number /* int64 */;
+  nick: string;
+  feed: FeedRef;
+  isAdmin: boolean;
+  /**
+   * InviteQuota is how many more people they may invite; -1 for no
+   * limit (admins).
+   */
+  inviteQuota: number /* int */;
+  disabled: boolean;
+  invitedBy?: string;
+  createdAt: number /* int64 */;
+  /**
+   * SeenAt is their last request in any session; none once signed out
+   * everywhere.
+   */
+  seenAt?: number /* int64 */;
+  twts: number /* int */;
+  following: number /* int */;
+  passkeys: number /* int */;
+}
+/**
+ * AdminUserChange changes an account; what it leaves out stays.
+ */
+export interface AdminUserChange {
+  admin?: boolean;
+  inviteQuota?: number /* int */;
+  disabled?: boolean;
+}
+/**
+ * ResetLink is a link for someone to choose a new password. Only the
+ * answer to making it has it: the pod keeps a hash.
+ */
+export interface ResetLink {
+  url: string;
+  expiresAt: number /* int64 */;
+}
+/**
+ * ResetDays is how long a reset link works.
+ */
+export const ResetDays = 1;
+/**
+ * ResetRequest uses a reset link: with no password, it asks whose it is.
+ */
+export interface ResetRequest {
+  token: string;
+  password?: string;
+}
+/**
+ * ResetInfo says whose password a reset link sets.
+ */
+export interface ResetInfo {
+  nick: string;
+}
+/**
+ * AdminDomain is a custom domain on the pod.
+ */
+export interface AdminDomain {
+  host: string;
+  owner: string;
+  feedUrl: string;
+  verifiedAt?: number /* int64 */;
+  createdAt: number /* int64 */;
+}
+/**
+ * FailingFeed is a feed people read that the pod can't fetch.
+ */
+export interface FailingFeed {
+  id: number /* int64 */;
+  url: string;
+  nick: string;
+  status: string; // error | gone | cert_changed
+  error: string;
+  failures: number /* int */;
+  lastFetch?: number /* int64 */;
+  readers: number /* int */;
+}
+/**
+ * HookRun is a run of the publish hook.
+ */
+export interface HookRun {
+  id: number /* int64 */;
+  nick: string; // whose feed it published
+  action: string;
+  startedAt: number /* int64 */;
+  durationMs: number /* int64 */;
+  ok: boolean;
+  output: string;
+}
+/**
+ * AdminHook is the pod's publish hook and its latest runs.
+ */
+export interface AdminHook {
+  /**
+   * Command is the hook from the pod's config; empty for none.
+   */
+  command: string;
+  timeoutMs: number /* int64 */;
+  runs: HookRun[];
+}
+/**
+ * AdminStats count what the pod holds.
+ */
+export interface AdminStats {
+  version: string;
+  startedAt: number /* int64 */;
+  /**
+   * Accounts: Disabled ones aside from People and Admins.
+   */
+  people: number /* int */;
+  admins: number /* int */;
+  disabled: number /* int */;
+  openInvites: number /* int */;
+  /**
+   * Feeds the pod fetches because someone reads them, and of those,
+   * how many failed their last fetch.
+   */
+  feeds: number /* int */;
+  failing: number /* int */;
+  /**
+   * Twts the pod holds, and how many its own people wrote.
+   */
+  twts: number /* int */;
+  localTwts: number /* int */;
+  /**
+   * Bytes on disk.
+   */
+  databaseBytes: number /* int64 */;
+  mediaBytes: number /* int64 */;
+  cacheBytes: number /* int64 */;
+  /**
+   * PendingCerts counts the servers waiting for a certificate review.
+   */
+  pendingCerts: number /* int */;
+  /**
+   * SyncMS is how often feeds are fetched, at most.
+   */
+  syncMs: number /* int64 */;
+}
+
+//////////
 // source: events.go
 
 export const EventTwtsNew = "twts.new"; // TwtsNew: grows the "N new twts" pill
@@ -409,6 +556,11 @@ export interface CertReview {
   trustedUntil: number /* int64 */;
   presented: string;
   presentedUntil: number /* int64 */;
+  /**
+   * Feeds are the addresses of the feeds waiting on it, in the admins'
+   * list of reviews.
+   */
+  feeds?: string[];
 }
 /**
  * CertDecision names the certificate an admin reviewed.
@@ -459,6 +611,11 @@ export interface Counts {
   timeline: number /* int */;
   mentions: number /* int */;
   pod: number /* int */;
+  /**
+   * Admin counts what waits for an admin: certificates to review. Only
+   * admins have it.
+   */
+  admin?: number /* int */;
 }
 /**
  * User is a pod account.
@@ -613,6 +770,10 @@ export interface Invite {
   expiresAt: number /* int64 */;
   usedBy?: string;
   usedAt?: number /* int64 */;
+  /**
+   * By is who made it, in the admins' list of the pod's invites.
+   */
+  by?: string;
   /**
    * URL is the link to send. Only the pod's answer to making the invite
    * has it: the pod keeps only a hash of the code.

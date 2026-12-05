@@ -1,4 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { countsQuery, sessionQuery } from "@/api/queries";
 import type { Settings } from "@/api/types.gen";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AccountSettings } from "@/components/settings/Account";
@@ -6,7 +8,7 @@ import { Field, Section } from "@/components/settings/Field";
 import { FilterSettings, MutedSettings } from "@/components/settings/Filters";
 import { Notifications } from "@/components/settings/Notifications";
 import { YourFeedSettings } from "@/components/settings/YourFeed";
-import { Segmented, Switch } from "@/components/ui/primitives";
+import { buttonStyles, Segmented, Switch } from "@/components/ui/primitives";
 import { authorColor } from "@/lib/authorColor";
 import { cn } from "@/lib/cn";
 import { type Theme, themes, usePrefs } from "@/lib/prefs";
@@ -15,6 +17,8 @@ export const Route = createFileRoute("/settings")({ component: SettingsPage });
 
 function SettingsPage() {
   const { settings, update, mode } = usePrefs();
+  const admin = useQuery(sessionQuery()).data?.user?.isAdmin;
+  const waiting = useQuery(countsQuery()).data?.admin ?? 0;
   const set =
     <K extends keyof Settings>(k: K) =>
     (v: Settings[K]) =>
@@ -23,6 +27,22 @@ function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="px-(--gutter) pb-16">
+        {admin && (
+          <Section title="Pod">
+            <Field
+              label="Pod admin"
+              hint={
+                waiting > 0
+                  ? `${waiting === 1 ? "A certificate waits" : `${waiting} certificates wait`} for your review.`
+                  : "People, invites, domains, certificates and the pod's health."
+              }
+            >
+              <Link to="/admin" className={buttonStyles({ variant: waiting > 0 ? "primary" : "outline" })}>
+                Open
+              </Link>
+            </Field>
+          </Section>
+        )}
         <Section title="Appearance">
           <div className="grid grid-cols-2 gap-3">
             {themes.map((t) => (

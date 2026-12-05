@@ -1,0 +1,606 @@
+import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { Ban, Check, Ellipsis, KeyRound, RotateCcw, Shield, ShieldOff, Ticket, X } from "lucide-react";
+import { Fragment, type ReactNode, useState } from "react";
+import { toast } from "sonner";
+import { formErrors } from "@/api/account";
+import {
+  adminCertsQuery,
+  adminDomainsQuery,
+  adminHookQuery,
+  adminInvitesQuery,
+  adminStatsQuery,
+  adminUsersQuery,
+  changeUser,
+  failingFeedsQuery,
+  makeResetLink,
+  removeDomain,
+  verifyDomain,
+  withdrawAnyInvite,
+} from "@/api/admin";
+import type { AdminDomain, AdminUser, AdminUserChange, HookRun } from "@/api/types.gen";
+import { cn } from "@/lib/cn";
+import { fullTime, shortAgo } from "@/lib/time";
+import { FormError, TextField } from "../auth/AuthPage";
+import { InviteStatus, NewLink } from "../settings/Account";
+import { Avatar } from "../twt/Avatar";
+import { Button, Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Spinner } from "../ui/primitives";
+import { CertReview } from "./CertReview";
+
+/** The admin page's sections: the pod's numbers, people, invites, feeds, domains and hook. */
+
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+function bytes(n: number): string {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${i > 0 && v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
+/** "40 seconds", "12 minutes", "5 hours", "3 days". */
+function span(ms: number): string {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return count(Math.max(1, s), "second");
+  const m = Math.round(s / 60);
+  if (m < 60) return count(m, "minute");
+  const h = Math.floor(m / 60);
+  return h < 48 ? count(h, "hour") : count(Math.floor(h / 24), "day");
+}
+
+const refresh = (qc: ReturnType<typeof useQueryClient>) => {
+  for (const key of ["admin", "counts", "invites", "session"]) void qc.invalidateQueries({ queryKey: [key] });
+};
+
+function List({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ul aria-label={label} className="divide-y divide-line rounded-[10px] border border-line">
+      {children}
+    </ul>
+  );
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <p className="max-w-[64ch] text-small text-muted">{children}</p>;
+}
+
+/** Loading, or failed to: the same height as a line of the list. */
+function Pending({ q }: { q: UseQueryResult }) {
+  if (!q.isError) {
+    return (
+      <div className="flex h-12 items-center">
+        <Spinner />
+      </div>
+    );
+  }
+  return (
+    <p className="flex h-12 items-center gap-2 text-small text-muted">
+      Couldn't load this.
+      <Button size="sm" variant="link" onClick={() => void q.refetch()}>
+        Try again
+      </Button>
+    </p>
+  );
+}
+
+function Tag({ children, warn }: { children: ReactNode; warn?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-[5px] border px-1.5 text-[11.5px] leading-[18px] font-medium",
+        warn ? "border-warn/50 text-warn" : "border-line-strong text-muted",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function Confirm({
+  open,
+  onClose,
+  title,
+  children,
+  action,
+  onConfirm,
+  pending,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  action: string;
+  onConfirm: () => void;
+  pending?: boolean;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()} title={title} className="w-[min(440px,calc(100vw-24px))]">
+      <div className="flex flex-col gap-4 p-6">
+        <h2 className="text-title font-semibold text-fg">{title}</h2>
+        <p className="text-small text-muted">{children}</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={onConfirm} disabled={pending}>
+            {pending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+            {action}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+// The pod's numbers.
+
+export function PodOverview() {
+  const q = useQuery(adminStatsQuery());
+  const s = q.data;
+  if (!s) return <Pending q={q} />;
+  const rows: [string, ReactNode][] = [
+    [
+      "People",
+      <>
+        {count(s.people, "person", "people")}, {count(s.admins, "admin")}
+        {s.disabled > 0 && `, ${s.disabled} disabled`}
+        {s.openInvites > 0 && `, ${count(s.openInvites, "invite")} open`}
+      </>,
+    ],
+    [
+      "Feeds",
+      <>
+        {count(s.feeds, "feed")} fetched, at most every {span(s.syncMs)}
+        {s.failing > 0 && <span className="text-warn">, {s.failing} failing</span>}
+      </>,
+    ],
+    ["Twts", `${s.twts.toLocaleString()}, ${s.localTwts.toLocaleString()} written here`],
+    ["On disk", `${bytes(s.databaseBytes)} database, ${bytes(s.mediaBytes)} feeds and uploads, ${bytes(s.cacheBytes)} image cache`],
+    ["Running", `${s.version}, for ${span(Date.now() - s.startedAt)}`],
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-small">
+      {rows.map(([k, v]) => (
+        <Fragment key={k}>
+          <dt className="text-muted">{k}</dt>
+          <dd className="text-fg tabular-nums">{v}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+// Certificates.
+
+export function WaitingCerts() {
+  const q = useQuery(adminCertsQuery());
+  if (!q.data) return <Pending q={q} />;
+  if (q.data.length === 0) {
+    return (
+      <Note>None waits for review. When a Gemini server presents a new certificate, its feeds pause until an admin decides here.</Note>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {q.data.map((r) => (
+        <CertReview key={r.server} review={r} framed />
+      ))}
+    </div>
+  );
+}
+
+// People.
+
+export function People({ me }: { me: number }) {
+  const qc = useQueryClient();
+  const q = useQuery(adminUsersQuery());
+  const [quotaFor, setQuotaFor] = useState<AdminUser | null>(null);
+  const [disabling, setDisabling] = useState<AdminUser | null>(null);
+  const [reset, setReset] = useState<{ nick: string; url: string } | null>(null);
+  const change = useMutation({
+    mutationFn: ({ id, c }: { id: number; c: AdminUserChange; nick: string }) => changeUser(id, c),
+    onSuccess: (u, { c }) => {
+      setDisabling(null);
+      toast(
+        c.admin !== undefined
+          ? u.isAdmin
+            ? `${u.nick} is an admin now`
+            : `${u.nick} is no longer an admin`
+          : u.disabled
+            ? `${u.nick} is disabled`
+            : `${u.nick} can sign in again`,
+      );
+      refresh(qc);
+    },
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't change the account. Try again."),
+  });
+  const link = useMutation({
+    mutationFn: (u: AdminUser) => makeResetLink(u.id),
+    onSuccess: (l, u) => setReset({ nick: u.nick, url: l.url }),
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't make a link. Try again."),
+  });
+  if (!q.data) return <Pending q={q} />;
+  return (
+    <>
+      <List label="People on the pod">
+        {q.data.map((u) => {
+          const self = u.id === me;
+          return (
+            <li key={u.id} className="flex items-center gap-3 px-3.5 py-2.5">
+              <span className={cn("shrink-0", u.disabled && "opacity-50 grayscale")}>
+                <Avatar feed={u.feed} size={36} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Link
+                    to="/f/$feedId"
+                    params={{ feedId: String(u.feed.id) }}
+                    className={cn("truncate font-semibold hover:underline", u.disabled ? "text-muted" : "text-fg")}
+                  >
+                    {u.nick}
+                  </Link>
+                  {self && <span className="text-meta text-faint">you</span>}
+                  {u.isAdmin && <Tag>admin</Tag>}
+                  {u.disabled && <Tag warn>disabled</Tag>}
+                </div>
+                <div className="flex flex-wrap gap-x-2.5 font-mono text-meta text-faint">
+                  <span>{count(u.twts, "twt")}</span>
+                  <span>follows {u.following}</span>
+                  {u.seenAt ? <span>seen {shortAgo(u.seenAt)}</span> : <span>signed out</span>}
+                  <span>
+                    joined {shortAgo(u.createdAt)}
+                    {u.invitedBy && ` via ${u.invitedBy}`}
+                  </span>
+                  {u.passkeys > 0 && <span>{count(u.passkeys, "passkey")}</span>}
+                  {!u.isAdmin && u.inviteQuota > 0 && <span>{count(u.inviteQuota, "invite")} left</span>}
+                </div>
+              </div>
+              <Menu>
+                <MenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Manage ${u.nick}`}
+                    className="tap -mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-[6px] text-faint hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2"
+                  >
+                    <Ellipsis className="size-[18px]" strokeWidth={2} />
+                  </button>
+                </MenuTrigger>
+                <MenuContent>
+                  <MenuItem
+                    icon={u.isAdmin ? <ShieldOff /> : <Shield />}
+                    disabled={self}
+                    onSelect={() => change.mutate({ id: u.id, c: { admin: !u.isAdmin }, nick: u.nick })}
+                  >
+                    {u.isAdmin ? "Remove as admin" : "Make admin"}
+                  </MenuItem>
+                  <MenuItem icon={<Ticket />} disabled={u.isAdmin} onSelect={() => setQuotaFor(u)}>
+                    Invites they may send…
+                  </MenuItem>
+                  <MenuItem icon={<KeyRound />} disabled={u.disabled} onSelect={() => link.mutate(u)}>
+                    Make a password reset link
+                  </MenuItem>
+                  <MenuSeparator />
+                  {u.disabled ? (
+                    <MenuItem icon={<RotateCcw />} onSelect={() => change.mutate({ id: u.id, c: { disabled: false }, nick: u.nick })}>
+                      Enable the account
+                    </MenuItem>
+                  ) : (
+                    <MenuItem icon={<Ban />} danger disabled={self} onSelect={() => setDisabling(u)}>
+                      Disable the account…
+                    </MenuItem>
+                  )}
+                </MenuContent>
+              </Menu>
+            </li>
+          );
+        })}
+      </List>
+      {quotaFor && <QuotaDialog key={quotaFor.id} user={quotaFor} onClose={() => setQuotaFor(null)} />}
+      <Confirm
+        open={!!disabling}
+        onClose={() => setDisabling(null)}
+        title={`Disable ${disabling?.nick ?? ""}?`}
+        action="Disable"
+        pending={change.isPending}
+        onConfirm={() => disabling && change.mutate({ id: disabling.id, c: { disabled: true }, nick: disabling.nick })}
+      >
+        They're signed out everywhere, and can't sign in until you enable the account again. Their feed stays online with everything they
+        wrote.
+      </Confirm>
+      <Dialog
+        open={!!reset}
+        onOpenChange={(o) => !o && setReset(null)}
+        title="Password reset link"
+        className="w-[min(520px,calc(100vw-24px))]"
+      >
+        <div className="flex flex-col gap-4 p-6">
+          <h2 className="text-title font-semibold text-fg">A new password for {reset?.nick}</h2>
+          {reset && (
+            <NewLink
+              url={reset.url}
+              label="Reset link"
+              note={`Send this to ${reset.nick}. It works once, for a day, and signs them out everywhere when used. It's shown only now.`}
+            />
+          )}
+          <div className="flex justify-end">
+            <Button variant="quiet" onClick={() => setReset(null)}>
+              Done
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+function QuotaDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [n, setN] = useState(String(user.inviteQuota));
+  const m = useMutation({
+    mutationFn: () => changeUser(user.id, { inviteQuota: Number(n) }),
+    onSuccess: (u) => {
+      toast(u.inviteQuota ? `${u.nick} may invite ${count(u.inviteQuota, "more person", "more people")}` : `${u.nick} may invite no one`);
+      refresh(qc);
+      onClose();
+    },
+  });
+  const { message, fields } = formErrors(m.error);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Invites for ${user.nick}`} className="w-[min(420px,calc(100vw-24px))]">
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate();
+        }}
+        className="flex flex-col gap-5 p-6"
+      >
+        <h2 className="text-title font-semibold text-fg">Invites for {user.nick}</h2>
+        <TextField
+          label="Invites left"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={1000}
+          value={n}
+          onChange={setN}
+          autoFocus
+          error={fields.inviteQuota}
+          hint="How many more people they may invite. Each link they make uses one, and a withdrawn link gives it back."
+        />
+        <FormError>{message}</FormError>
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={m.isPending || n.trim() === ""}>
+            {m.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+            Save
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// Invites.
+
+const shownInvites = 50;
+
+export function PodInvites() {
+  const qc = useQueryClient();
+  const q = useQuery(adminInvitesQuery());
+  const withdraw = useMutation({
+    mutationFn: withdrawAnyInvite,
+    onSuccess: () => refresh(qc),
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't withdraw it."),
+  });
+  if (!q.data) return <Pending q={q} />;
+  if (q.data.length === 0) return <Note>No invites yet. Anyone with invites left makes them in Settings.</Note>;
+  return (
+    <>
+      <List label="Invites on the pod">
+        {q.data.slice(0, shownInvites).map((inv) => (
+          <li key={inv.id} className="flex min-h-12 items-center gap-3 px-3.5 py-2 text-small">
+            <span className="min-w-0 flex-1">
+              <span className="font-mono text-meta text-faint">{inv.by}</span>
+              <span className="ml-2">
+                <InviteStatus inv={inv} />
+              </span>
+            </span>
+            {inv.status === "open" && (
+              <Button
+                size="sm"
+                variant="quiet"
+                className="-mr-1.5"
+                onClick={() => withdraw.mutate(inv.id)}
+                disabled={withdraw.isPending && withdraw.variables === inv.id}
+              >
+                Withdraw
+              </Button>
+            )}
+          </li>
+        ))}
+      </List>
+      {q.data.length > shownInvites && <Note>And {count(q.data.length - shownInvites, "older one")}.</Note>}
+    </>
+  );
+}
+
+// Feeds failing.
+
+const trouble: Record<string, string> = { gone: "gone", cert_changed: "certificate changed" };
+
+export function FailingFeeds() {
+  const q = useQuery(failingFeedsQuery());
+  if (!q.data) return <Pending q={q} />;
+  if (q.data.length === 0) return <Note>Every feed people read was fetched fine last time.</Note>;
+  return (
+    <List label="Failing feeds">
+      {q.data.map((f) => (
+        <li key={f.id} className="flex items-start gap-3 px-3.5 py-2.5 text-small">
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <Link to="/f/$feedId" params={{ feedId: String(f.id) }} className="truncate font-semibold text-fg hover:underline">
+                {f.nick || new URL(f.url).host}
+              </Link>
+              <span className="shrink-0 font-mono text-meta text-warn">
+                {trouble[f.status] ?? `failed ${f.failures === 1 ? "once" : `${f.failures} times`}`}
+              </span>
+            </div>
+            <div className="truncate font-mono text-meta text-faint">{f.url}</div>
+            {f.error && <p className="mt-0.5 line-clamp-2 text-meta text-muted [overflow-wrap:anywhere]">{f.error}</p>}
+          </div>
+          <span className="shrink-0 pt-0.5 text-meta text-faint">{count(f.readers, "reader")}</span>
+        </li>
+      ))}
+    </List>
+  );
+}
+
+// Domains.
+
+export function Domains() {
+  const qc = useQueryClient();
+  const q = useQuery(adminDomainsQuery());
+  const [removing, setRemoving] = useState<AdminDomain | null>(null);
+  const verify = useMutation({
+    mutationFn: verifyDomain,
+    onSuccess: (d) => {
+      toast(`${d.host} is verified`);
+      refresh(qc);
+    },
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't verify it. Try again."),
+  });
+  const remove = useMutation({
+    mutationFn: removeDomain,
+    onSuccess: (_d, host) => {
+      setRemoving(null);
+      toast(`${host} removed`);
+      refresh(qc);
+    },
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't remove it. Try again."),
+  });
+  if (!q.data) return <Pending q={q} />;
+  if (q.data.length === 0) return <Note>No custom domains. People add theirs in Settings, under Your feed.</Note>;
+  return (
+    <>
+      <Note>Verify trusts a domain without its TXT record, for when you know it's theirs.</Note>
+      <List label="Custom domains">
+        {q.data.map((d) => (
+          <li key={d.host} className="flex min-h-12 items-center gap-2 px-3.5 py-2 text-small">
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-mono text-fg">{d.host}</div>
+              <div className="text-meta text-faint">
+                {d.owner}'s feed, {d.verifiedAt ? `verified ${shortAgo(d.verifiedAt)}` : "waiting for its TXT record"}
+              </div>
+            </div>
+            {!d.verifiedAt && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => verify.mutate(d.host)}
+                disabled={verify.isPending && verify.variables === d.host}
+              >
+                Verify
+              </Button>
+            )}
+            <Button size="sm" variant="quiet" className="-mr-1.5" onClick={() => setRemoving(d)}>
+              Remove
+            </Button>
+          </li>
+        ))}
+      </List>
+      <Confirm
+        open={!!removing}
+        onClose={() => setRemoving(null)}
+        title={`Remove ${removing?.host ?? ""}?`}
+        action="Remove"
+        pending={remove.isPending}
+        onConfirm={() => removing && remove.mutate(removing.host)}
+      >
+        {removing?.owner}'s feed stops answering there, and stops listing it as an address. Anyone following it by that address loses it
+        until they follow the pod's.
+      </Confirm>
+    </>
+  );
+}
+
+// The publish hook.
+
+const shownRuns = 20;
+
+export function Hook() {
+  const q = useQuery(adminHookQuery());
+  const [open, setOpen] = useState<HookRun | null>(null);
+  const h = q.data;
+  if (!h) return <Pending q={q} />;
+  return (
+    <>
+      {h.command ? (
+        <div>
+          <Note>Runs after each change to someone's feed, for at most {span(h.timeoutMs)}.</Note>
+          <code className="mt-2 block overflow-x-auto rounded-[8px] border border-line bg-surface px-3 py-2 font-mono text-meta whitespace-pre text-fg">
+            {h.command}
+          </code>
+        </div>
+      ) : (
+        <Note>
+          No publish hook. Set <code className="font-mono text-fg">hook</code> under <code className="font-mono text-fg">[publish]</code> in
+          the pod's config to copy each feed elsewhere after it changes.
+        </Note>
+      )}
+      {h.runs.length > 0 ? (
+        <List label="Latest runs">
+          {h.runs.slice(0, shownRuns).map((r) => (
+            <li key={r.id}>
+              <button
+                type="button"
+                onClick={() => setOpen(r)}
+                className="flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-small hover:bg-surface"
+              >
+                {r.ok ? (
+                  <Check className="size-4 shrink-0 text-muted" strokeWidth={2.25} aria-label="Ran" />
+                ) : (
+                  <X className="size-4 shrink-0 text-error" strokeWidth={2.25} aria-label="Failed" />
+                )}
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-semibold text-fg">{r.nick}</span> <span className="text-muted">{r.action}</span>
+                </span>
+                <span className="shrink-0 font-mono text-meta text-faint">
+                  {r.durationMs.toLocaleString()} ms, {shortAgo(r.startedAt)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </List>
+      ) : (
+        h.command && <Note>It hasn't run yet.</Note>
+      )}
+      <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)} title="Hook run" className="w-[min(680px,calc(100vw-24px))]">
+        {open && (
+          <div className="flex flex-col gap-3 p-6">
+            <h2 className="text-title font-semibold text-fg">
+              {open.ok ? "Ran" : "Failed"} for {open.nick}
+            </h2>
+            <p className="text-small text-muted">
+              {open.action}, {fullTime(open.startedAt)}, {open.durationMs.toLocaleString()} ms
+            </p>
+            <pre className="max-h-[50vh] overflow-auto rounded-[8px] border border-line bg-canvas px-3 py-2 font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
+              {open.output || "No output."}
+            </pre>
+            <div className="flex justify-end">
+              <Button variant="quiet" onClick={() => setOpen(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+    </>
+  );
+}

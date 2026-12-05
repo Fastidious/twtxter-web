@@ -7,7 +7,7 @@ export type NavItem = {
   label: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   key: string;
-  count?: keyof Counts;
+  count?: Exclude<keyof Counts, "admin">;
   loud?: boolean;
 };
 

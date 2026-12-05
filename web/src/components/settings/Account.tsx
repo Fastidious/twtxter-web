@@ -15,7 +15,7 @@ import { Passkeys } from "./Passkeys";
 
 const days = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
-function inFuture(ms: number): string {
+export function inFuture(ms: number): string {
   const h = Math.round((ms - Date.now()) / 3_600_000);
   return h < 24 ? days.format(Math.max(1, h), "hour") : days.format(Math.round(h / 24), "day");
 }
@@ -112,7 +112,7 @@ function Invites() {
   );
 }
 
-function InviteStatus({ inv }: { inv: Invite }) {
+export function InviteStatus({ inv }: { inv: Invite }) {
   switch (inv.status) {
     case "used":
       return (
@@ -135,7 +135,15 @@ function InviteStatus({ inv }: { inv: Invite }) {
 }
 
 /** The link just made: shown once, since the pod keeps only its hash. */
-function NewLink({ url }: { url: string }) {
+export function NewLink({
+  url,
+  label = "Invite link",
+  note = "Send this link to the person you're inviting. It's shown only now.",
+}: {
+  url: string;
+  label?: string;
+  note?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -148,12 +156,12 @@ function NewLink({ url }: { url: string }) {
   };
   return (
     <div className="-mt-1 rounded-[10px] border border-accent/50 bg-accent/5 p-3.5">
-      <p className="text-small text-muted">Send this link to the person you're inviting. It's shown only now.</p>
+      <p className="text-small text-muted">{note}</p>
       <div className="mt-2.5 flex items-center gap-2">
         <input
           readOnly
           value={url}
-          aria-label="Invite link"
+          aria-label={label}
           onFocus={(e) => e.currentTarget.select()}
           className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none focus:border-accent/70"
         />
@@ -162,7 +170,7 @@ function NewLink({ url }: { url: string }) {
           {copied ? "Copied" : "Copy"}
         </Button>
         <span role="status" className="sr-only">
-          {copied ? "Invite link copied" : ""}
+          {copied ? `${label} copied` : ""}
         </span>
       </div>
     </div>

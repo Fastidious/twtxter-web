@@ -497,6 +497,20 @@ func TestGeminiCertReview(t *testing.T) {
 		}
 	}
 
+	// The admins' list has it, with the feeds waiting on it, and their
+	// counts say it waits.
+	var waiting []api.CertReview
+	ada.do("GET", "/api/admin/certs", nil, &waiting)
+	if len(waiting) != 1 || waiting[0].Presented != f.Cert.Presented || len(waiting[0].Feeds) != 1 || waiting[0].Feeds[0] != gemURL {
+		t.Errorf("waiting certificates = %+v", waiting)
+	}
+	var counts, bobs api.Counts
+	ada.do("GET", "/api/counts", nil, &counts)
+	bob.do("GET", "/api/counts", nil, &bobs)
+	if counts.Admin != 1 || bobs.Admin != 0 {
+		t.Errorf("admin counts: ada %d, bob %d", counts.Admin, bobs.Admin)
+	}
+
 	path := "/api/admin/certs/" + url.PathEscape(f.Cert.Server)
 	code, prob := bob.do("POST", path+"/trust", api.CertDecision{Fingerprint: f.Cert.Presented}, nil)
 	expect(t, "a non-admin trusting", code, prob, 403, "not_admin")
@@ -506,6 +520,10 @@ func TestGeminiCertReview(t *testing.T) {
 	expect(t, "the admin trusting it", code, prob, 204, "")
 	code, prob = ada.do("POST", path+"/trust", api.CertDecision{Fingerprint: f.Cert.Presented}, nil)
 	expect(t, "trusting it twice", code, prob, 404, "not_found")
+	counts = api.Counts{}
+	if ada.do("GET", "/api/counts", nil, &counts); counts.Admin != 0 {
+		t.Errorf("admin count after trusting = %d", counts.Admin)
+	}
 
 	// Fetching resumes at once, not at the end of its backoff.
 	p.sync()

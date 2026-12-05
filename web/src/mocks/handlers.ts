@@ -11,6 +11,7 @@ import type {
 } from "@/api/types.gen";
 import { IMAGE_TYPES, MaxUploadBytes } from "@/lib/attach";
 import { accountHandlers } from "./account";
+import { adminHandlers } from "./admin";
 import { db } from "./db";
 import { feedHandlers } from "./feed";
 
@@ -36,6 +37,7 @@ const before = (req: Request) => new URL(req.url).searchParams.get("before") ?? 
 
 export const handlers = [
   ...accountHandlers,
+  ...adminHandlers,
   ...feedHandlers,
   http.put("/api/me/settings", async ({ request }) =>
     HttpResponse.json<Settings>(db.updateSettings((await request.json()) as Partial<Settings>)),

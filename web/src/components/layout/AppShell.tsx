@@ -160,6 +160,10 @@ function BottomTabs() {
             >
               <Icon className="size-[23px]" strokeWidth={on ? 2.25 : 1.75} />
               {n > 0 && <span className="absolute top-3 left-[calc(50%+7px)] size-2 rounded-full bg-unread ring-2 ring-canvas" />}
+              {/* Settings leads to the admin page, where certificates wait. */}
+              {t.to === "/settings" && (counts?.admin ?? 0) > 0 && (
+                <span className="absolute top-3 left-[calc(50%+7px)] size-2 rounded-full bg-warn ring-2 ring-canvas" />
+              )}
             </Link>
           );
         })}

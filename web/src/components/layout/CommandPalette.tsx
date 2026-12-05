@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
-import { Keyboard, ListTree, Moon, Palette, PenLine, Search, Sun } from "lucide-react";
+import { Keyboard, ListTree, Moon, Palette, PenLine, Search, Shield, Sun } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { nicksQuery } from "@/api/queries";
+import { nicksQuery, sessionQuery } from "@/api/queries";
 import { themes, usePrefs } from "@/lib/prefs";
 import { useUI } from "@/lib/ui";
 import { Author } from "../twt/Author";
@@ -18,6 +18,7 @@ export function CommandPalette() {
   const { settings, update, mode } = usePrefs();
   const [q, setQ] = useState("");
   const feeds = useQuery({ ...nicksQuery(q.replace(/^@/, "")), enabled: ui.palette && q.trim().length > 0 });
+  const admin = useQuery(sessionQuery()).data?.user?.isAdmin;
 
   const run = (fn: () => void) => () => {
     ui.setPalette(false);
@@ -76,6 +77,11 @@ export function CommandPalette() {
                 </Item>
               );
             })}
+            {admin && (
+              <Item icon={<Shield />} value="go pod admin people invites domains" onSelect={run(() => navigate({ to: "/admin" }))}>
+                Pod admin
+              </Item>
+            )}
           </Command.Group>
 
           <Command.Group heading="Do">

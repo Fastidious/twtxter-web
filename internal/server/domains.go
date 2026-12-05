@@ -181,19 +181,23 @@ func (s *Server) deleteDomain(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx := r.Context()
-	if err := s.st.DeleteDomain(ctx, d.Host, d.UserID); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if f, err := s.st.LocalFeed(ctx, d.UserID); err == nil {
-		_ = s.st.RemoveAlias(ctx, f.ID, twtxt.NormalizeFeedURL(s.domainURL(d)))
-	}
-	if err := s.reconcileDomains(ctx, d.UserID); err != nil {
+	if err := s.dropDomain(r.Context(), d); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// dropDomain removes a domain: the feed stops listing it, and the pod
+// stops knowing the feed by it.
+func (s *Server) dropDomain(ctx context.Context, d store.Domain) error {
+	if err := s.st.DeleteDomain(ctx, d.Host, d.UserID); err != nil {
+		return err
+	}
+	if f, err := s.st.LocalFeed(ctx, d.UserID); err == nil {
+		_ = s.st.RemoveAlias(ctx, f.ID, twtxt.NormalizeFeedURL(s.domainURL(d)))
+	}
+	return s.reconcileDomains(ctx, d.UserID)
 }
 
 // reconcileDomains makes a person's feed list their verified domains, and

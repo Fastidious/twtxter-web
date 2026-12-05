@@ -242,6 +242,13 @@ func (s *Server) countsFor(r *http.Request, userID int64, hideBots bool) (api.Co
 		}
 		*dst = n
 	}
+	if u := viewer(r); u != nil && u.IsAdmin {
+		n, err := s.st.CountPendingCerts(r.Context())
+		if err != nil {
+			return c, err
+		}
+		c.Admin = n
+	}
 	return c, nil
 }
 

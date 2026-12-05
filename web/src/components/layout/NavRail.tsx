@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Keyboard, LogOut, Moon, PenLine, Settings, Sun } from "lucide-react";
+import { Keyboard, LogOut, Moon, PenLine, Settings, Shield, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { logout } from "@/api/account";
 import { countsQuery, sessionQuery } from "@/api/queries";
@@ -25,6 +25,7 @@ export function NavRail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const counts = useQuery(countsQuery()).data;
   const me = useQuery(sessionQuery()).data?.user;
+  const waiting = counts?.admin ?? 0; // certificates for an admin to review
   const ui = useUI();
   const { mode, update, settings } = usePrefs();
   const navigate = useNavigate();
@@ -109,12 +110,15 @@ export function NavRail() {
                 type="button"
                 className="flex items-center gap-3 rounded-[12px] p-2 text-left transition-colors hover:bg-surface data-[state=open]:bg-surface"
               >
-                <Avatar feed={me.feed} size={36} />
+                <span className="relative shrink-0">
+                  <Avatar feed={me.feed} size={36} />
+                  {waiting > 0 && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-warn ring-2 ring-canvas" />}
+                </span>
                 {/* The visible text is the button's name; screen readers only below 1440px. */}
                 <span className="min-w-0 flex-1 max-[1439px]:sr-only">
                   <span className="block truncate font-semibold text-fg">{me.nick}</span>
                   <span className="block truncate font-mono text-meta text-faint">{me.feed.url.replace(/^https?:\/\//, "")}</span>
-                  <span className="sr-only">, your account</span>
+                  <span className="sr-only">, your account{waiting > 0 && `, ${waiting} waiting for an admin`}</span>
                 </span>
               </button>
             </MenuTrigger>
@@ -133,6 +137,12 @@ export function NavRail() {
               <MenuItem icon={<Settings />} onSelect={() => navigate({ to: "/settings" })}>
                 Settings
               </MenuItem>
+              {me.isAdmin && (
+                <MenuItem icon={<Shield />} onSelect={() => navigate({ to: "/admin" })}>
+                  Pod admin
+                  {waiting > 0 && <span className="ml-1.5 font-mono text-meta text-warn">{waiting} waiting</span>}
+                </MenuItem>
+              )}
               <MenuSeparator />
               <MenuItem
                 icon={<LogOut />}

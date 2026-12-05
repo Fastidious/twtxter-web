@@ -1,0 +1,282 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// What the pod's admins see and change.
+
+// UserStats is what an admin sees of an account besides the account.
+type UserStats struct {
+	InvitedBy string    // the inviter's nick
+	SeenAt    time.Time // the last request in any session; zero when none is left
+	Twts      int       // in their feed, held ones aside
+	Following int
+	Passkeys  int
+}
+
+// AllUserStats are every account's stats, by account.
+func (s *Store) AllUserStats(ctx context.Context) (map[int64]UserStats, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT u.id, COALESCE(i.nick, ''),
+		COALESCE((SELECT MAX(ss.seen_at) FROM sessions ss WHERE ss.user_id = u.id), 0),
+		(SELECT COUNT(*) FROM twts t JOIN feeds f ON f.id = t.feed_id WHERE f.local_user_id = u.id AND t.present AND NOT t.held),
+		(SELECT COUNT(*) FROM subscriptions sb WHERE sb.user_id = u.id AND sb.kind = 'follow'),
+		(SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id)
+		FROM users u LEFT JOIN users i ON i.id = u.invited_by`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]UserStats{}
+	for rows.Next() {
+		var id, seen int64
+		var st UserStats
+		if err := rows.Scan(&id, &st.InvitedBy, &seen, &st.Twts, &st.Following, &st.Passkeys); err != nil {
+			return nil, err
+		}
+		if seen > 0 {
+			st.SeenAt = time.UnixMilli(seen)
+		}
+		out[id] = st
+	}
+	return out, rows.Err()
+}
+
+// SetDisabled disables an account, or enables it again. A disabled account
+// can't sign in, and loses its sessions, push subscriptions and any
+// password reset; its feed stays where it is.
+func (s *Store) SetDisabled(ctx context.Context, id int64, disabled bool) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		q, args := "UPDATE users SET disabled_at = NULL WHERE id = ?", []any{id}
+		if disabled {
+			q, args = "UPDATE users SET disabled_at = COALESCE(disabled_at, ?) WHERE id = ?", []any{ms(s.now()), id}
+		}
+		res, err := tx.ExecContext(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		if !disabled {
+			return nil
+		}
+		for _, q := range []string{
+			"DELETE FROM sessions WHERE user_id = ?",
+			"DELETE FROM push_subscriptions WHERE user_id = ?",
+			"DELETE FROM password_resets WHERE user_id = ?",
+		} {
+			if _, err := tx.ExecContext(ctx, q, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// AllInvites lists the pod's invites, newest first.
+func (s *Store) AllInvites(ctx context.Context) ([]Invite, error) {
+	rows, err := s.r.QueryContext(ctx, "SELECT "+inviteCols+inviteFrom+" ORDER BY i.created_at DESC, i.id DESC LIMIT 500")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Invite
+	for rows.Next() {
+		inv, err := scanInvite(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, inv)
+	}
+	return out, rows.Err()
+}
+
+// WithdrawInvite withdraws anyone's open invite, for an admin, giving it
+// back to whoever made it if it used one of theirs. ErrNotFound if there's
+// no such open invite.
+func (s *Store) WithdrawInvite(ctx context.Context, id int64) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		now := ms(s.now())
+		var by int64
+		var admin bool
+		err := tx.QueryRowContext(ctx, `SELECT i.created_by, u.is_admin FROM invites i JOIN users u ON u.id = i.created_by
+			WHERE i.id = ? AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?`, id, now).Scan(&by, &admin)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE invites SET revoked_at = ? WHERE id = ?", now, id); err != nil {
+			return err
+		}
+		if admin {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE users SET invite_quota = invite_quota + 1 WHERE id = ?", by)
+		return err
+	})
+}
+
+// HookRunBy is a run of the publish hook, and whose feed it published.
+type HookRunBy struct {
+	HookRun
+	Nick string
+}
+
+// AllHookRuns are the pod's latest runs of the publish hook, newest first.
+func (s *Store) AllHookRuns(ctx context.Context, limit int) ([]HookRunBy, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT h.id, h.user_id, h.action, h.started_at, h.duration_ms, h.ok, h.output, u.nick
+		FROM hook_runs h JOIN users u ON u.id = h.user_id ORDER BY h.started_at DESC, h.id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []HookRunBy
+	for rows.Next() {
+		var r HookRunBy
+		var started, dur int64
+		if err := rows.Scan(&r.ID, &r.UserID, &r.Action, &started, &dur, &r.OK, &r.Output, &r.Nick); err != nil {
+			return nil, err
+		}
+		r.Started, r.Duration = time.UnixMilli(started), time.Duration(dur)*time.Millisecond
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// feedTrouble are the statuses of a feed the pod fails to fetch.
+const feedTrouble = "('error', 'gone', 'cert_changed')"
+
+// followed is true of a fetched feed someone reads.
+const followed = "f.local_user_id IS NULL AND EXISTS (SELECT 1 FROM subscriptions sb WHERE sb.feed_id = f.id)"
+
+// FailingFeed is a feed someone reads that the pod can't fetch.
+type FailingFeed struct {
+	Feed
+	Readers int
+}
+
+// FailingFeeds are the feeds people read that failed their last fetch,
+// longest failing first.
+func (s *Store) FailingFeeds(ctx context.Context, limit int) ([]FailingFeed, error) {
+	rows, err := s.r.QueryContext(ctx, "SELECT "+feedCols+", (SELECT COUNT(*) FROM subscriptions sb WHERE sb.feed_id = f.id) FROM feeds f WHERE "+
+		followed+" AND f.status IN "+feedTrouble+" ORDER BY f.failures DESC, f.url LIMIT ?", limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []FailingFeed
+	for rows.Next() {
+		var ff FailingFeed
+		f, err := scanFeed(rows, &ff.Readers)
+		if err != nil {
+			return nil, err
+		}
+		ff.Feed = f
+		out = append(out, ff)
+	}
+	return out, rows.Err()
+}
+
+// PodStats count what the pod holds.
+type PodStats struct {
+	People, Admins, Disabled int // accounts: Disabled aside from the other two
+	OpenInvites              int
+	Feeds, Failing           int // fetched feeds someone reads, and those failing
+	Twts, LocalTwts          int // held ones aside
+	PendingCerts             int
+}
+
+// Stats counts what the pod holds.
+func (s *Store) Stats(ctx context.Context) (PodStats, error) {
+	var st PodStats
+	err := s.r.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM users WHERE disabled_at IS NULL),
+		(SELECT COUNT(*) FROM users WHERE disabled_at IS NULL AND is_admin),
+		(SELECT COUNT(*) FROM users WHERE disabled_at IS NOT NULL),
+		(SELECT COUNT(*) FROM invites WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > ?),
+		(SELECT COUNT(*) FROM feeds f WHERE `+followed+`),
+		(SELECT COUNT(*) FROM feeds f WHERE `+followed+` AND f.status IN `+feedTrouble+`),
+		(SELECT COUNT(*) FROM twts WHERE NOT held),
+		(SELECT COUNT(*) FROM twts t JOIN feeds f ON f.id = t.feed_id WHERE f.local_user_id IS NOT NULL AND NOT t.held),
+		(SELECT COUNT(*) FROM tls_pins WHERE pending != '')`, ms(s.now())).
+		Scan(&st.People, &st.Admins, &st.Disabled, &st.OpenInvites, &st.Feeds, &st.Failing, &st.Twts, &st.LocalTwts, &st.PendingCerts)
+	return st, err
+}
+
+// CountPendingCerts counts the servers whose new certificate waits for an
+// admin's review.
+func (s *Store) CountPendingCerts(ctx context.Context) (int, error) {
+	var n int
+	err := s.r.QueryRowContext(ctx, "SELECT COUNT(*) FROM tls_pins WHERE pending != ''").Scan(&n)
+	return n, err
+}
+
+// FeedsWithCertChanged are the feeds waiting on a certificate review.
+func (s *Store) FeedsWithCertChanged(ctx context.Context) ([]Feed, error) {
+	rows, err := s.r.QueryContext(ctx, "SELECT "+feedCols+" FROM feeds f WHERE f.status = 'cert_changed' ORDER BY f.url")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Feed
+	for rows.Next() {
+		f, err := scanFeed(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// Password resets.
+
+// CreateReset makes a password reset for an account, replacing any it had.
+func (s *Store) CreateReset(ctx context.Context, userID int64, tokenHash []byte, by int64, expires time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM password_resets WHERE user_id = ?", userID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO password_resets (token_hash, user_id, created_by, expires_at) VALUES (?, ?, ?, ?)",
+			tokenHash, userID, by, ms(expires))
+		return err
+	})
+}
+
+const resetUser = "SELECT " + userCols + " FROM password_resets r JOIN users ON users.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > ? AND disabled_at IS NULL"
+
+// ResetUser is the account a password reset is for, while it's good:
+// ErrNotFound once it's used, replaced or past its day, or the account is
+// disabled.
+func (s *Store) ResetUser(ctx context.Context, tokenHash []byte) (User, error) {
+	return scanUser(s.r.QueryRowContext(ctx, resetUser, tokenHash, ms(s.now())))
+}
+
+// UseReset sets the account's new password, uses up the reset, and signs
+// the account out everywhere.
+func (s *Store) UseReset(ctx context.Context, tokenHash []byte, passwordHash string) (User, error) {
+	var u User
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if u, err = scanUser(tx.QueryRowContext(ctx, resetUser, tokenHash, ms(s.now()))); err != nil {
+			return err
+		}
+		u.PasswordHash = passwordHash
+		for _, q := range []string{
+			"UPDATE users SET password_hash = ?2 WHERE id = ?1",
+			"DELETE FROM password_resets WHERE user_id = ?1",
+			"DELETE FROM sessions WHERE user_id = ?1",
+		} {
+			if _, err := tx.ExecContext(ctx, q, u.ID, passwordHash); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return u, err
+}

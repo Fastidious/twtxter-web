@@ -40,7 +40,7 @@ export async function logout(qc: QueryClient) {
 }
 
 /** Pages for people who aren't signed in. */
-export const signedOutPage = (path: string) => /^\/(login|setup|join)(\/|$)/.test(path);
+export const signedOutPage = (path: string) => /^\/(login|setup|join|reset)(\/|$)/.test(path);
 
 /** Where to go after signing in: a path on this pod, never another site. */
 export function safeNext(next: string | undefined): string {

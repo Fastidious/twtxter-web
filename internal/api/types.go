@@ -201,6 +201,9 @@ type CertReview struct {
 	TrustedUntil   int64  `json:"trustedUntil"`
 	Presented      string `json:"presented"`
 	PresentedUntil int64  `json:"presentedUntil"`
+	// Feeds are the addresses of the feeds waiting on it, in the admins'
+	// list of reviews.
+	Feeds []string `json:"feeds,omitempty"`
 }
 
 // CertDecision names the certificate an admin reviewed.
@@ -240,6 +243,9 @@ type Counts struct {
 	Timeline int `json:"timeline"`
 	Mentions int `json:"mentions"`
 	Pod      int `json:"pod"`
+	// Admin counts what waits for an admin: certificates to review. Only
+	// admins have it.
+	Admin int `json:"admin,omitempty"`
 }
 
 // User is a pod account.
@@ -371,6 +377,8 @@ type Invite struct {
 	ExpiresAt int64  `json:"expiresAt"`
 	UsedBy    string `json:"usedBy,omitempty"`
 	UsedAt    int64  `json:"usedAt,omitempty"`
+	// By is who made it, in the admins' list of the pod's invites.
+	By string `json:"by,omitempty"`
 	// URL is the link to send. Only the pod's answer to making the invite
 	// has it: the pod keeps only a hash of the code.
 	URL string `json:"url,omitempty"`
