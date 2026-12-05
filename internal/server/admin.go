@@ -139,6 +139,11 @@ func (s *Server) changeUser(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, http.StatusConflict, "yourself", "Not your own account", "Another admin can do that for you, so the pod always has one.")
 		return
 	}
+	// A disabled account can't become an admin: enabling it comes first.
+	if req.Admin != nil && *req.Admin && !u.IsAdmin && u.Disabled {
+		s.problem(w, http.StatusConflict, "disabled", "The account is disabled", "Enable it first.")
+		return
+	}
 	if q := req.InviteQuota; q != nil && (*q < 0 || *q > maxQuota) {
 		s.problemFields(w, http.StatusUnprocessableEntity, "invalid", "Check the form", "",
 			map[string]string{"inviteQuota": "From 0 to " + strconv.Itoa(maxQuota) + "."})

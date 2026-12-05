@@ -284,7 +284,7 @@ export function People({ me }: { me: number }) {
                 <MenuContent>
                   <MenuItem
                     icon={u.isAdmin ? <ShieldOff /> : <Shield />}
-                    disabled={self}
+                    disabled={self || (u.disabled && !u.isAdmin)}
                     onSelect={() => change.mutate({ id: u.id, c: { admin: !u.isAdmin }, nick: u.nick })}
                   >
                     {u.isAdmin ? "Remove as admin" : "Make admin"}

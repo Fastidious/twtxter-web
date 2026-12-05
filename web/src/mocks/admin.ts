@@ -204,6 +204,7 @@ export const adminHandlers = [
     if (i === 0 && (c.admin === false || c.disabled === true)) {
       return problem(409, "yourself", "Not your own account", "Another admin can do that for you, so the pod always has one.");
     }
+    if (c.admin === true && !p.isAdmin && p.disabled) return problem(409, "disabled", "The account is disabled", "Enable it first.");
     if (c.inviteQuota !== undefined && (c.inviteQuota < 0 || c.inviteQuota > 1000 || !Number.isInteger(c.inviteQuota))) {
       return problem(422, "invalid", "Check the form", undefined, { inviteQuota: "From 0 to 1000." });
     }

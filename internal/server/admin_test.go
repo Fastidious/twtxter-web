@@ -78,6 +78,8 @@ func TestAdmin(t *testing.T) {
 	expect(t, "disabled carol signs in", code, prob, 401, "bad_credentials")
 	code, prob = ada.do("POST", "/api/admin/users/"+itoa(carolID)+"/reset", nil, nil)
 	expect(t, "reset link for a disabled account", code, prob, 409, "disabled")
+	code, prob = ada.do("PATCH", "/api/admin/users/"+itoa(carolID), api.AdminUserChange{Admin: &yes}, nil)
+	expect(t, "promote a disabled account", code, prob, 409, "disabled")
 	code, prob = ada.do("PATCH", "/api/admin/users/"+itoa(carolID), api.AdminUserChange{Disabled: &no}, nil)
 	expect(t, "enable", code, prob, 200, "")
 	code, prob = carol.do("POST", "/api/login", api.LoginRequest{Nick: "carol", Password: "carols password"}, nil)
