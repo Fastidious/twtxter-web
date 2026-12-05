@@ -11,6 +11,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/auth"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter/avatar"
 )
 
 func (s *Server) pod() api.Pod {
@@ -25,7 +26,7 @@ func (s *Server) apiUser(u store.User) *api.User {
 	}
 	return &api.User{
 		ID: u.ID, Nick: u.Nick, IsAdmin: u.IsAdmin, InviteQuota: quota,
-		Feed: api.FeedRef{URL: url, Nick: u.Nick, Handle: s.cfg.Public.Host, ColorSeed: colorSeed(url), Sub: "own", Local: true},
+		Feed: api.FeedRef{URL: url, Nick: u.Nick, Handle: s.cfg.Public.Host, ColorSeed: avatar.Seed(url), Sub: "own", Local: true},
 	}
 }
 

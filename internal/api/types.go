@@ -17,8 +17,8 @@ type FeedRef struct {
 	Ambiguous bool `json:"ambiguous"`
 	// Avatar is a same-origin URL (the image proxy or a generated avatar).
 	Avatar string `json:"avatar"`
-	// ColorSeed is fnv32a of the lower-cased URL without a trailing slash,
-	// the seed every author color is derived from.
+	// ColorSeed is twtxter's avatar.Seed of the URL (fnv32a of it lower-cased,
+	// without a trailing slash): every author color is derived from it.
 	ColorSeed uint32 `json:"colorSeed"`
 	// Sub is the viewer's relation to the feed: own, follow, peek or "".
 	Sub string `json:"sub,omitempty"`

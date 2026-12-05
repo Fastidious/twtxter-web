@@ -17,6 +17,8 @@ import (
 	"net/netip"
 	"syscall"
 	"time"
+
+	"git.mills.io/fastidious/twtxter/fetch"
 )
 
 // ErrBlocked is the error for an address that isn't on the public internet.
@@ -104,6 +106,17 @@ func (g *Guard) Dialer() *net.Dialer {
 // their own client, such as Gemini and Gopher.
 func (g *Guard) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	return g.Dialer().DialContext(ctx, network, address)
+}
+
+// Fetcher returns a feed fetcher that only connects where Check allows,
+// over HTTP(S), Gemini and Gopher alike.
+func (g *Guard) Fetcher(timeout time.Duration, maxBytes int64) *fetch.Fetcher {
+	f := fetch.New(timeout, maxBytes)
+	tr := g.Transport()
+	tr.ResponseHeaderTimeout = timeout
+	f.Client = &http.Client{Transport: tr, Timeout: timeout}
+	f.NetDialer = g.Dialer()
+	return f
 }
 
 // Transport returns an HTTP transport that only connects where Check

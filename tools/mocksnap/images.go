@@ -2,75 +2,28 @@ package main
 
 import (
 	"bytes"
-	"hash/fnv"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
 	"math"
-	"strings"
 
 	"github.com/lucasb-eyer/go-colorful"
-)
 
-// colorSeed is the seed of every author color: fnv32a of the lower-cased
-// URL without a trailing slash (twtxter's theme.Palette.Author).
-func colorSeed(url string) uint32 {
-	h := fnv.New32a()
-	h.Write([]byte(strings.ToLower(strings.TrimSuffix(url, "/"))))
-	return h.Sum32()
-}
+	"git.mills.io/fastidious/twtxter/avatar"
+	"git.mills.io/fastidious/twtxter/twtxt"
+)
 
 // authorColor is the twtxter dark theme's color for a seed.
 func authorColor(seed uint32) colorful.Color {
 	return colorful.OkLch(0.80, 0.10, float64(seed%3600)/10).Clamped()
 }
 
-// TODO(M2): use twtxter's avatar package once it is promoted out of
-// internal/media; this is a copy of media.DefaultAvatar for the mock data.
-var silhouette = [8]string{
-	"........",
-	"...##...",
-	"..####..",
-	"..####..",
-	"...##...",
-	"........",
-	".######.",
-	"########",
-}
-
-func defaultAvatar(seed string, base colorful.Color) []byte {
-	l, c, hue := base.OkLch()
-	h32 := fnv.New32a()
-	h32.Write([]byte(seed))
-	bits := h32.Sum32()
-	shift := float64(int(bits%41) - 20)
-	from := colorful.OkLch(l*0.72, c, hue).Clamped()
-	to := colorful.OkLch(l*0.52, c*0.9, hue+shift).Clamped()
-	figure := colorful.OkLch(min(l*1.12+0.08, 0.96), c*0.45, hue).Clamped()
-	const cell, n = 8, 8
-	img := image.NewRGBA(image.Rect(0, 0, n*cell, n*cell))
-	for y := 0; y < n; y++ {
-		for x := 0; x < n; x++ {
-			col := from.BlendOkLab(to, float64(x+y)/float64(2*n-2))
-			if silhouette[y][x] == '#' {
-				col = figure
-			}
-			bits = bits*1664525 + 1013904223
-			jitter := (float64(bits>>24)/255 - 0.5) * 0.06
-			pl, pc, ph := col.OkLch()
-			col = colorful.OkLch(pl+jitter, pc, ph).Clamped()
-			r, g, bb := col.RGB255()
-			px := color.RGBA{r, g, bb, 255}
-			for dy := 0; dy < cell; dy++ {
-				for dx := 0; dx < cell; dx++ {
-					img.SetRGBA(x*cell+dx, y*cell+dy, px)
-				}
-			}
-		}
-	}
+// defaultAvatar is the avatar twtxter draws for a feed without one, as a
+// PNG: seeded, as there, by the normalized feed URL.
+func defaultAvatar(url string, base colorful.Color) []byte {
 	var b bytes.Buffer
-	_ = png.Encode(&b, img)
+	_ = png.Encode(&b, avatar.DefaultAvatar(twtxt.NormalizeFeedURL(url), base))
 	return b.Bytes()
 }
 

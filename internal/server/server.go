@@ -6,12 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"hash/fnv"
 	"log/slog"
 	"mime"
 	"net/http"
 	"net/netip"
-	"strings"
 	"sync"
 	"time"
 
@@ -183,11 +181,3 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 
 // feedURL is where the pod serves a user's feed.
 func (s *Server) feedURL(nick string) string { return s.cfg.PublicURL + "/~" + nick + "/twtxt.txt" }
-
-// colorSeed is fnv32a of the lower-cased URL without its trailing slash,
-// as the web client computes it (lib/authorColor.ts).
-func colorSeed(url string) uint32 {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(strings.ToLower(strings.TrimSuffix(url, "/"))))
-	return h.Sum32()
-}

@@ -109,8 +109,8 @@ export interface FeedRef {
    */
   avatar: string;
   /**
-   * ColorSeed is fnv32a of the lower-cased URL without a trailing slash,
-   * the seed every author color is derived from.
+   * ColorSeed is twtxter's avatar.Seed of the URL (fnv32a of it lower-cased,
+   * without a trailing slash): every author color is derived from it.
    */
   colorSeed: number /* uint32 */;
   /**

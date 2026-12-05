@@ -20,6 +20,7 @@ import (
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/richtext"
+	"git.mills.io/fastidious/twtxter/avatar"
 	"git.mills.io/fastidious/twtxter/fixtures"
 	"git.mills.io/fastidious/twtxter/twtxt"
 )
@@ -79,14 +80,18 @@ type mockTwt struct {
 
 func main() {
 	out := flag.String("out", "web/src/mocks/data", "output directory")
+	at := flag.Int64("at", 0, "the snapshot's clock, as Unix milliseconds (default now). Twt times are relative to it, so\nthe generatedAt of an earlier snapshot gives the same twts and hashes")
 	flag.Parse()
-	if err := run(*out); err != nil {
+	now := time.Now()
+	if *at != 0 {
+		now = time.UnixMilli(*at)
+	}
+	if err := run(*out, now.UTC().Truncate(time.Second)); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(out string) error {
-	now := time.Now().UTC().Truncate(time.Second)
+func run(out string, now time.Time) error {
 	meURL := podURL + "/~ada/twtxt.txt"
 	fx := fixtures.NewVirtual(meURL, now)
 	w := &world{now: now, meURL: meURL, fx: fx, byURL: map[string]*feed{}, byHash: map[string]*twt{}, images: map[string]string{}, files: map[string][]byte{}}
@@ -279,7 +284,7 @@ func (w *world) load() error {
 	for _, f := range w.feeds {
 		name := fmt.Sprintf("av-%d.png", f.id)
 		if f.avatar == nil {
-			f.avatar = defaultAvatar(f.url, authorColor(colorSeed(f.url)))
+			f.avatar = defaultAvatar(f.url, authorColor(avatar.Seed(f.url)))
 		}
 		w.files[name] = f.avatar
 	}
@@ -409,7 +414,7 @@ func (w *world) ref(f *feed) api.FeedRef {
 		ID: f.id, URL: f.url, Nick: w.nickOf(f), Handle: w.handle(f),
 		Ambiguous: len(w.nicks[strings.ToLower(w.nickOf(f))]) > 1,
 		Avatar:    fmt.Sprintf("mock:av-%d.png", f.id),
-		ColorSeed: colorSeed(f.url), Sub: f.sub,
+		ColorSeed: avatar.Seed(f.url), Sub: f.sub,
 		Local: strings.HasPrefix(f.url, podURL+"/~"),
 		Bot:   f.meta.Type() == "bot" || f.meta.Type() == "rss",
 	}
@@ -420,11 +425,11 @@ func (w *world) unknownRef(nick, url string) api.FeedRef {
 	if nick == "" {
 		nick = hostOf(url)
 	}
-	name := fmt.Sprintf("av-u%x.png", colorSeed(url))
+	name := fmt.Sprintf("av-u%x.png", avatar.Seed(url))
 	if _, ok := w.files[name]; !ok {
-		w.files[name] = defaultAvatar(url, authorColor(colorSeed(url)))
+		w.files[name] = defaultAvatar(url, authorColor(avatar.Seed(url)))
 	}
-	return api.FeedRef{URL: url, Nick: nick, Handle: hostOf(url), Avatar: "mock:" + name, ColorSeed: colorSeed(url)}
+	return api.FeedRef{URL: url, Nick: nick, Handle: hostOf(url), Avatar: "mock:" + name, ColorSeed: avatar.Seed(url)}
 }
 
 func (w *world) refFor(m twtxt.Mention) api.FeedRef {

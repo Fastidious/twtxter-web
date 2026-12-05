@@ -17,6 +17,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/auth"
 	"git.mills.io/fastidious/twtxter-web/internal/config"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter/avatar"
 )
 
 func init() {
@@ -148,7 +149,7 @@ func TestAccounts(t *testing.T) {
 	if s.User == nil || s.User.Nick != "ada" || !s.User.IsAdmin || s.User.InviteQuota != -1 {
 		t.Fatalf("setup session user = %+v", s.User)
 	}
-	if s.User.Feed.URL != "http://pod.test/~ada/twtxt.txt" || s.User.Feed.ColorSeed != colorSeed(s.User.Feed.URL) {
+	if s.User.Feed.URL != "http://pod.test/~ada/twtxt.txt" || s.User.Feed.ColorSeed != avatar.Seed(s.User.Feed.URL) {
 		t.Errorf("own feed = %+v", s.User.Feed)
 	}
 	code, prob = p.browser().do("POST", "/api/setup", api.SetupRequest{Token: token, Nick: "eve", Password: "correct horse"}, nil)

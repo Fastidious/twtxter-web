@@ -33,8 +33,8 @@ web: web-deps ## Build the web client into the binary's embed folder
 types: ## Generate web/src/api/types.gen.ts from internal/api
 	$(GO) tool tygo generate
 
-mocksnap: ## Regenerate the prototype's mock data from twtxter's fixtures
-	$(GO) run ./tools/mocksnap
+mocksnap: ## Regenerate the prototype's mock data from twtxter's fixtures (AT=<generatedAt> keeps its twts and hashes)
+	$(GO) run ./tools/mocksnap $(if $(AT),-at $(AT))
 
 emoji: ## Regenerate the composer's emoji table from twtxter's emoji package
 	$(GO) run ./tools/emojijson

@@ -9,6 +9,10 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
+
+	"git.mills.io/fastidious/twtxter/fetch"
+	"git.mills.io/fastidious/twtxter/fetch/fetchtest"
 )
 
 func TestCheck(t *testing.T) {
@@ -106,5 +110,29 @@ func TestControlRefusesUDP(t *testing.T) {
 	_, err := d.DialContext(context.Background(), "udp", "1.1.1.1:53")
 	if err == nil {
 		t.Error("udp dial allowed")
+	}
+}
+
+// The feed fetcher is guarded on every protocol: Gemini and Gopher dial for
+// themselves, outside the HTTP transport.
+func TestFetcher(t *testing.T) {
+	const feed = "2026-12-01T10:00:00Z\thello\n"
+	gem := fetchtest.NewGemini(t, func(string) (int, string, string) { return 20, "text/plain", feed })
+	goph := fetchtest.NewGopher(t, func(string) string { return feed })
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(feed)) }))
+	defer web.Close()
+	urls := []string{web.URL + "/twtxt.txt", gem.URL + "/twtxt.txt", goph.URL + "/0/twtxt.txt"}
+
+	f := New(nil).Fetcher(5*time.Second, 1<<20)
+	for _, u := range urls {
+		if r := f.Fetch(context.Background(), fetch.Request{URL: u}); !errors.Is(r.Err, ErrBlocked) {
+			t.Errorf("%s: %v, want ErrBlocked", u, r.Err)
+		}
+	}
+	f = New([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}).Fetcher(5*time.Second, 1<<20)
+	for _, u := range urls {
+		if r := f.Fetch(context.Background(), fetch.Request{URL: u}); r.Err != nil || string(r.Body) != feed {
+			t.Errorf("%s, allowed: %+v", u, r)
+		}
 	}
 }
