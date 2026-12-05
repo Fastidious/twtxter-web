@@ -3,6 +3,7 @@ import type { EditRequest, FollowRequest, PostRequest, Problem, Settings } from 
 import { IMAGE_TYPES, MaxUploadBytes } from "@/lib/attach";
 import { accountHandlers } from "./account";
 import { db } from "./db";
+import { feedHandlers } from "./feed";
 
 /**
  * The mock API: the same routes and shapes as the Go server (internal/api),
@@ -26,6 +27,7 @@ const before = (req: Request) => new URL(req.url).searchParams.get("before") ?? 
 
 export const handlers = [
   ...accountHandlers,
+  ...feedHandlers,
   http.put("/api/me/settings", async ({ request }) =>
     HttpResponse.json<Settings>(db.updateSettings((await request.json()) as Partial<Settings>)),
   ),

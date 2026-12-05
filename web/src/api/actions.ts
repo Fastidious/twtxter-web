@@ -55,7 +55,7 @@ export function usePost() {
     mutationFn: (req: PostRequest) => api<Twt>("/api/twts", { method: "POST", json: req }),
     onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: ["list"] });
-      qc.invalidateQueries({ queryKey: ["thread", t.root] });
+      qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
       qc.invalidateQueries({ queryKey: ["feed", t.feed.id] });
     },
     onError: failed("post the twt"),

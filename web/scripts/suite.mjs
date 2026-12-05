@@ -130,6 +130,74 @@ check("an author opens their feed", await until(`/^\\/f\\/\\d+/.test(location.pa
 await b.go("/search?q=twtxt", dark);
 check("search finds twts", (await articles()) >= 1, `${await articles()} found`);
 
+// Writing: a twt, a held one, a reply. Settings go to the pod, and to the
+// mock's saved settings, which b.go rewrites.
+const putSettings = (patch) =>
+  evaluate(`(async () => {
+    const s = (await (await fetch("/api/session")).json()).settings;
+    const r = await fetch("/api/me/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...s, ...${JSON.stringify(patch)} }) });
+    return r.ok;
+  })()`);
+const fillArea = (selector, value) =>
+  evaluate(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return false;
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+const dialogButton = (label) => `[...document.querySelectorAll('[role=dialog] button')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(label)}))`;
+const toastSays = (re) => `[...document.querySelectorAll("[data-sonner-toast]")].some((t) => ${re}.test(t.innerText))`;
+const compose = async (text, button = "Post") => {
+  await until(`!!document.querySelector("[role=dialog] textarea")`);
+  await fillArea("[role=dialog] textarea", text);
+  await sleep(200);
+  return click(dialogButton(button));
+};
+const stamp = Date.now().toString(36);
+
+await putSettings({ holdSeconds: 0 });
+await b.go("/", { ...dark, extra: { holdSeconds: 0 } });
+await b.key("n");
+await compose(`A twt from the suite ${stamp}`);
+check("posting puts the twt at the top of the timeline", await until(`document.querySelector("main article[data-hash]")?.innerText.includes("A twt from the suite ${stamp}")`));
+
+await putSettings({ holdSeconds: 60 });
+await b.go("/", { ...dark, extra: { holdSeconds: 60 } });
+await b.key("n");
+await compose(`A held twt ${stamp}`);
+const held = await until(`${articleWith(`A held twt ${stamp}`)}?.innerText.includes("Not published yet")`);
+check("a held twt waits, with a countdown", held && (await evaluate(toastSays("/goes out when the hold ends/"))));
+await click(`[...(${articleWith(`A held twt ${stamp}`)})?.querySelectorAll("button") ?? []].find((x) => x.textContent.trim() === "Send now")`);
+check("Send now publishes it", await until(`${articleWith(`A held twt ${stamp}`)} && !${articleWith(`A held twt ${stamp}`)}.innerText.includes("Not published yet")`));
+await putSettings({ holdSeconds: 0 });
+
+await b.go(`/search?q=${encodeURIComponent("Deep threads are fun")}`, { ...dark, extra: { holdSeconds: 0 } });
+await click(`${articleWith("Deep threads are fun")}?.querySelector("p")`);
+await until(`location.pathname.startsWith("/t/") && !!document.querySelector("main article")`);
+await sleep(500);
+await b.key("r");
+const replying = await until(`/^Reply to /.test(document.querySelector("[role=dialog] textarea")?.placeholder ?? "")`);
+await compose(`A reply from the suite ${stamp}`, "Reply");
+check("a reply joins the thread", replying && (await until(`document.querySelector("main").innerText.includes("A reply from the suite ${stamp}")`)));
+
+// Your feed, in settings.
+await b.go("/settings", dark);
+const address = await evaluate(`[...document.querySelectorAll("main h2")].some((h) => h.textContent === "Your feed") && document.querySelector("main code")?.textContent`);
+check("settings show the feed's address", /\/twtxt\.txt$/.test(address ?? ""), address);
+await fillArea("#profile-description", `Described by the suite ${stamp}`);
+await click(`[...document.querySelectorAll("main button")].find((x) => x.textContent.trim() === "Save profile")`);
+check("the profile saves", await until(toastSays("/Profile saved/")));
+await click(`[...document.querySelectorAll("main button")].find((x) => x.textContent.trim() === "Add domain")`);
+await until(`!!document.querySelector('[role=dialog] input[placeholder="feed.example.com"]')`);
+await fill('[role=dialog] input[placeholder="feed.example.com"]', `${stamp}.example.org`);
+await click(`[...document.querySelectorAll('[role=dialog] button[type="submit"]')][0]`);
+const row = `[...document.querySelectorAll('main ul[aria-label="Your domains"] li')].find((li) => li.innerText.includes("${stamp}.example.org"))`;
+check("a custom domain waits for its DNS record", await until(`${row}?.innerText.includes("Waiting for DNS") && ${row}.innerText.includes("_twtxter.${stamp}.example.org")`));
+await click(`[...(${row})?.querySelectorAll("button") ?? []].find((x) => x.textContent.trim() === "Remove")`);
+check("and can be removed", await until(`!${row}`));
+
 // New twts wait in a pill instead of moving the list.
 await b.go("/", dark);
 const top = await evaluate(`document.querySelector("main article[data-hash]")?.dataset.hash`);

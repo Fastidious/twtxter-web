@@ -617,6 +617,11 @@ export interface Profile {
    * names them to the feeds they follow when the pod fetches.
    */
   followsPublic: boolean;
+  /**
+   * CanImport: the feed is still empty, so an existing feed can be
+   * imported into it. Read-only.
+   */
+  canImport: boolean;
 }
 /**
  * Domain is a custom domain that serves the viewer's feed. GET

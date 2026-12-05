@@ -3,6 +3,7 @@ import type { Settings } from "@/api/types.gen";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AccountSettings } from "@/components/settings/Account";
 import { Field, Section } from "@/components/settings/Field";
+import { YourFeedSettings } from "@/components/settings/YourFeed";
 import { Segmented, Switch } from "@/components/ui/primitives";
 import { authorColor } from "@/lib/authorColor";
 import { cn } from "@/lib/cn";
@@ -125,6 +126,10 @@ function SettingsPage() {
               ]}
             />
           </Field>
+        </Section>
+
+        <Section title="Your feed">
+          <YourFeedSettings />
         </Section>
 
         <Section title="Account">

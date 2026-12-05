@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { setImportProgress } from "./feed";
 import { patchTwtEverywhere } from "./queries";
-import type { Counts, HoldState, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
+import type { Counts, HoldState, ImportProgress, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
 
 /**
  * Live updates from GET /api/events. New twts never push rows into a list
@@ -62,10 +63,10 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
     });
     on<TwtChanged>("twt.updated", (d) => {
       if (d.twt) patchTwtEverywhere(qc, d.hash, () => d.twt as Twt);
-      qc.invalidateQueries({ queryKey: ["thread", d.root] });
+      qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
     });
-    on<TwtChanged>("twt.deleted", (d) => {
-      qc.invalidateQueries({ queryKey: ["thread", d.root] });
+    on<TwtChanged>("twt.deleted", () => {
+      qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
       qc.invalidateQueries({ queryKey: ["list"] });
     });
     on<ReadChange>("read", (d) => {
@@ -75,6 +76,12 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
     on<HoldState>("hold", (h) => {
       setHold(h);
       if (h.pending === 0) qc.invalidateQueries({ queryKey: ["list"] });
+    });
+    on<ImportProgress>("import", (p) => {
+      setImportProgress(p);
+      if (p.stage === "done" || p.stage === "failed") {
+        for (const k of ["profile", "list", "following", "counts", "feed"]) qc.invalidateQueries({ queryKey: [k] });
+      }
     });
     on<Twt>("mention", (t) => {
       onMention?.(t);

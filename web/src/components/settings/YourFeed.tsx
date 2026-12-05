@@ -1,0 +1,421 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Copy, Plus, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { formErrors } from "@/api/account";
+import {
+  addDomain,
+  deleteDomain,
+  domainsQuery,
+  profileQuery,
+  putProfile,
+  setImportProgress,
+  startImport,
+  useImportProgress,
+  verifyDomain,
+} from "@/api/feed";
+import type { Domain, ImportProgress, Link, Profile } from "@/api/types.gen";
+import { cn } from "@/lib/cn";
+import { FormError, TextField } from "../auth/AuthPage";
+import { Button, Dialog, IconButton, Spinner, Switch } from "../ui/primitives";
+import { Field } from "./Field";
+
+/** The viewer's feed: its address, profile, follows, domains and import. */
+export function YourFeedSettings() {
+  const q = useQuery(profileQuery());
+  const p = q.data;
+  return (
+    <>
+      <Field label="Address" hint="Where twtxt clients follow you. It's part of every twt's hash, so it never changes.">
+        {p ? <CopyText text={p.url} label="Feed address" /> : <Spinner />}
+      </Field>
+      {p && <ProfileForm profile={p} />}
+      {p && <FollowsPublic profile={p} />}
+      <Domains />
+      {p && <Import canImport={p.canImport} />}
+    </>
+  );
+}
+
+function CopyText({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Couldn't copy. Select the text and copy it instead.");
+    }
+  };
+  return (
+    <div className="flex min-w-0 max-w-full items-center gap-1.5">
+      <code className="min-w-0 truncate rounded-[6px] bg-surface px-2 py-1 font-mono text-small text-fg" title={text}>
+        {text}
+      </code>
+      <IconButton label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`} onClick={copy}>
+        {copied ? <Check className="size-4" strokeWidth={2.5} /> : <Copy className="size-4" strokeWidth={2} />}
+      </IconButton>
+    </div>
+  );
+}
+
+function ProfileForm({ profile }: { profile: Profile }) {
+  const qc = useQueryClient();
+  const [description, setDescription] = useState(profile.description);
+  const [links, setLinks] = useState<Link[]>(profile.links);
+  useEffect(() => {
+    setDescription(profile.description);
+    setLinks(profile.links);
+  }, [profile]);
+  const save = useMutation({
+    mutationFn: () => putProfile({ ...profile, description, links: links.filter((l) => l.url.trim()) }),
+    onSuccess: (p) => {
+      qc.setQueryData(["profile"], p);
+      toast("Profile saved");
+    },
+  });
+  const dirty = description !== profile.description || JSON.stringify(links) !== JSON.stringify(profile.links);
+  const { message, fields } = formErrors(save.error);
+  const setLink = (i: number, l: Partial<Link>) => setLinks((ls) => ls.map((x, j) => (j === i ? { ...x, ...l } : x)));
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+      className="flex flex-col gap-4"
+    >
+      <div>
+        <label htmlFor="profile-description" className="mb-1.5 block font-medium text-fg">
+          Description
+        </label>
+        <textarea
+          id="profile-description"
+          value={description}
+          maxLength={500}
+          rows={2}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="A line about you and what you post"
+          className="w-full resize-none rounded-[10px] border border-line-strong bg-surface px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70"
+        />
+      </div>
+      <fieldset>
+        <legend className="mb-1.5 font-medium text-fg">Links</legend>
+        <div className="flex flex-col gap-2">
+          {links.map((l, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity but their place
+            <div key={i} className="flex items-center gap-2">
+              <input
+                aria-label={`Link ${i + 1} title`}
+                value={l.title}
+                placeholder="Title"
+                onChange={(e) => setLink(i, { title: e.target.value })}
+                className="h-10 w-[34%] min-w-0 rounded-[8px] border border-line-strong bg-surface px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70"
+              />
+              <input
+                aria-label={`Link ${i + 1} address`}
+                value={l.url}
+                placeholder="https://"
+                inputMode="url"
+                onChange={(e) => setLink(i, { url: e.target.value })}
+                className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70"
+              />
+              <IconButton label={`Remove link ${i + 1}`} onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}>
+                <X className="size-4" />
+              </IconButton>
+            </div>
+          ))}
+        </div>
+        {fields.links && <p className="mt-1.5 text-small text-error">{fields.links}</p>}
+        {links.length < 12 && (
+          <Button variant="quiet" size="sm" className="-ml-2 mt-1.5" onClick={() => setLinks((ls) => [...ls, { title: "", url: "" }])}>
+            <Plus className="size-4" />
+            Add link
+          </Button>
+        )}
+      </fieldset>
+      <FormError>{message}</FormError>
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" disabled={!dirty || save.isPending}>
+          {save.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+          Save profile
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function FollowsPublic({ profile }: { profile: Profile }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: (on: boolean) => putProfile({ ...profile, followsPublic: on }),
+    onSuccess: (p) => qc.setQueryData(["profile"], p),
+    onError: () => toast.error("Couldn't change it. Try again."),
+  });
+  const on = m.isPending ? (m.variables ?? profile.followsPublic) : profile.followsPublic;
+  return (
+    <Field label="Share whom you follow" hint="Lists them in your feed, and tells the feeds you follow that you're reading.">
+      <Switch checked={on} onChange={(v) => m.mutate(v)} label="Share whom you follow" />
+    </Field>
+  );
+}
+
+function Domains() {
+  const q = useQuery(domainsQuery());
+  const [adding, setAdding] = useState(false);
+  const items = q.data ?? [];
+  return (
+    <>
+      <Field label="Custom domains" hint="Serve your feed at an address of your own, such as an existing feed's, so it keeps its hashes.">
+        <Button variant="outline" onClick={() => setAdding(true)}>
+          Add domain
+        </Button>
+      </Field>
+      {items.length > 0 && (
+        <ul aria-label="Your domains" className="-mt-1 divide-y divide-line rounded-[10px] border border-line">
+          {items.map((d) => (
+            <DomainRow key={d.host} d={d} />
+          ))}
+        </ul>
+      )}
+      <AddDomainDialog open={adding} onOpenChange={setAdding} />
+    </>
+  );
+}
+
+function DomainRow({ d: initial }: { d: Domain }) {
+  const qc = useQueryClient();
+  const [d, setD] = useState(initial);
+  useEffect(() => setD(initial), [initial]);
+  const verify = useMutation({
+    mutationFn: () => verifyDomain(d.host),
+    onSuccess: (v) => {
+      setD(v);
+      if (v.verifiedAt) {
+        toast(`${v.host} verified`);
+        void qc.invalidateQueries({ queryKey: ["domains"] });
+        void qc.invalidateQueries({ queryKey: ["profile"] });
+      }
+    },
+    onError: (e) => toast.error(formErrors(e).message ?? "Couldn't check it. Try again."),
+  });
+  const remove = useMutation({
+    mutationFn: () => deleteDomain(d.host),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["domains"] });
+      void qc.invalidateQueries({ queryKey: ["profile"] });
+    },
+    onError: () => toast.error("Couldn't remove it. Try again."),
+  });
+  return (
+    <li className="flex flex-col gap-2.5 px-3.5 py-3 text-small">
+      <div className="flex min-h-8 items-center gap-3">
+        <span className="min-w-0 truncate font-mono text-fg">{d.host}</span>
+        <span className={cn("shrink-0", d.verifiedAt ? "text-accent" : "text-muted")}>{d.verifiedAt ? "Verified" : "Waiting for DNS"}</span>
+        <Button size="sm" variant="quiet" className="-mr-1.5 ml-auto" onClick={() => remove.mutate()} disabled={remove.isPending}>
+          Remove
+        </Button>
+      </div>
+      {d.verifiedAt ? (
+        <CopyText text={d.feedUrl} label="Feed address on this domain" />
+      ) : (
+        <>
+          <p className="text-muted">Point the domain at this pod, then add a TXT record to prove it's yours:</p>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+            <dt className="text-muted">Name</dt>
+            <dd className="min-w-0">
+              <CopyText text={d.recordName} label="Record name" />
+            </dd>
+            <dt className="text-muted">Value</dt>
+            <dd className="min-w-0">
+              <CopyText text={d.recordValue} label="Record value" />
+            </dd>
+          </dl>
+          {d.error && <p className="text-error">{d.error}</p>}
+          <div>
+            <Button size="sm" variant="outline" onClick={() => verify.mutate()} disabled={verify.isPending}>
+              {verify.isPending && <Spinner />}
+              Verify
+            </Button>
+          </div>
+        </>
+      )}
+    </li>
+  );
+}
+
+function AddDomainDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const qc = useQueryClient();
+  const [host, setHost] = useState("");
+  const [path, setPath] = useState("");
+  const m = useMutation({
+    mutationFn: addDomain,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["domains"] });
+      onOpenChange(false);
+      setHost("");
+      setPath("");
+    },
+  });
+  const { message, fields } = formErrors(m.error);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        if (!o) m.reset();
+      }}
+      title="Add a custom domain"
+      className="w-[min(480px,calc(100vw-24px))]"
+    >
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate({ host, path: path.trim() || undefined });
+        }}
+        className="flex flex-col gap-5 p-6"
+      >
+        <h2 className="text-title font-semibold text-fg">Add a custom domain</h2>
+        <TextField
+          label="Domain"
+          value={host}
+          onChange={setHost}
+          placeholder="feed.example.com"
+          autoFocus
+          error={fields.host}
+          inputMode="url"
+        />
+        <TextField
+          label="Feed path"
+          value={path}
+          onChange={setPath}
+          placeholder="/twtxt.txt"
+          error={fields.path}
+          hint="Where on the domain your feed lives. Moving an existing feed here? Use its path, so its twts keep their hashes."
+        />
+        <FormError>{message}</FormError>
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={m.isPending || !host.trim()}>
+            {m.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+            Add domain
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+const stages: Record<string, string> = {
+  fetching: "Fetching the feed",
+  archives: "Fetching its archives",
+  following: "Following whom it follows",
+  writing: "Writing your feed",
+  done: "Imported",
+  failed: "The import failed",
+};
+
+function progressLine(p: ImportProgress): string {
+  const parts = [`${p.twts} twts`];
+  if (p.archives) parts.push(`${p.archives} archive${p.archives === 1 ? "" : "s"}`);
+  if (p.follows) parts.push(`${p.follows} follow${p.follows === 1 ? "" : "s"}`);
+  return parts.join(", ");
+}
+
+function Import({ canImport }: { canImport: boolean }) {
+  const [open, setOpen] = useState(false);
+  const p = useImportProgress();
+  const running = !!p && p.stage !== "done" && p.stage !== "failed";
+  return (
+    <>
+      <Field
+        label="Import a feed"
+        hint={
+          canImport || running
+            ? "Bring the feed you had elsewhere, with its archives and follows. Its twts keep their hashes, so conversations hold together."
+            : "Only before you post here: your feed already has twts."
+        }
+      >
+        <Button variant="outline" onClick={() => setOpen(true)} disabled={!canImport && !running}>
+          Import…
+        </Button>
+      </Field>
+      <ImportDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const [url, setUrl] = useState("");
+  const p = useImportProgress();
+  const m = useMutation({
+    mutationFn: startImport,
+    onSuccess: (first) => setImportProgress(first),
+  });
+  const { message, fields } = formErrors(m.error);
+  const running = !!p && p.stage !== "done" && p.stage !== "failed";
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        if (!o) {
+          m.reset();
+          if (!running) setImportProgress(null);
+        }
+      }}
+      title="Import a feed"
+      className="w-[min(480px,calc(100vw-24px))]"
+    >
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate({ url });
+        }}
+        className="flex flex-col gap-5 p-6"
+      >
+        <h2 className="text-title font-semibold text-fg">Import a feed</h2>
+        <TextField
+          label="Feed URL"
+          value={url}
+          onChange={setUrl}
+          placeholder="https://example.com/twtxt.txt"
+          autoFocus
+          inputMode="url"
+          error={fields.url}
+          disabled={running || p?.stage === "done"}
+          hint="Its first # url stays its identity; this pod's address is added after it."
+        />
+        <div role="status" className="min-h-11 text-small">
+          {p && (
+            <>
+              <div className={cn("flex items-center gap-2 font-medium", p.stage === "failed" ? "text-error" : "text-fg")}>
+                {running && <Spinner />}
+                {stages[p.stage] ?? p.stage}
+              </div>
+              <div className="mt-0.5 text-muted">{p.error || progressLine(p)}</div>
+            </>
+          )}
+        </div>
+        <FormError>{message}</FormError>
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" onClick={() => onOpenChange(false)}>
+            {p?.stage === "done" ? "Close" : "Cancel"}
+          </Button>
+          {p?.stage !== "done" && (
+            <Button type="submit" variant="primary" disabled={m.isPending || running || !url.trim()}>
+              {m.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+              Import
+            </Button>
+          )}
+        </div>
+      </form>
+    </Dialog>
+  );
+}

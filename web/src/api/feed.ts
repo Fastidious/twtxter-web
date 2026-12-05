@@ -1,0 +1,36 @@
+import { queryOptions } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import { api } from "./client";
+import type { Domain, DomainRequest, ImportProgress, ImportRequest, Profile } from "./types.gen";
+
+/** The viewer's own feed: what it says about them, its domains, import. */
+
+export const profileQuery = () => queryOptions({ queryKey: ["profile"], queryFn: () => api<Profile>("/api/me/profile") });
+export const putProfile = (p: Profile) => api<Profile>("/api/me/profile", { method: "PUT", json: p });
+
+export const domainsQuery = () =>
+  queryOptions({ queryKey: ["domains"], queryFn: () => api<{ items: Domain[] }>("/api/me/domains").then((d) => d.items) });
+export const addDomain = (req: DomainRequest) => api<Domain>("/api/me/domains", { method: "POST", json: req });
+export const verifyDomain = (host: string) => api<Domain>(`/api/me/domains/${encodeURIComponent(host)}/verify`, { method: "POST" });
+export const deleteDomain = (host: string) => api<void>(`/api/me/domains/${encodeURIComponent(host)}`, { method: "DELETE" });
+
+export const startImport = (req: ImportRequest) => api<ImportProgress>("/api/me/import", { method: "POST", json: req });
+
+// The running import, as import events report it.
+let progress: ImportProgress | null = null;
+const listeners = new Set<() => void>();
+
+export function setImportProgress(p: ImportProgress | null) {
+  progress = p;
+  for (const fn of listeners) fn();
+}
+
+export function useImportProgress() {
+  return useSyncExternalStore(
+    (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    () => progress,
+  );
+}
