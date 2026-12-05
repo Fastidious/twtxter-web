@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,13 +13,14 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/auth"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
 	"git.mills.io/fastidious/twtxter/avatar"
+	"git.mills.io/fastidious/twtxter/twtxt"
 )
 
 func (s *Server) pod() api.Pod {
 	return api.Pod{Name: s.cfg.Name, URL: s.cfg.PublicURL, Version: s.version}
 }
 
-func (s *Server) apiUser(u store.User) *api.User {
+func (s *Server) apiUser(u store.User, feedID int64) *api.User {
 	url := s.feedURL(u.Nick)
 	quota := u.InviteQuota
 	if u.IsAdmin {
@@ -26,8 +28,22 @@ func (s *Server) apiUser(u store.User) *api.User {
 	}
 	return &api.User{
 		ID: u.ID, Nick: u.Nick, IsAdmin: u.IsAdmin, InviteQuota: quota,
-		Feed: api.FeedRef{URL: url, Nick: u.Nick, Handle: s.cfg.Public.Host, ColorSeed: avatar.Seed(url), Sub: "own", Local: true},
+		Feed: api.FeedRef{ID: feedID, URL: url, Nick: u.Nick, Handle: s.cfg.Public.Host, ColorSeed: avatar.Seed(url), Sub: "own", Local: true},
 	}
+}
+
+// ownFeed is the user's feed, which the pod serves (and which every
+// account gets, including those made before there were feeds).
+func (s *Server) ownFeed(ctx context.Context, u store.User) (store.Feed, error) {
+	f, err := s.st.LocalFeed(ctx, u.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		url := s.feedURL(u.Nick)
+		f, err = s.st.EnsureLocalFeed(ctx, u.ID, url, twtxt.NormalizeFeedURL(url), u.Nick, s.now())
+		if err == nil && s.view != nil {
+			s.view.Invalidate()
+		}
+	}
+	return f, err
 }
 
 func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +65,12 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, status int
 			s.fail(w, r, err)
 			return
 		}
-		out.User, out.Settings = s.apiUser(fresh), &set
+		own, err := s.ownFeed(r.Context(), fresh)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		out.User, out.Settings = s.apiUser(fresh, own.ID), &set
 	} else {
 		n, err := s.st.CountUsers(r.Context())
 		if err != nil {
@@ -346,8 +367,12 @@ var DefaultSettings = api.Settings{
 }
 
 func (s *Server) settings(r *http.Request, userID int64) (api.Settings, error) {
+	return s.settingsOf(r.Context(), userID)
+}
+
+func (s *Server) settingsOf(ctx context.Context, userID int64) (api.Settings, error) {
 	set := DefaultSettings
-	b, err := s.st.Settings(r.Context(), userID)
+	b, err := s.st.Settings(ctx, userID)
 	if errors.Is(err, store.ErrNotFound) {
 		return set, nil
 	}

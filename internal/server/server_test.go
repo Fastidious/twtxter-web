@@ -25,7 +25,7 @@ func init() {
 	auth.Default = auth.Params{Memory: 1024, Time: 1, Threads: 1}
 }
 
-type pod struct {
+type testPod struct {
 	t   *testing.T
 	dir string
 	st  *store.Store
@@ -33,9 +33,12 @@ type pod struct {
 	s   *Server
 }
 
-func newPod(t *testing.T, dir string) *pod {
+func newPod(t *testing.T, dir string, opts ...func(*config.Config)) *testPod {
 	t.Helper()
 	cfg := &config.Config{PublicURL: "http://pod.test", DataDir: dir}
+	for _, o := range opts {
+		o(cfg)
+	}
 	if err := cfg.Finish(); err != nil {
 		t.Fatal(err)
 	}
@@ -45,23 +48,26 @@ func newPod(t *testing.T, dir string) *pod {
 	}
 	web := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "<!doctype html>app") })
 	s := New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", web)
-	p := &pod{t: t, dir: dir, st: st, s: s, srv: httptest.NewServer(s.Handler())}
+	if err := s.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	p := &testPod{t: t, dir: dir, st: st, s: s, srv: httptest.NewServer(s.Handler())}
 	t.Cleanup(p.close)
 	return p
 }
 
-func (p *pod) close() {
+func (p *testPod) close() {
 	p.srv.Close()
 	p.st.Close()
 }
 
 // browser is one person's cookie jar.
 type browser struct {
-	p *pod
+	p *testPod
 	c *http.Client
 }
 
-func (p *pod) browser() *browser {
+func (p *testPod) browser() *browser {
 	jar, _ := cookiejar.New(nil)
 	return &browser{p: p, c: &http.Client{Jar: jar}}
 }
@@ -108,7 +114,7 @@ func (b *browser) session() api.Session {
 	return s
 }
 
-func (p *pod) setupToken() string {
+func (p *testPod) setupToken() string {
 	token, hash := auth.NewToken()
 	if err := p.st.SetKV(context.Background(), store.SetupTokenKey, hash); err != nil {
 		p.t.Fatal(err)

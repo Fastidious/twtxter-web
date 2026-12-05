@@ -2,48 +2,592 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
+	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/view"
 )
 
-// reads registers the views. Until the pod follows feeds (M3) there's
-// nothing in them, which is also the truth for a new account: each answers
-// with an empty list, so the client shows its empty states.
 func (s *Server) reads(mux *http.ServeMux) {
-	emptyTwts := func(w http.ResponseWriter, r *http.Request) {
-		s.json(w, http.StatusOK, api.Page[api.Twt]{Items: []api.Twt{}})
+	for _, v := range []string{"timeline", "mentions", "pod", "bookmarks"} {
+		mux.HandleFunc("GET /api/"+v, s.authed(s.list(v)))
 	}
-	for _, view := range []string{"timeline", "mentions", "pod", "bookmarks", "search"} {
-		mux.HandleFunc("GET /api/"+view, s.authed(emptyTwts))
-	}
-	mux.HandleFunc("GET /api/conversations", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.json(w, http.StatusOK, api.Page[api.Conversation]{Items: []api.Conversation{}})
-	}))
-	mux.HandleFunc("GET /api/counts", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.json(w, http.StatusOK, api.Counts{})
-	}))
-	mux.HandleFunc("GET /api/following", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.json(w, http.StatusOK, []api.FollowItem{})
-	}))
-	mux.HandleFunc("GET /api/discover", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.json(w, http.StatusOK, []api.Suggestion{})
-	}))
-	mux.HandleFunc("GET /api/nicks", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.json(w, http.StatusOK, []api.FeedRef{})
-	}))
+	mux.HandleFunc("GET /api/conversations", s.authed(s.conversations))
+	mux.HandleFunc("GET /api/search", s.authed(s.search))
+	mux.HandleFunc("GET /api/counts", s.authed(s.counts))
+	mux.HandleFunc("GET /api/twts/{hash}", s.authed(s.twt))
+	mux.HandleFunc("GET /api/twts/{hash}/reply", s.authed(s.replyPrefill))
+	mux.HandleFunc("GET /api/threads/{hash}", s.authed(s.thread))
+	mux.HandleFunc("GET /api/feeds/{id}", s.authed(s.feed))
+	mux.HandleFunc("GET /api/feeds/{id}/twts", s.authed(s.feedTwts))
+	mux.HandleFunc("GET /api/feeds/{id}/card", s.authed(s.card))
+	mux.HandleFunc("GET /api/feeds/{id}/raw", s.authed(s.rawFeed))
+	mux.HandleFunc("GET /api/following", s.authed(s.following))
+	mux.HandleFunc("GET /api/discover", s.authed(s.discover))
+	mux.HandleFunc("GET /api/nicks", s.authed(s.nicks))
 	mux.HandleFunc("GET /api/events", s.authed(s.events))
+}
+
+// who is the viewer, as the presenter needs them.
+func (s *Server) who(r *http.Request) (view.Viewer, error) {
+	u := viewer(r)
+	if _, err := s.ownFeed(r.Context(), *u); err != nil {
+		return view.Viewer{}, err
+	}
+	set, err := s.settings(r, u.ID)
+	if err != nil {
+		return view.Viewer{}, err
+	}
+	return s.view.Viewer(r.Context(), u.ID, set.HideBots)
+}
+
+func (s *Server) cursor(w http.ResponseWriter, r *http.Request) (store.Cursor, bool) {
+	c, err := store.ParseCursor(r.URL.Query().Get("before"))
+	if err != nil {
+		s.problem(w, http.StatusBadRequest, "bad_cursor", "Bad page cursor", "")
+		return c, false
+	}
+	return c, true
+}
+
+// page answers with a page of twts.
+func (s *Server) page(w http.ResponseWriter, r *http.Request, v view.Viewer, l store.List) {
+	ts, next, err := s.st.Twts(r.Context(), l)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	items, err := s.view.Twts(r.Context(), v, ts)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.json(w, http.StatusOK, api.Page[api.Twt]{Items: items, Next: next})
+}
+
+func (s *Server) list(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if name == "timeline" && r.URL.Query().Get("view") == "grouped" {
+			s.conversations(w, r)
+			return
+		}
+		v, err := s.who(r)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		c, ok := s.cursor(w, r)
+		if !ok {
+			return
+		}
+		s.page(w, r, v, store.List{UserID: v.UserID, View: name, HideBots: v.HideBots, Before: c})
+	}
+}
+
+// conversations is the timeline grouped: each conversation it takes part
+// in, with where it started and its latest reply.
+func (s *Server) conversations(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	c, ok := s.cursor(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	convs, next, err := s.st.Conversations(ctx, store.List{UserID: v.UserID, HideBots: v.HideBots, Before: c})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type group struct {
+		root, latest *store.Twt
+		all          []store.Twt
+	}
+	groups := make([]group, len(convs))
+	var shown []store.Twt
+	var ids, feedIDs []int64
+	for i, cv := range convs {
+		all, err := s.st.Thread(ctx, cv.Root, v.UserID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		g := group{all: all}
+		for j := range all {
+			t := &all[j]
+			ids = append(ids, t.ID)
+			feedIDs = append(feedIDs, t.FeedID)
+			if t.Hash == cv.Root {
+				g.root = t
+			} else if g.latest == nil || t.Created >= g.latest.Created {
+				g.latest = t
+			}
+		}
+		for _, t := range []*store.Twt{g.root, g.latest} {
+			if t != nil {
+				shown = append(shown, *t)
+			}
+		}
+		groups[i] = g
+	}
+	presented, err := s.view.Twts(ctx, v, shown)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	byHash := map[string]*api.Twt{}
+	for i := range presented {
+		byHash[presented[i].Hash] = &presented[i]
+	}
+	marks, err := s.st.MarksOf(ctx, v.UserID, ids)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	feeds, err := s.st.FeedsByID(ctx, feedIDs)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	items := make([]api.Conversation, 0, len(convs))
+	for i, cv := range convs {
+		g := groups[i]
+		out := api.Conversation{RootHash: cv.Root, ActiveAt: cv.ActiveAt, Participants: []api.FeedRef{}}
+		if g.root != nil {
+			out.Root = byHash[g.root.Hash]
+		}
+		if g.latest != nil {
+			out.Latest = byHash[g.latest.Hash]
+		}
+		seen := map[int64]bool{}
+		for j := len(g.all) - 1; j >= 0; j-- {
+			t := g.all[j]
+			if t.Hash != cv.Root {
+				out.Replies++
+			}
+			if f := feeds[t.FeedID]; !marks.Read[t.ID] && f.LocalUserID != v.UserID {
+				out.Unread++
+			}
+			if !seen[t.FeedID] && len(out.Participants) < 6 {
+				seen[t.FeedID] = true
+				ref, err := s.view.Ref(ctx, v, feeds[t.FeedID])
+				if err != nil {
+					s.fail(w, r, err)
+					return
+				}
+				out.Participants = append(out.Participants, ref)
+			}
+		}
+		items = append(items, out)
+	}
+	s.json(w, http.StatusOK, api.Page[api.Conversation]{Items: items, Next: next})
+}
+
+// search finds twts containing the words asked for; "from:nick" narrows
+// it to one author.
+func (s *Server) search(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	l := store.List{UserID: v.UserID, View: "search", HideBots: v.HideBots, Limit: 50}
+	if rest, ok := strings.CutPrefix(q, "from:"); ok {
+		l.From, l.Text, _ = strings.Cut(rest, " ")
+		l.Text = strings.TrimSpace(l.Text)
+	} else {
+		l.Text = q
+	}
+	if l.Text == "" && l.From == "" {
+		s.json(w, http.StatusOK, api.Page[api.Twt]{Items: []api.Twt{}})
+		return
+	}
+	s.page(w, r, v, l)
+}
+
+func (s *Server) countsFor(r *http.Request, userID int64, hideBots bool) (api.Counts, error) {
+	var c api.Counts
+	for view, dst := range map[string]*int{"timeline": &c.Timeline, "mentions": &c.Mentions, "pod": &c.Pod} {
+		n, err := s.st.Unread(r.Context(), store.List{UserID: userID, View: view, HideBots: hideBots})
+		if err != nil {
+			return c, err
+		}
+		*dst = n
+	}
+	return c, nil
+}
+
+func (s *Server) counts(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	c, err := s.countsFor(r, v.UserID, v.HideBots)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.json(w, http.StatusOK, c)
+}
+
+func (s *Server) twtOr404(w http.ResponseWriter, r *http.Request) (store.Twt, bool) {
+	t, err := s.st.TwtByHash(r.Context(), r.PathValue("hash"))
+	if errors.Is(err, store.ErrNotFound) {
+		s.problem(w, http.StatusNotFound, "not_found", "No such twt", "The pod hasn't seen a twt with that hash.")
+		return t, false
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return t, false
+	}
+	return t, true
+}
+
+func (s *Server) twt(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	t, ok := s.twtOr404(w, r)
+	if !ok {
+		return
+	}
+	out, err := s.view.Twt(r.Context(), v, t)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.json(w, http.StatusOK, out)
+}
+
+func (s *Server) replyPrefill(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	t, ok := s.twtOr404(w, r)
+	if !ok {
+		return
+	}
+	out, err := s.view.Prefill(r.Context(), v, t, r.URL.Query().Get("branch") == "1")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.json(w, http.StatusOK, out)
+}
+
+// thread is a conversation as a tree: depth first from where it starts,
+// each twt's replies oldest first. A start the pod hasn't seen is a node
+// without a twt.
+func (s *Server) thread(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	root := r.PathValue("hash")
+	if t, err := s.st.TwtByHash(ctx, root); err == nil {
+		root = t.Root
+	} else if !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
+	ts, err := s.st.Thread(ctx, root, v.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	presented, err := s.view.Twts(ctx, v, ts)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	byHash := map[string]*api.Twt{}
+	kids := map[string][]string{}
+	for i, t := range ts {
+		if _, dup := byHash[t.Hash]; dup {
+			continue
+		}
+		byHash[t.Hash] = &presented[i]
+		if t.Hash != root {
+			parent := t.Parent
+			if parent == "" {
+				parent = root
+			}
+			kids[parent] = append(kids[parent], t.Hash)
+		}
+	}
+	out := api.Thread{Root: root, Nodes: []api.ThreadNode{}}
+	seen := map[string]bool{}
+	var walk func(h, parent string, depth int)
+	walk = func(h, parent string, depth int) {
+		seen[h] = true
+		out.Nodes = append(out.Nodes, api.ThreadNode{Hash: h, Parent: parent, Depth: depth, Twt: byHash[h]})
+		for _, k := range kids[h] {
+			if !seen[k] {
+				walk(k, h, depth+1)
+			}
+		}
+	}
+	walk(root, "", 0)
+	// Replies to twts the pod no longer shows still belong here.
+	for _, t := range ts {
+		if !seen[t.Hash] {
+			walk(t.Hash, root, 1)
+		}
+	}
+	for _, n := range out.Nodes {
+		if n.Twt != nil {
+			out.Size++
+		}
+		if n.Depth > 1 {
+			out.Forked = true
+		}
+	}
+	s.json(w, http.StatusOK, out)
+}
+
+func (s *Server) feedOr404(w http.ResponseWriter, r *http.Request) (store.Feed, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		s.problem(w, http.StatusNotFound, "not_found", "No such feed", "")
+		return store.Feed{}, false
+	}
+	f, err := s.st.FeedByID(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		s.problem(w, http.StatusNotFound, "not_found", "No such feed", "")
+		return f, false
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return f, false
+	}
+	return f, true
+}
+
+func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f, ok := s.feedOr404(w, r)
+	if !ok {
+		return
+	}
+	out, err := s.view.Feed(r.Context(), v, f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.json(w, http.StatusOK, out)
+}
+
+func (s *Server) feedTwts(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f, ok := s.feedOr404(w, r)
+	if !ok {
+		return
+	}
+	c, ok := s.cursor(w, r)
+	if !ok {
+		return
+	}
+	s.page(w, r, v, store.List{UserID: v.UserID, View: "feed", FeedID: f.ID, Before: c})
+}
+
+func (s *Server) card(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f, ok := s.feedOr404(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	out := api.Card{}
+	if out.Feed, err = s.view.Feed(ctx, v, f); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if t, err := s.st.LatestTwt(ctx, f.ID); err == nil {
+		lt, err := s.view.Twt(ctx, v, t)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		out.Latest = &lt
+	} else if !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
+	s.json(w, http.StatusOK, out)
+}
+
+// rawFeed is the feed as last fetched, for "view source".
+func (s *Server) rawFeed(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.feedOr404(w, r)
+	if !ok {
+		return
+	}
+	b, err := s.st.FeedBody(r.Context(), f.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	_, _ = w.Write(b)
+}
+
+func (s *Server) following(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	fl, err := s.st.Following(ctx, v.UserID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	items := make([]api.FollowItem, 0, len(fl))
+	for _, fd := range fl {
+		ref, err := s.view.Ref(ctx, v, fd.Feed)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		it := api.FollowItem{Feed: ref, Status: fd.Feed.Status, Unread: fd.Unread, LastTwtAt: fd.LastTwtAt}
+		if it.Status == "new" {
+			it.Status = "ok"
+		}
+		if fd.Feed.Redirect != "" {
+			it.Attention = "redirect"
+		}
+		items = append(items, it)
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].LastTwtAt > items[j].LastTwtAt })
+	s.json(w, http.StatusOK, items)
+}
+
+// discover suggests feeds the viewer's follows follow.
+func (s *Server) discover(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	sgs, err := s.st.Suggestions(ctx, v.UserID, 20)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var by []int64
+	for _, sg := range sgs {
+		by = append(by, sg.By...)
+	}
+	feeds, err := s.st.FeedsByID(ctx, by)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	items := make([]api.Suggestion, 0, len(sgs))
+	for _, sg := range sgs {
+		it := api.Suggestion{Count: len(sg.By), SharedBy: []api.FeedRef{}}
+		f, err := s.st.FeedByNorm(ctx, sg.Norm)
+		switch {
+		case err == nil:
+			if it.Feed, err = s.view.Ref(ctx, v, f); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if t, err := s.st.LatestTwt(ctx, f.ID); err == nil {
+				lt, err := s.view.Twt(ctx, v, t)
+				if err != nil {
+					s.fail(w, r, err)
+					return
+				}
+				it.Latest = &lt
+			}
+		case errors.Is(err, store.ErrNotFound):
+			it.Feed = s.view.Unknown(sg.Nick, sg.URL)
+		default:
+			s.fail(w, r, err)
+			return
+		}
+		for _, id := range sg.By {
+			ref, err := s.view.Ref(ctx, v, feeds[id])
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			it.SharedBy = append(it.SharedBy, ref)
+		}
+		items = append(items, it)
+	}
+	s.json(w, http.StatusOK, items)
+}
+
+// nicks suggests feeds for an @mention being typed.
+func (s *Server) nicks(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out, err := s.view.Nicks(r.Context(), v, r.URL.Query().Get("q"), 8)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.json(w, http.StatusOK, out)
 }
 
 // keepalive is how often an idle event stream sends a comment, so proxies
 // don't time it out.
 const keepalive = 25 * time.Second
 
-// events is the live event stream (SSE). For now it says the counts once
-// and keeps the connection open; M3 sends twts as they arrive.
+// events is the viewer's live event stream (SSE): their counts when it
+// opens, then whatever happens that concerns them.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	counts, err := s.countsFor(r, v.UserID, v.HideBots)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ch, stop := s.hub.Subscribe(v.UserID)
+	defer stop()
+
 	rc := http.NewResponseController(w)
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
@@ -61,7 +605,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush()
 	}
-	if err := send("counts", api.Counts{}); err != nil {
+	if err := send(api.EventCounts, counts); err != nil {
 		return
 	}
 	t := time.NewTicker(keepalive)
@@ -72,6 +616,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-s.stopping:
 			return
+		case e := <-ch:
+			if err := send(e.Name, e.Data); err != nil {
+				return
+			}
 		case <-t.C:
 			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
 				return

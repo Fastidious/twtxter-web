@@ -15,7 +15,7 @@ export const Route = createFileRoute("/following")({ component: Following });
 
 const statusText: Record<string, string> = {
   error: "Last fetch failed",
-  gone: "Gone: the feed answers 410",
+  gone: "Gone: nothing is at its address any more",
   cert_changed: "Its Gemini certificate changed",
 };
 

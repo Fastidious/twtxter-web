@@ -1,0 +1,272 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"git.mills.io/fastidious/twtxter/fetch"
+	"git.mills.io/fastidious/twtxter/twtxt"
+
+	"git.mills.io/fastidious/twtxter-web/internal/api"
+	"git.mills.io/fastidious/twtxter-web/internal/events"
+	"git.mills.io/fastidious/twtxter-web/internal/store"
+)
+
+// social registers following, muting, and marking twts read or kept.
+func (s *Server) social(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/follows", s.authed(s.follow))
+	mux.HandleFunc("DELETE /api/follows/{id}", s.authed(s.unfollow))
+	mux.HandleFunc("PUT /api/mutes/{id}", s.authed(s.mute(true)))
+	mux.HandleFunc("DELETE /api/mutes/{id}", s.authed(s.mute(false)))
+	mux.HandleFunc("PUT /api/twts/{hash}/read", s.authed(s.markRead(true)))
+	mux.HandleFunc("DELETE /api/twts/{hash}/read", s.authed(s.markRead(false)))
+	mux.HandleFunc("POST /api/read", s.authed(s.markViewRead))
+	mux.HandleFunc("PUT /api/twts/{hash}/bookmark", s.authed(s.bookmark(true)))
+	mux.HandleFunc("DELETE /api/twts/{hash}/bookmark", s.authed(s.bookmark(false)))
+}
+
+func (s *Server) follow(w http.ResponseWriter, r *http.Request) {
+	var req api.FollowRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	u := strings.TrimSpace(req.URL)
+	if !fetch.Supported(u) || len(u) > 2048 {
+		s.problemFields(w, http.StatusUnprocessableEntity, "bad_url", "That doesn't look like a feed URL",
+			"A feed URL starts with https://, http://, gemini:// or gopher://.", map[string]string{"url": "Enter the feed's full URL."})
+		return
+	}
+	ctx := r.Context()
+	me := viewer(r)
+	norm := twtxt.NormalizeFeedURL(u)
+	own, err := s.ownFeed(ctx, *me)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if norm == own.Norm {
+		s.problem(w, http.StatusUnprocessableEntity, "own_feed", "That's your own feed", "")
+		return
+	}
+	f, err := s.st.EnsureFeed(ctx, u, norm, s.now())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.st.Subscribe(ctx, me.ID, f.ID, strings.TrimSpace(req.Nick), s.now()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if f.LocalUserID == 0 && f.Status == "new" {
+		if err := s.sync.FetchSoon(ctx, f.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.view.Invalidate()
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ref, err := s.view.Ref(ctx, v, f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.pushCounts(ctx, me.ID)
+	s.json(w, http.StatusCreated, ref)
+}
+
+func (s *Server) unfollow(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.feedOr404(w, r)
+	if !ok {
+		return
+	}
+	if err := s.st.Unsubscribe(r.Context(), viewer(r).ID, f.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.pushCounts(r.Context(), viewer(r).ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) mute(on bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		f, ok := s.feedOr404(w, r)
+		if !ok {
+			return
+		}
+		if err := s.st.SetMute(r.Context(), viewer(r).ID, f.ID, on); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.pushCounts(r.Context(), viewer(r).ID)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Server) markRead(read bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.twtOr404(w, r); !ok {
+			return
+		}
+		changed, err := s.st.SetRead(r.Context(), viewer(r).ID, []string{r.PathValue("hash")}, read)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.readChanged(r.Context(), viewer(r).ID, changed, read)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// markViewRead marks everything in a list read.
+func (s *Server) markViewRead(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		View string `json:"view"`
+	}
+	if !s.decode(w, r, &req) {
+		return
+	}
+	if req.View != "timeline" && req.View != "mentions" && req.View != "pod" {
+		s.problem(w, http.StatusUnprocessableEntity, "bad_view", "No such view", "")
+		return
+	}
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	changed, err := s.st.MarkListRead(r.Context(), store.List{UserID: v.UserID, View: req.View, HideBots: v.HideBots})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.readChanged(r.Context(), v.UserID, changed, true)
+	s.json(w, http.StatusOK, map[string]int{"marked": len(changed)})
+}
+
+// readChanged tells the user's other tabs and devices.
+func (s *Server) readChanged(ctx context.Context, userID int64, hashes []string, read bool) {
+	if len(hashes) > 0 {
+		s.hub.Publish(userID, events.Event{Name: api.EventRead, Data: api.ReadChange{Hashes: hashes, Read: read}})
+	}
+	s.pushCounts(ctx, userID)
+}
+
+func (s *Server) bookmark(on bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		err := s.st.SetBookmark(r.Context(), viewer(r).ID, r.PathValue("hash"), on, s.now())
+		if errors.Is(err, store.ErrNotFound) {
+			s.problem(w, http.StatusNotFound, "not_found", "No such twt", "")
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// pushCounts sends a user's unread counts to their open streams.
+func (s *Server) pushCounts(ctx context.Context, userID int64) {
+	if !s.hub.Listening(userID) {
+		return
+	}
+	set, err := s.settingsOf(ctx, userID)
+	if err != nil {
+		return
+	}
+	var c api.Counts
+	for view, dst := range map[string]*int{"timeline": &c.Timeline, "mentions": &c.Mentions, "pod": &c.Pod} {
+		n, err := s.st.Unread(ctx, store.List{UserID: userID, View: view, HideBots: set.HideBots})
+		if err != nil {
+			return
+		}
+		*dst = n
+	}
+	s.hub.Publish(userID, events.Event{Name: api.EventCounts, Data: c})
+}
+
+// NewTwts implements pod.Notifier: the "N new twts" pill for those whose
+// timeline grew, a mention for those mentioned or answered, and fresh
+// counts for all of them.
+func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt, first bool) {
+	subs, err := s.st.Subscribers(ctx, feed.ID)
+	if err != nil {
+		s.log.Error("notify", "err", err)
+		return
+	}
+	// Those who muted the feed see none of it, so hear nothing of it.
+	muted, err := s.st.Muters(ctx, feed.ID)
+	if err != nil {
+		s.log.Error("notify", "err", err)
+		return
+	}
+	touched := map[int64]bool{}
+	if !first {
+		for _, uid := range subs {
+			if uid == feed.LocalUserID || muted[uid] {
+				continue
+			}
+			touched[uid] = true
+			s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: len(twts), FeedIDs: []int64{feed.ID}, Views: []string{"timeline"}}})
+		}
+	}
+	// Mentions: of a user's feed, or replies to their twts.
+	for _, t := range twts {
+		var norms []string
+		for _, m := range twtxt.MentionsOf(t.Text) {
+			if n := twtxt.NormalizeFeedURL(m.URL); n != "" {
+				norms = append(norms, n)
+			}
+		}
+		users, err := s.st.MentionedUsers(ctx, norms)
+		if err != nil {
+			s.log.Error("notify", "err", err)
+			return
+		}
+		if t.Parent != "" {
+			if p, err := s.st.TwtByHash(ctx, t.Parent); err == nil {
+				if pf, err := s.st.FeedByID(ctx, p.FeedID); err == nil && pf.LocalUserID != 0 {
+					users = append(users, pf.LocalUserID)
+				}
+			}
+		}
+		seen := map[int64]bool{}
+		for _, uid := range users {
+			if uid == feed.LocalUserID || seen[uid] || muted[uid] {
+				continue
+			}
+			seen[uid] = true
+			touched[uid] = true
+			if first || !s.hub.Listening(uid) {
+				continue
+			}
+			set, err := s.settingsOf(ctx, uid)
+			if err != nil {
+				continue
+			}
+			v, err := s.view.Viewer(ctx, uid, set.HideBots)
+			if err != nil {
+				continue
+			}
+			tw, err := s.view.Twt(ctx, v, t)
+			if err != nil {
+				continue
+			}
+			s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: 1, FeedIDs: []int64{feed.ID}, Views: []string{"mentions"}}})
+			s.hub.Publish(uid, events.Event{Name: api.EventMention, Data: tw})
+		}
+	}
+	for uid := range touched {
+		s.pushCounts(ctx, uid)
+	}
+}
+
+// FeedChanged implements pod.Notifier.
+func (s *Server) FeedChanged(store.Feed) { s.view.Invalidate() }

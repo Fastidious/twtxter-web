@@ -148,6 +148,10 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go pruneSessions(ctx, st, log)
+	if err := srv.Prepare(ctx); err != nil {
+		return err
+	}
+	go srv.Run(ctx)
 
 	log.Info("twtxter-web listening", "addr", ln.Addr().String(), "url", cfg.PublicURL, "data", cfg.DataDir, "version", appVersion())
 	if err := offerSetup(ctx, cfg, st); err != nil {

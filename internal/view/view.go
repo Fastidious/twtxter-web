@@ -1,0 +1,379 @@
+// Package view shapes what the store keeps into what a user sees: feeds
+// told apart when they share a nick, twts as rich text with their reply
+// counts, and the user's own marks on them.
+package view
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+
+	"git.mills.io/fastidious/twtxter/avatar"
+	"git.mills.io/fastidious/twtxter/twtxt"
+
+	"git.mills.io/fastidious/twtxter-web/internal/api"
+	"git.mills.io/fastidious/twtxter-web/internal/richtext"
+	"git.mills.io/fastidious/twtxter-web/internal/store"
+)
+
+// Presenter builds the API's shapes.
+type Presenter struct {
+	st *store.Store
+	// Image returns the URL an image in a twt is shown from (the pod's
+	// image proxy).
+	Image func(src string) string
+
+	mu    sync.Mutex
+	names *names
+}
+
+// New returns a Presenter.
+func New(st *store.Store, image func(string) string) *Presenter {
+	return &Presenter{st: st, Image: image}
+}
+
+// names is every feed's nick, to tell apart feeds that share one.
+type names struct {
+	byNick map[string][]store.FeedName // lower-cased nick
+	byNorm map[string]store.FeedName
+	nickOf map[int64]string
+}
+
+// Invalidate forgets the nicks, after a feed's changed.
+func (p *Presenter) Invalidate() {
+	p.mu.Lock()
+	p.names = nil
+	p.mu.Unlock()
+}
+
+func (p *Presenter) loadNames(ctx context.Context) (*names, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.names != nil {
+		return p.names, nil
+	}
+	all, err := p.st.FeedNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n := &names{byNick: map[string][]store.FeedName{}, byNorm: map[string]store.FeedName{}, nickOf: map[int64]string{}}
+	for _, f := range all {
+		nick := f.Nick
+		if nick == "" {
+			nick = HostOf(f.URL)
+		}
+		n.nickOf[f.ID] = nick
+		n.byNick[strings.ToLower(nick)] = append(n.byNick[strings.ToLower(nick)], f)
+		n.byNorm[twtxt.NormalizeFeedURL(f.URL)] = f
+	}
+	p.names = n
+	return n, nil
+}
+
+// Viewer is who's looking.
+type Viewer struct {
+	UserID   int64
+	Own      store.Feed
+	Subs     map[int64]store.Sub
+	HideBots bool
+}
+
+// Viewer gathers what shaping things for a user needs.
+func (p *Presenter) Viewer(ctx context.Context, userID int64, hideBots bool) (Viewer, error) {
+	v := Viewer{UserID: userID, HideBots: hideBots}
+	var err error
+	if v.Own, err = p.st.LocalFeed(ctx, userID); err != nil {
+		return v, err
+	}
+	v.Subs, err = p.st.Subscriptions(ctx, userID)
+	return v, err
+}
+
+// HostOf is a URL's host without "www.", how twtxter names a feed with no
+// nick and tells feeds apart.
+func HostOf(u string) string {
+	if i := strings.Index(u, "://"); i >= 0 {
+		u = u[i+3:]
+	}
+	if i := strings.IndexAny(u, "/:?#"); i >= 0 {
+		u = u[:i]
+	}
+	return strings.TrimPrefix(strings.ToLower(u), "www.")
+}
+
+// handle is twtxter's: the domain, or host/path when another feed with the
+// same nick lives on the same domain.
+func (n *names) handle(id int64, url, nick string) string {
+	d := HostOf(url)
+	for _, o := range n.byNick[strings.ToLower(nick)] {
+		if o.ID != id && HostOf(o.URL) == d {
+			s := url
+			if i := strings.Index(s, "://"); i >= 0 {
+				s = s[i+3:]
+			}
+			return strings.TrimSuffix(s, "/twtxt.txt")
+		}
+	}
+	return d
+}
+
+// Ref describes a feed.
+func (p *Presenter) Ref(ctx context.Context, v Viewer, f store.Feed) (api.FeedRef, error) {
+	n, err := p.loadNames(ctx)
+	if err != nil {
+		return api.FeedRef{}, err
+	}
+	return p.ref(n, v, f), nil
+}
+
+func (p *Presenter) ref(n *names, v Viewer, f store.Feed) api.FeedRef {
+	// The feed's own nick, else what the viewer called it when following
+	// (a feed that never answered has none), else its host.
+	nick := f.Nick
+	if nick == "" {
+		nick = v.Subs[f.ID].Nick
+	}
+	if nick == "" {
+		nick = HostOf(f.URL)
+	}
+	r := api.FeedRef{
+		ID: f.ID, URL: f.URL, Nick: nick, Handle: n.handle(f.ID, f.URL, nick),
+		Ambiguous: len(n.byNick[strings.ToLower(nick)]) > 1,
+		ColorSeed: avatar.Seed(f.URL), Sub: v.Subs[f.ID].Kind,
+		Local: f.LocalUserID != 0, Bot: f.Bot(),
+	}
+	if f.Avatar != "" {
+		// The avatar's URL in the query, hashed: a new avatar is a new URL,
+		// so browsers don't keep showing the old one.
+		sum := sha256.Sum256([]byte(f.Avatar))
+		r.Avatar = "/av/" + strconv.FormatInt(f.ID, 10) + "?v=" + hex.EncodeToString(sum[:4])
+	}
+	return r
+}
+
+// mentionRef describes a mentioned feed, known to the pod or not.
+func (p *Presenter) mentionRef(n *names, v Viewer, m twtxt.Mention, feeds map[int64]store.Feed) api.FeedRef {
+	if fn, ok := n.byNorm[twtxt.NormalizeFeedURL(m.URL)]; ok && m.URL != "" {
+		if f, ok := feeds[fn.ID]; ok {
+			return p.ref(n, v, f)
+		}
+		nick := n.nickOf[fn.ID]
+		return api.FeedRef{ID: fn.ID, URL: fn.URL, Nick: nick, Handle: n.handle(fn.ID, fn.URL, nick),
+			Ambiguous: len(n.byNick[strings.ToLower(nick)]) > 1, ColorSeed: avatar.Seed(fn.URL), Sub: v.Subs[fn.ID].Kind, Local: fn.Local}
+	}
+	nick := m.Nick
+	if nick == "" {
+		nick = HostOf(m.URL)
+	}
+	return api.FeedRef{URL: m.URL, Nick: nick, Handle: HostOf(m.URL), ColorSeed: avatar.Seed(m.URL)}
+}
+
+// resolver resolves a twt's mentions and images for richtext.
+type resolver struct {
+	p     *Presenter
+	n     *names
+	v     Viewer
+	feeds map[int64]store.Feed
+}
+
+func (r resolver) Mention(m twtxt.Mention) api.Inline {
+	if m.URL == "" {
+		return api.Inline{T: "mention", Nick: m.Nick}
+	}
+	ref := r.p.mentionRef(r.n, r.v, m, r.feeds)
+	return api.Inline{T: "mention", Nick: ref.Nick, URL: ref.URL, FeedID: ref.ID, Handle: ref.Handle, Ambiguous: ref.Ambiguous}
+}
+
+func (r resolver) Image(src string) string {
+	if r.p.Image == nil {
+		return src
+	}
+	return r.p.Image(src)
+}
+
+func (r resolver) nickFor(m twtxt.Mention) string { return r.Mention(m).Nick }
+
+// Twts shapes twts for a viewer.
+func (p *Presenter) Twts(ctx context.Context, v Viewer, ts []store.Twt) ([]api.Twt, error) {
+	out := make([]api.Twt, 0, len(ts))
+	if len(ts) == 0 {
+		return out, nil
+	}
+	n, err := p.loadNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(ts))
+	feedIDs := map[int64]bool{}
+	hashes := make([]string, 0, len(ts))
+	for _, t := range ts {
+		ids = append(ids, t.ID)
+		hashes = append(hashes, t.Hash)
+		feedIDs[t.FeedID] = true
+	}
+	fids := make([]int64, 0, len(feedIDs))
+	for id := range feedIDs {
+		fids = append(fids, id)
+	}
+	feeds, err := p.st.FeedsByID(ctx, fids)
+	if err != nil {
+		return nil, err
+	}
+	marks, err := p.st.MarksOf(ctx, v.UserID, ids)
+	if err != nil {
+		return nil, err
+	}
+	replies, err := p.st.ReplyCounts(ctx, hashes)
+	if err != nil {
+		return nil, err
+	}
+	r := resolver{p: p, n: n, v: v, feeds: feeds}
+	for _, t := range ts {
+		f := feeds[t.FeedID]
+		own := f.LocalUserID != 0 && f.LocalUserID == v.UserID
+		tw := api.Twt{
+			Hash: t.Hash, HashVersion: t.HashVersion, Feed: p.ref(n, v, f),
+			CreatedAt: t.Created, TsRaw: t.TsRaw, Root: t.Root, Parent: t.Parent,
+			Body:       richtext.Body(t.Text, r),
+			Snippet:    richtext.Snippet(t.Text, r.nickFor),
+			Raw:        t.Text,
+			ReplyCount: replies[t.Hash],
+			State: api.TwtState{
+				Read: own || marks.Read[t.ID], Bookmarked: marks.Bookmarked[t.ID],
+				Own: own, Present: t.Present, Archived: t.Archived,
+			},
+		}
+		if s := twtxt.SubjectOf(t.Text); s != nil {
+			tw.Subject = &api.Subject{Hash: s.Hash, Text: s.Text}
+		}
+		prefix, _ := twtxt.SplitAddressing(t.Text)
+		for _, m := range twtxt.MentionsOf(prefix) {
+			tw.To = append(tw.To, p.mentionRef(n, v, m, feeds))
+		}
+		out = append(out, tw)
+	}
+	return out, nil
+}
+
+// Twt shapes one twt.
+func (p *Presenter) Twt(ctx context.Context, v Viewer, t store.Twt) (api.Twt, error) {
+	out, err := p.Twts(ctx, v, []store.Twt{t})
+	if err != nil {
+		return api.Twt{}, err
+	}
+	return out[0], nil
+}
+
+// Prefill is what the composer starts a reply with: twtxter's ReplyText
+// and ReplyQuote. A reply continues the conversation's subject; a branch
+// starts one at this twt.
+func (p *Presenter) Prefill(ctx context.Context, v Viewer, t store.Twt, branch bool) (api.ReplyPrefill, error) {
+	f, err := p.st.FeedByID(ctx, t.FeedID)
+	if err != nil {
+		return api.ReplyPrefill{}, err
+	}
+	n, err := p.loadNames(ctx)
+	if err != nil {
+		return api.ReplyPrefill{}, err
+	}
+	subj := twtxt.SubjectOf(t.Text)
+	subject := t.Hash
+	if !branch && subj != nil && subj.Hash != "" {
+		subject = subj.Hash
+	}
+	out := api.ReplyPrefill{Prefix: "(#" + subject + ") "}
+	if f.LocalUserID != v.UserID {
+		out.Prefix += "@<" + p.ref(n, v, f).Nick + " " + f.URL + "> "
+	}
+	if !branch && subj != nil && subj.Hash != "" && subj.Hash != t.Hash {
+		if lines := twtxt.QuoteLines(t.Text, 2, 120); len(lines) > 0 {
+			out.Quote = "> " + strings.Join(lines, "\n> ") + "\n\n"
+		}
+	}
+	return out, nil
+}
+
+// Feed describes a feed in full, as its page shows it.
+func (p *Presenter) Feed(ctx context.Context, v Viewer, f store.Feed) (api.Feed, error) {
+	n, err := p.loadNames(ctx)
+	if err != nil {
+		return api.Feed{}, err
+	}
+	st, err := p.st.StatsOf(ctx, f, v.UserID)
+	if err != nil {
+		return api.Feed{}, err
+	}
+	out := api.Feed{
+		FeedRef: p.ref(n, v, f), Description: f.Description,
+		Following: f.Following, Followers: st.Followers, Twts: st.Twts,
+		Status: f.Status, Error: f.Error, LastFetch: f.LastFetch,
+		HasArchive: f.Prev != "", FollowsYou: st.FollowsYou,
+	}
+	if out.Status == "new" {
+		out.Status = "ok"
+	}
+	if f.Redirect != "" && out.Error == "" {
+		out.Error = "Moved permanently to " + f.Redirect
+	}
+	for _, l := range f.Links {
+		out.Links = append(out.Links, api.Link{Title: l.Title, URL: l.URL})
+	}
+	return out, nil
+}
+
+// Unknown describes a feed the pod knows only by its URL, such as one
+// suggested by a "# follow" line.
+func (p *Presenter) Unknown(nick, url string) api.FeedRef {
+	if nick == "" {
+		nick = HostOf(url)
+	}
+	return api.FeedRef{URL: url, Nick: nick, Handle: HostOf(url), ColorSeed: avatar.Seed(url)}
+}
+
+// Nicks suggests feeds whose nick starts with q, for an @mention being
+// typed: those the viewer follows first.
+func (p *Presenter) Nicks(ctx context.Context, v Viewer, q string, limit int) ([]api.FeedRef, error) {
+	out := []api.FeedRef{}
+	q = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(q), "@"))
+	n, err := p.loadNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var followed, others []int64
+	for nick, fs := range n.byNick {
+		if !strings.HasPrefix(nick, q) {
+			continue
+		}
+		for _, f := range fs {
+			if v.Subs[f.ID].Kind != "" {
+				followed = append(followed, f.ID)
+			} else {
+				others = append(others, f.ID)
+			}
+		}
+	}
+	byNick := func(ids []int64) {
+		sort.Slice(ids, func(i, j int) bool {
+			a, b := strings.ToLower(n.nickOf[ids[i]]), strings.ToLower(n.nickOf[ids[j]])
+			return a < b || (a == b && ids[i] < ids[j])
+		})
+	}
+	byNick(followed)
+	byNick(others)
+	ids := append(followed, others...)
+	if len(ids) > limit {
+		ids = ids[:limit]
+	}
+	feeds, err := p.st.FeedsByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out = append(out, p.ref(n, v, feeds[id]))
+	}
+	return out, nil
+}

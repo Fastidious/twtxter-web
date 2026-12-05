@@ -10,12 +10,20 @@ import (
 	"mime"
 	"net/http"
 	"net/netip"
+	"path/filepath"
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/config"
+	"git.mills.io/fastidious/twtxter-web/internal/events"
+	"git.mills.io/fastidious/twtxter-web/internal/netguard"
+	"git.mills.io/fastidious/twtxter-web/internal/pod"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/view"
+	"git.mills.io/fastidious/twtxter/imagecache"
 )
 
 // Server answers the pod's requests.
@@ -28,13 +36,20 @@ type Server struct {
 	limits  *limiter
 	now     func() time.Time
 
+	hub    *events.Hub
+	view   *view.Presenter
+	sync   *pod.Pod
+	images *imagecache.Cache
+	imgKey []byte // signs image proxy URLs
+	flight singleflight.Group
+
 	stopOnce sync.Once
 	stopping chan struct{} // closed on shutdown, ending event streams
 }
 
 // New returns a server for the pod. web serves the client (webui.Handler).
 func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, web http.Handler) *Server {
-	return &Server{
+	s := &Server{
 		cfg:      cfg,
 		st:       st,
 		log:      log,
@@ -42,9 +57,45 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 		web:      web,
 		limits:   newLimiter(),
 		now:      time.Now,
+		hub:      events.New(),
 		stopping: make(chan struct{}),
 	}
+	s.view = view.New(st, s.imageURL)
+
+	// Every outgoing connection, to feeds and images alike, stays on the
+	// public internet but for what the config allows.
+	guard := netguard.New(cfg.Fetch.Private)
+	fetcher := guard.Fetcher(30*time.Second, 4<<20)
+	fetcher.Pins = store.Pins{S: st}
+	s.sync = pod.New(pod.Config{
+		PublicURL: cfg.PublicURL, Contact: cfg.Sync.Contact, Version: version, Interval: cfg.Sync.Interval.Duration,
+	}, st, fetcher, s, log)
+	s.images = imagecache.New(filepath.Join(cfg.DataDir, "cache", "images"), 8<<20, pod.ClientName+"/"+version)
+	s.images.Client = &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second}
+	s.images.Fetcher = fetcher
+	return s
 }
+
+// Prepare readies what serving needs: the key that signs image URLs, and
+// a feed for every account.
+func (s *Server) Prepare(ctx context.Context) error {
+	if err := s.loadImageKey(ctx); err != nil {
+		return err
+	}
+	users, err := s.st.Users(ctx)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if _, err := s.ownFeed(ctx, u); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Run fetches feeds until ctx ends.
+func (s *Server) Run(ctx context.Context) { s.sync.Run(ctx) }
 
 // Stop ends the event streams, which would otherwise hold a graceful
 // shutdown open: pass it to http.Server.RegisterOnShutdown.
@@ -70,6 +121,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/me/invites/{id}", s.authed(s.revokeInvite))
 
 	s.reads(mux)
+	s.social(mux)
+
+	// Public: for feed owners and the pod's pages.
+	mux.HandleFunc("GET /whoFollows", s.whoFollows)
+	mux.HandleFunc("GET /av/{id}", s.authed(s.avatar))
+	mux.HandleFunc("GET /img", s.authed(s.image))
 
 	mux.HandleFunc("/api/", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, http.StatusNotFound, "not_found", "No such API", "")
