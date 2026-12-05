@@ -74,7 +74,7 @@ func (f *Fetcher) Fetch(ctx context.Context, u string) (Card, error) {
 func Parse(base *url.URL, r io.Reader) Card {
 	var c Card
 	var title, desc string
-	og := map[string]string{}
+	og := map[string]string{} // og:* and, as a fallback, twitter:*
 	z := html.NewTokenizer(r)
 	inTitle := false
 	for {
@@ -110,10 +110,10 @@ func Parse(base *url.URL, r io.Reader) Card {
 					}
 				case mname == "description" && desc == "":
 					desc = content
-				case mname == "twitter:title" && og["og:title"] == "":
-					og["og:title"] = content
-				case mname == "twitter:description" && og["og:description"] == "":
-					og["og:description"] = content
+				case strings.HasPrefix(mname, "twitter:"):
+					if _, seen := og[mname]; !seen {
+						og[mname] = content
+					}
 				}
 			case "body":
 				return finish(base, c, og, title, desc)
@@ -135,8 +135,8 @@ func Parse(base *url.URL, r io.Reader) Card {
 }
 
 func finish(base *url.URL, c Card, og map[string]string, title, desc string) Card {
-	c.Title = clean(first(og["og:title"], title), 200)
-	c.Description = clean(first(og["og:description"], desc), 300)
+	c.Title = clean(first(og["og:title"], og["twitter:title"], title), 200)
+	c.Description = clean(first(og["og:description"], og["twitter:description"], desc), 300)
 	c.Site = clean(og["og:site_name"], 80)
 	if c.Site == "" {
 		c.Site = strings.TrimPrefix(base.Hostname(), "www.")
@@ -158,9 +158,11 @@ func first(vs ...string) string {
 	return ""
 }
 
-// clean collapses whitespace and cuts at max runes.
+// clean collapses whitespace and cuts at max runes. The tokenizer has
+// already decoded entities: decoding again would turn a page's "&amp;lt;"
+// into "<".
 func clean(s string, max int) string {
-	s = strings.Join(strings.Fields(html.UnescapeString(s)), " ")
+	s = strings.Join(strings.Fields(s), " ")
 	if utf8.RuneCountInString(s) <= max {
 		return s
 	}
