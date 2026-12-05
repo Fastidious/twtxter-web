@@ -75,6 +75,10 @@ func Handler() http.Handler {
 	if !Built() {
 		return http.HandlerFunc(notBuilt)
 	}
+	return handler(root)
+}
+
+func handler(root fs.FS) http.Handler {
 	index, err := fs.ReadFile(root, "index.html")
 	if err != nil {
 		panic(err)
@@ -95,6 +99,15 @@ func Handler() http.Handler {
 					w.Header().Set("Content-Type", "application/manifest+json")
 				}
 				files.ServeHTTP(w, r)
+				return
+			}
+			if strings.HasPrefix(name, "assets/") {
+				// A file of an older build, asked for by a tab still running
+				// it. The app would come back as HTML, which the browser
+				// refuses as a script without saying why; a 404 is what the
+				// client's chunk-failure reload (and the router's) knows.
+				w.Header().Set("Cache-Control", "no-store")
+				http.NotFound(w, r)
 				return
 			}
 		}

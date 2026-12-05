@@ -5,7 +5,38 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
+
+// A file of an older build is a 404, not the app: a tab still running that
+// build asked for it, and HTML in a script's place fails in a way that its
+// chunk-failure reload doesn't recognize. Any other path is the app.
+func TestHandlerMissingAsset(t *testing.T) {
+	h := handler(fstest.MapFS{
+		"index.html":           {Data: []byte(`<head><!--app-head--></head>`)},
+		"assets/t-new.js":      {Data: []byte(`export {}`)},
+		"manifest.webmanifest": {Data: []byte(`{}`)},
+	})
+	for _, c := range []struct {
+		path   string
+		status int
+		ctype  string
+	}{
+		{"/assets/t-new.js", 200, "text/javascript"},
+		{"/assets/t-old.js", 404, "text/plain"},
+		{"/t/abc", 200, "text/html"},
+		{"/assetsfoo", 200, "text/html"},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", c.path, nil))
+		if w.Code != c.status || !strings.HasPrefix(w.Header().Get("Content-Type"), c.ctype) {
+			t.Errorf("%s: %d %s, want %d %s", c.path, w.Code, w.Header().Get("Content-Type"), c.status, c.ctype)
+		}
+		if c.status == 404 && w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: Cache-Control %q", c.path, w.Header().Get("Cache-Control"))
+		}
+	}
+}
 
 func TestPageNonce(t *testing.T) {
 	index := []byte(`<head><!--app-head--></head>`)

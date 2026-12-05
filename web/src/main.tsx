@@ -12,6 +12,19 @@ import { routeTree } from "./routeTree.gen";
 import "sonner/dist/styles.css";
 import "./styles/app.css";
 
+// A deploy renames the app's files, and a tab still running the build
+// before asks for ones that are gone (opening a page, say): load the new
+// build, at the same address. Drafts and their images keep in
+// sessionStorage. Not again within a minute, in case the new build is the
+// broken one: then the error shows. The router reloads too, but only once
+// a tab, and only for the errors it recognizes.
+window.addEventListener("vite:preloadError", () => {
+  const key = "twtxter.staleReload";
+  if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 60_000) return;
+  sessionStorage.setItem(key, String(Date.now()));
+  location.reload();
+});
+
 // The session ended (it expired, or was signed out elsewhere): sign in
 // again, coming back here after.
 function onError(e: unknown) {
