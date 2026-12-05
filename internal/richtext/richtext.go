@@ -20,29 +20,55 @@ type Resolver interface {
 	Image(src string) string
 }
 
-// Build turns tokens into blocks.
+// Build turns tokens into blocks. It never returns nil: the client maps
+// over a twt's body, and JSON has null for a nil slice.
 func Build(toks []twtxt.Token, r Resolver) []api.Block {
-	return blocks(splitLines(toks), r)
+	if b := blocks(splitLines(toks), r); b != nil {
+		return b
+	}
+	return []api.Block{}
 }
 
 // Body is the rich text of a twt without its addressing (the subject and the
 // mentions a reply starts with, see twtxt.SplitAddressing).
 func Body(raw string, r Resolver) []api.Block {
-	_, body := twtxt.SplitAddressing(raw)
-	return Build(twtxt.ParseText(body).Tokens, r)
+	return Build(bodyTokens(raw), r)
 }
 
 // Snippet is one line of plain text for lists: the twt without its
 // addressing and without quoted lines, so a reply shows its own words.
 func Snippet(raw string, nickFor func(twtxt.Mention) string) string {
-	_, body := twtxt.SplitAddressing(raw)
 	var keep []twtxt.Token
-	for _, t := range twtxt.ParseText(body).Tokens {
+	for _, t := range bodyTokens(raw) {
 		if !t.Quote {
 			keep = append(keep, t)
 		}
 	}
 	return twtxt.PlainText(keep, nickFor)
+}
+
+// shield goes in front of a body that ParseText would otherwise search for a
+// subject, and comes off the first token again.
+const shield = "x"
+
+// bodyTokens tokenizes a twt without its addressing. ParseText takes a
+// parenthesized group at the start of what it reads for the subject, but a
+// body's subject went with the addressing: in "(#hash) (an aside)" the
+// aside is the whole message, and a second search would swallow it.
+func bodyTokens(raw string) []twtxt.Token {
+	_, body := twtxt.SplitAddressing(raw)
+	if twtxt.SubjectOf(body) == nil {
+		return twtxt.ParseText(body).Tokens
+	}
+	toks := twtxt.ParseText(shield + body).Tokens
+	if len(toks) == 0 || toks[0].Kind != twtxt.KText || !strings.HasPrefix(toks[0].Text, shield) {
+		return toks // not reached: a letter can only start plain text
+	}
+	if rest := strings.TrimLeft(toks[0].Text[len(shield):], " \t"); rest != "" {
+		toks[0].Text = rest
+		return toks
+	}
+	return toks[1:]
 }
 
 // line is the tokens between two line breaks.
@@ -99,11 +125,13 @@ func splitLines(toks []twtxt.Token) []line {
 func blocks(lines []line, r Resolver) []api.Block {
 	var out []api.Block
 	var para []api.Inline
+	// A paragraph or list item that trims away to nothing is left out, not
+	// sent with null for its contents.
 	endPara := func() {
-		if len(para) > 0 {
-			out = append(out, api.Block{T: "p", C: trimInlines(para)})
-			para = nil
+		if c := trimInlines(para); len(c) > 0 {
+			out = append(out, api.Block{T: "p", C: c})
 		}
+		para = nil
 	}
 	for i := 0; i < len(lines); i++ {
 		l := lines[i]
@@ -132,10 +160,14 @@ func blocks(lines []line, r Resolver) []api.Block {
 			endPara()
 			var items [][]api.Inline
 			for ; i < len(lines) && lines[i].bullet && !lines[i].quote; i++ {
-				items = append(items, trimInlines(inlines(lines[i].toks, r)))
+				if it := trimInlines(inlines(lines[i].toks, r)); len(it) > 0 {
+					items = append(items, it)
+				}
 			}
 			i--
-			out = append(out, api.Block{T: "ul", Items: items})
+			if len(items) > 0 {
+				out = append(out, api.Block{T: "ul", Items: items})
+			}
 		default:
 			if len(para) > 0 {
 				para = append(para, api.Inline{T: "br"})

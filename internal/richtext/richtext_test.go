@@ -64,6 +64,43 @@ func TestReplyBodyDropsAddressing(t *testing.T) {
 	}
 }
 
+// movq writes some replies as one aside: the body is a parenthesized group,
+// which a second subject search used to take, leaving body null.
+func TestReplyThatIsAnAside(t *testing.T) {
+	for _, raw := range []string{
+		"(#tte2x7cs5k6j) (I've been a bit quiet lately. 😅)",
+		"(#g7lub3ym4e2p) @<lyse https://lyse.example/twtxt.txt> (I've been a bit quiet lately. 😅)",
+	} {
+		body := Body(raw, testResolver{})
+		if len(body) != 1 || len(body[0].C) != 1 || body[0].C[0].V != "(I've been a bit quiet lately. 😅)" {
+			t.Errorf("%q: body = %s", raw, js(t, body))
+		}
+		if s := Snippet(raw, nil); s != "(I've been a bit quiet lately. 😅)" {
+			t.Errorf("%q: snippet = %q", raw, s)
+		}
+	}
+	got := Body("(#abcdefghijkl) (see *this*) and more", testResolver{})
+	if j := js(t, got); j != `[{"t":"p","c":[{"t":"text","v":"(see "},{"t":"text","v":"this","s":2},{"t":"text","v":") and more"}]}]` {
+		t.Errorf("styled aside = %s", j)
+	}
+}
+
+// The client maps over the body, every paragraph and every list item, so
+// none of them may come out as JSON null.
+func TestNoNulls(t *testing.T) {
+	for _, raw := range []string{
+		"(#abcdefghijkl) @<lyse https://lyse.example/twtxt.txt>",
+		"(#abcdefghijkl)",
+		"- ![](javascript:x)" + ls + "- real item",
+		"- ![](javascript:x)",
+		"![](javascript:x)",
+	} {
+		if j := js(t, Body(raw, testResolver{})); strings.Contains(j, "null") {
+			t.Errorf("%q: body = %s", raw, j)
+		}
+	}
+}
+
 func TestQuoteReplySnippet(t *testing.T) {
 	raw := "(#abcdefghijkl) @<lyse https://lyse.example/twtxt.txt>, re:" + ls + "> Deep threads are fun" + ls + ls + "They are!"
 	if s := Snippet(raw, nil); s != "They are!" {
