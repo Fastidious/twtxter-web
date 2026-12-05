@@ -31,6 +31,7 @@ export const EventCounts = "counts"; // Counts
 export const EventHold = "hold"; // HoldState
 export const EventFeedStatus = "feed.status"; // FeedRef plus status, as FollowItem
 export const EventSync = "sync"; // SyncState
+export const EventImport = "import"; // ImportProgress
 export const EventResync = "resync"; // no payload: refetch everything
 /**
  * TwtsNew says new twts arrived in the viewer's timeline.
@@ -76,6 +77,17 @@ export interface SyncState {
   at: number /* int64 */;
   feeds: number /* int */;
   failing: number /* int */;
+}
+/**
+ * ImportProgress reports an import: Stage is fetching, archives, writing,
+ * following, done or failed.
+ */
+export interface ImportProgress {
+  stage: string;
+  twts: number /* int */;
+  archives: number /* int */;
+  follows: number /* int */;
+  error?: string;
 }
 
 //////////
@@ -587,6 +599,67 @@ export interface ReplyPrefill {
    * the conversation, introduced by "@nick, re:".
    */
   quote?: string;
+}
+/**
+ * Profile is what the viewer says about their feed: GET and PUT
+ * /api/me/profile.
+ */
+export interface Profile {
+  /**
+   * URL is the feed's identity, its first "# url": the pod's address for
+   * it, or the original address of a feed that was imported. Read-only.
+   */
+  url: string;
+  description: string;
+  links: Link[];
+  /**
+   * FollowsPublic writes "# follow" lines for whom they follow, and
+   * names them to the feeds they follow when the pod fetches.
+   */
+  followsPublic: boolean;
+}
+/**
+ * Domain is a custom domain that serves the viewer's feed. GET
+ * /api/me/domains lists them; POST adds one (DomainRequest); POST
+ * /api/me/domains/{host}/verify checks its DNS record; DELETE removes it.
+ */
+export interface Domain {
+  host: string;
+  /**
+   * FeedURL is where the feed answers on it, once verified.
+   */
+  feedUrl: string;
+  /**
+   * Record is the TXT record that proves the domain is theirs:
+   * RecordName with the value RecordValue.
+   */
+  recordName: string;
+  recordValue: string;
+  verifiedAt?: number /* int64 */;
+  /**
+   * Error is why the last check failed.
+   */
+  error?: string;
+}
+/**
+ * DomainRequest adds a custom domain.
+ */
+export interface DomainRequest {
+  host: string;
+  /**
+   * Path is where on the domain the feed lives (default /twtxt.txt): an
+   * existing feed moving here keeps its address, and so its hashes.
+   */
+  path?: string;
+}
+/**
+ * ImportRequest brings an existing feed to the pod: POST /api/me/import,
+ * only while the viewer has posted nothing. Its twts and archives keep
+ * their hashes, because the feed keeps its first "# url". The pod answers
+ * 202 and reports progress with import.progress events.
+ */
+export interface ImportRequest {
+  url: string;
 }
 /**
  * Emoji is one entry of the emoji table the composer suggests from.
