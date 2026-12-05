@@ -18,7 +18,14 @@ import type {
 export type ListView = "timeline" | "mentions" | "pod" | "bookmarks";
 
 export const sessionQuery = () =>
-  queryOptions({ queryKey: ["session"], queryFn: () => api<Session>("/api/session"), staleTime: Number.POSITIVE_INFINITY });
+  queryOptions({
+    queryKey: ["session"],
+    queryFn: () => api<Session>("/api/session"),
+    staleTime: Number.POSITIVE_INFINITY,
+    // Asked even offline, so that the app opens at once and says so,
+    // instead of waiting for a network it knows isn't there.
+    networkMode: "always",
+  });
 
 export const countsQuery = () => queryOptions({ queryKey: ["counts"], queryFn: () => api<Counts>("/api/counts"), staleTime: 60_000 });
 

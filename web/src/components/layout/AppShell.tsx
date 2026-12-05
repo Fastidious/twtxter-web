@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { PenLine, Settings } from "lucide-react";
-import type { ReactNode } from "react";
-import { Toaster } from "sonner";
+import { type ReactNode, useEffect } from "react";
+import { Toaster, toast } from "sonner";
 import { signedOutPage } from "@/api/account";
 import { useLiveEvents } from "@/api/events";
 import { publicPage } from "@/api/public";
@@ -36,6 +36,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // the app, nor its keys.
   const outside = signedOutPage(path) || (!me && publicPage(path));
   useLiveEvents(undefined, !!me);
+  useOfflineNotice();
 
   const go = (to: string) => () => navigate({ to });
   useKeys(
@@ -163,4 +164,21 @@ function BottomTabs() {
       </nav>
     </>
   );
+}
+
+/** Offline, a note that stays until the network is back, over the page. */
+function useOfflineNotice() {
+  useEffect(() => {
+    const id = "offline";
+    const show = () =>
+      toast("You're offline", { id, description: "twtxter carries on when the connection is back.", duration: Number.POSITIVE_INFINITY });
+    const hide = () => toast.dismiss(id);
+    if (!navigator.onLine) show();
+    window.addEventListener("offline", show);
+    window.addEventListener("online", hide);
+    return () => {
+      window.removeEventListener("offline", show);
+      window.removeEventListener("online", hide);
+    };
+  }, []);
 }

@@ -1,8 +1,10 @@
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { msw } from "msw/vite";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, transformWithOxc } from "vite";
 
 // VITE_MOCK=1 runs the client on the mock API (MSW), with no Go server.
 const mock = process.env.VITE_MOCK === "1";
@@ -28,12 +30,36 @@ function sonnerCSS(): Plugin {
   };
 }
 
+// The service worker (sw/sw.ts) is a classic script of its own, built
+// beside the app as /sw.js and stamped with the build's files, which it
+// keeps for when the network is gone. A new build is a new worker.
+function serviceWorker(): Plugin {
+  return {
+    name: "twtxter:service-worker",
+    apply: "build",
+    async generateBundle(_, bundle) {
+      if (mock) return; // the mock's own worker (MSW) has the scope
+      const assets = Object.keys(bundle)
+        // .woff is the fonts' fallback for browsers that can't read .woff2.
+        .filter((f) => f.startsWith("assets/") && !f.endsWith(".map") && !f.endsWith(".woff"))
+        .sort()
+        .map((f) => `/${f}`);
+      const version = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 12);
+      const src = readFileSync(new URL("./sw/sw.ts", import.meta.url), "utf8");
+      const { code } = await transformWithOxc(src, "sw.ts", { lang: "ts" });
+      const head = `const VERSION = ${JSON.stringify(version)};\nconst ASSETS = ${JSON.stringify(assets)};\n`;
+      this.emitFile({ type: "asset", fileName: "sw.js", source: head + code });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true, routesDirectory: "src/routes" }),
     react(),
     tailwindcss(),
     sonnerCSS(),
+    serviceWorker(),
     ...(mock ? [msw()] : []),
   ],
   define: {

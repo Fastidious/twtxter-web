@@ -90,6 +90,10 @@ func Handler() http.Handler {
 				} else {
 					w.Header().Set("Cache-Control", "no-cache")
 				}
+				if strings.HasSuffix(name, ".webmanifest") {
+					// Not in Go's table, nor in every system's.
+					w.Header().Set("Content-Type", "application/manifest+json")
+				}
 				files.ServeHTTP(w, r)
 				return
 			}

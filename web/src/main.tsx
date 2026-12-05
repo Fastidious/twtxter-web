@@ -7,6 +7,7 @@ import { signedOut } from "./api/account";
 import { ApiError } from "./api/client";
 import type { Session } from "./api/types.gen";
 import { bootLook } from "./lib/prefs";
+import { startWorker } from "./lib/worker";
 import { routeTree } from "./routeTree.gen";
 import "sonner/dist/styles.css";
 import "./styles/app.css";
@@ -28,7 +29,8 @@ const queryClient = new QueryClient({
       staleTime: 30_000,
       refetchOnWindowFocus: false,
       // Asking again won't change the pod's mind about a 4xx.
-      retry: (n, e) => n < 3 && !(e instanceof ApiError && e.problem.status >= 400 && e.problem.status < 500),
+      // Offline, nothing to ask: lists wait, and carry on when it's back.
+      retry: (n, e) => navigator.onLine && n < 3 && !(e instanceof ApiError && e.problem.status >= 400 && e.problem.status < 500),
     },
   },
 });
@@ -50,6 +52,8 @@ async function start() {
   if (import.meta.env.VITE_MOCK === "1") {
     const { startMocks } = await import("./mocks/start");
     await startMocks();
+  } else if (import.meta.env.PROD) {
+    startWorker((path) => void router.navigate({ href: path }));
   }
   createRoot(document.getElementById("root") as HTMLElement).render(
     <StrictMode>
