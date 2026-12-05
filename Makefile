@@ -14,7 +14,7 @@ TWTXTER   ?= ../twtxter
 GORELEASER ?= $(GO) run github.com/goreleaser/goreleaser/v2@v2.20.2
 
 .DEFAULT_GOAL := build
-.PHONY: help work web-deps web types mocksnap emoji build devpod dev-mock dev-phone prototype snapshot check test vet fmt fmt-check lint suite ui-check clean
+.PHONY: help work web-deps web types mocksnap emoji build devpod dev-mock dev-phone prototype snapshot check test vet fmt fmt-check lint suite smoke ui-check clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -90,6 +90,10 @@ ui-check: ## Check the running prototype (make dev-mock) in headless Chrome: wid
 SUITE_URL ?= $(MOCK_URL)
 suite: ## Run the browser suite against the mock (make dev-mock), or a pod: SUITE_URL=http://127.0.0.1:8080 after make web devpod
 	cd $(WEB) && node scripts/suite.mjs $(SUITE_URL) shots
+
+CADDY ?= caddy
+smoke: build ## Caddy in front of a real pod: certificates for verified domains only (CADDY=path to caddy)
+	CADDY=$(CADDY) BIN=$(BIN)/$(APP) deploy/smoke.sh
 
 clean: ## Remove build output and release archives
 	rm -rf $(BIN) dist $(WEB)/dist-prototype

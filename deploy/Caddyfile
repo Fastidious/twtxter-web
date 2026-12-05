@@ -1,0 +1,32 @@
+# Caddy in front of twtxter-web: TLS for the pod and for people's custom
+# domains. Caddy gets a certificate for a domain only when the pod's ask
+# endpoint says it's the pod's own or a verified custom domain.
+#
+# POD_DOMAIN is the pod's domain (its public_url's host); POD_UPSTREAM is
+# where the pod listens (its listen setting).
+
+{
+	on_demand_tls {
+		ask http://{$POD_UPSTREAM:127.0.0.1:8080}/_caddy/ask
+	}
+}
+
+# Every name pointed here: the pod, and custom domains as people add them.
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy {$POD_UPSTREAM:127.0.0.1:8080}
+}
+
+# Plain http goes to https, but feeds stay readable over http too: some
+# twtxt clients follow http URLs.
+http:// {
+	@feeds path *.txt
+	handle @feeds {
+		reverse_proxy {$POD_UPSTREAM:127.0.0.1:8080}
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

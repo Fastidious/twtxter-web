@@ -1,0 +1,12 @@
+# The pod's settings, for the docker-compose deployment. Change public_url
+# to the pod's domain, the one Caddy serves it at.
+public_url = "https://pod.example.com"
+listen = "0.0.0.0:8080"
+data_dir = "/data"
+# Caddy, over the compose network: its X-Forwarded-For names the reader,
+# and it may ask which domains to get certificates for.
+trusted_proxies = ["172.16.0.0/12"]
+
+# [publish]
+# hook = "git -C \"$TWTXTER_FEED_DIR\" add -A && git -C \"$TWTXTER_FEED_DIR\" commit -qm \"$TWTXTER_ACTION\" && git -C \"$TWTXTER_FEED_DIR\" push -q"
+# timeout = "60s"

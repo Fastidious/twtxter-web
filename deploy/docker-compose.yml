@@ -1,0 +1,30 @@
+# The pod behind Caddy. Build the pod's image, set public_url in
+# twtxter-web.toml, and start both:
+#   docker build -t twtxter-web -f deploy/Dockerfile .
+#   docker compose -f deploy/docker-compose.yml up -d
+# The first run logs the link that creates the pod's admin:
+#   docker compose -f deploy/docker-compose.yml logs pod
+services:
+  pod:
+    image: twtxter-web
+    volumes:
+      - ./twtxter-web.toml:/etc/twtxter-web.toml:ro
+      - pod-data:/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      POD_UPSTREAM: pod:8080
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [pod]
+    restart: unless-stopped
+
+volumes:
+  pod-data:
+  caddy-data:
