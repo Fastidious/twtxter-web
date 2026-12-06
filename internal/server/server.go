@@ -53,6 +53,7 @@ type Server struct {
 	images *imagecache.Cache
 	imgKey []byte // signs image proxy URLs
 	flight singleflight.Group
+	misses misses // images that failed lately
 
 	visits     visits
 	guard      *netguard.Guard

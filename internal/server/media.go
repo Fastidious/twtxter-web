@@ -13,7 +13,10 @@ import (
 	"image/png"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"golang.org/x/image/draw"
 
@@ -135,6 +138,11 @@ type rendered struct {
 }
 
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, key, src string, shape func(image.Image) image.Image, maxSide int) {
+	now := s.now()
+	if m, ok := s.misses.get(key, now); ok {
+		m.write(w, now)
+		return
+	}
 	v, err, _ := s.flight.Do(key, func() (any, error) {
 		b, err := s.images.Get(context.WithoutCancel(r.Context()), src)
 		if err != nil {
@@ -159,7 +167,9 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, key, src str
 	})
 	if err != nil {
 		s.log.Debug("image", "src", src, "err", err)
-		http.Error(w, "image unavailable", http.StatusBadGateway)
+		m := missFor(err, now)
+		s.misses.put(key, m, now)
+		m.write(w, now)
 		return
 	}
 	img := v.(rendered)
@@ -168,4 +178,82 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, key, src str
 	h.Set("Cache-Control", "private, max-age=86400")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	_, _ = w.Write(img.body)
+}
+
+// How long a failed image is remembered, so that readers scrolling past a
+// dead one don't have the pod fetch it again each time. Its server saying
+// it's gone, or sending what the pod can't draw, lasts; anything else,
+// such as a timeout or a server error, may pass soon.
+const (
+	missLasting = time.Hour
+	missBrief   = 5 * time.Minute
+	// maxMisses bounds the list: images come from every followed feed.
+	maxMisses = 4096
+)
+
+// miss is how an image failed, and until when to say so without asking
+// its server again.
+type miss struct {
+	status int
+	until  time.Time
+}
+
+// missFor names a failure: the image's server saying 404 or 410 passes on
+// as 404, and anything else is the pod failing to get it, 502.
+func missFor(err error, now time.Time) miss {
+	msg := err.Error() // imagecache reports a status as "HTTP 404 Not Found"
+	switch {
+	case strings.HasPrefix(msg, "HTTP 404 ") || strings.HasPrefix(msg, "HTTP 410 "):
+		return miss{http.StatusNotFound, now.Add(missLasting)}
+	case errors.Is(err, image.ErrFormat) || errors.Is(err, imagecache.ErrTooLarge):
+		return miss{http.StatusBadGateway, now.Add(missLasting)}
+	}
+	return miss{http.StatusBadGateway, now.Add(missBrief)}
+}
+
+// write answers with the failure, which the browser may keep as long as
+// the pod does.
+func (m miss) write(w http.ResponseWriter, now time.Time) {
+	age := max(1, int(m.until.Sub(now)/time.Second))
+	w.Header().Set("Cache-Control", "private, max-age="+strconv.Itoa(age))
+	http.Error(w, "image unavailable", m.status)
+}
+
+// misses are the images that failed lately, by their cache key.
+type misses struct {
+	mu sync.Mutex
+	m  map[string]miss
+}
+
+func (ms *misses) get(key string, now time.Time) (miss, bool) {
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	m, ok := ms.m[key]
+	if ok && !now.Before(m.until) {
+		delete(ms.m, key)
+		return miss{}, false
+	}
+	return m, ok
+}
+
+func (ms *misses) put(key string, m miss, now time.Time) {
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	if ms.m == nil {
+		ms.m = map[string]miss{}
+	}
+	if len(ms.m) >= maxMisses {
+		for k, old := range ms.m {
+			if !now.Before(old.until) {
+				delete(ms.m, k)
+			}
+		}
+		for k := range ms.m { // still full: forget any, so the list stays bounded
+			if len(ms.m) < maxMisses {
+				break
+			}
+			delete(ms.m, k)
+		}
+	}
+	ms.m[key] = m
 }
