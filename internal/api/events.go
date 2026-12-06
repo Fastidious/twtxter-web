@@ -15,6 +15,7 @@ const (
 	EventSync       = "sync"        // SyncState
 	EventImport     = "import"      // ImportProgress
 	EventResync     = "resync"      // no payload: refetch everything
+	EventPing       = "ping"        // empty object, every 25 seconds: the stream is alive
 )
 
 // TwtsNew says new twts arrived in the viewer's timeline.

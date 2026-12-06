@@ -196,6 +196,7 @@ export const EventFeedStatus = "feed.status"; // FeedRef plus status, as FollowI
 export const EventSync = "sync"; // SyncState
 export const EventImport = "import"; // ImportProgress
 export const EventResync = "resync"; // no payload: refetch everything
+export const EventPing = "ping"; // empty object, every 25 seconds: the stream is alive
 /**
  * TwtsNew says new twts arrived in the viewer's timeline.
  */

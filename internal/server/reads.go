@@ -632,8 +632,8 @@ func (s *Server) nicks(w http.ResponseWriter, r *http.Request) {
 	s.json(w, http.StatusOK, out)
 }
 
-// keepalive is how often an idle event stream sends a comment, so proxies
-// don't time it out.
+// keepalive is how often an event stream pings, so that proxies don't
+// time it out and the client knows it's alive.
 const keepalive = 25 * time.Second
 
 // events is the viewer's live event stream (SSE): their counts when it
@@ -695,10 +695,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-t.C:
-			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
-				return
-			}
-			if err := rc.Flush(); err != nil {
+			// An event, not a comment, which a client can't see: one that
+			// hears nothing for a while knows its stream died quietly.
+			if err := send(api.EventPing, struct{}{}); err != nil {
 				return
 			}
 		}
