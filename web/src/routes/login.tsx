@@ -1,11 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { formErrors, login, safeNext, startOver } from "@/api/account";
+import { formErrors, login, safeNext } from "@/api/account";
 import { cancelled, passkeySignIn, passkeysHere } from "@/api/passkeys";
 import { sessionQuery } from "@/api/queries";
-import type { Session } from "@/api/types.gen";
 import { AuthPage, FormError, TextField } from "@/components/auth/AuthPage";
 import { Button, Spinner } from "@/components/ui/primitives";
 
@@ -17,14 +16,12 @@ export const Route = createFileRoute("/login")({
 function LoginPage() {
   const { next } = Route.useSearch();
   const pod = useQuery(sessionQuery()).data?.pod;
-  const qc = useQueryClient();
-  const navigate = useNavigate();
   const [nick, setNick] = useState("");
   const [password, setPassword] = useState("");
-  const done = (s: Session) => {
-    startOver(qc, s);
-    navigate({ href: safeNext(next), replace: true });
-  };
+  // Signed in, the next page loads fresh instead of in place: Safari can
+  // leave its AutoFill menu floating over a page swapped in under it, and a
+  // real page load takes the menu away with the old page.
+  const done = () => window.location.replace(safeNext(next));
   const m = useMutation({ mutationFn: login, onSuccess: done });
   const passkeys = passkeysHere(pod?.passkeys);
   // Passkeys offered in the nick field's autofill, where the browser can,
@@ -39,7 +36,7 @@ function LoginPage() {
     void PublicKeyCredential.isConditionalMediationAvailable?.().then((ok) => {
       if (!ok || ac.signal.aborted) return;
       passkeySignIn({ conditional: true, signal: ac.signal }).then(
-        (s) => finish.current(s),
+        () => finish.current(),
         () => {},
       );
     });
