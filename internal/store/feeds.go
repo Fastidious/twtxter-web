@@ -240,7 +240,6 @@ type NewTwt struct {
 
 // Fetched describes a successful fetch.
 type Fetched struct {
-	Body               []byte
 	ETag, LastModified string
 	Redirect           string
 	At, Next           time.Time
@@ -299,9 +298,6 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound // merged into a copy of it while it was fetched
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO feed_bodies (feed_id, body) VALUES (?, ?) ON CONFLICT DO UPDATE SET body = excluded.body", feedID, f.Body); err != nil {
-			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM feed_follows WHERE feed_id = ?", feedID); err != nil {
 			return err

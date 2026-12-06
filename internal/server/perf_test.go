@@ -58,7 +58,7 @@ func TestTimelinePerf(t *testing.T) {
 			hashes = append(hashes, hash)
 		}
 		if _, err := p.st.ApplyFeed(ctx, f.ID, store.FeedMeta{HashURL: fu, Nick: fmt.Sprintf("n%d", i%300)}, twts,
-			store.Fetched{Body: []byte("x"), At: now, Next: now.Add(time.Hour)}); err != nil {
+			store.Fetched{At: now, Next: now.Add(time.Hour)}); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.st.Subscribe(ctx, u.ID, f.ID, "", now); err != nil {

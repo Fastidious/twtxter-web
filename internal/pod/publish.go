@@ -235,7 +235,7 @@ func setFollowing(ff *twtxt.FeedFile, public bool) {
 func (p *Pod) takeIn(ctx context.Context, f store.Feed, body []byte, history bool) error {
 	meta, twts := ingest.Parse(f.URL, body)
 	now := p.now()
-	applied, err := p.st.ApplyFeed(ctx, f.ID, meta, twts, store.Fetched{Body: body, At: now, Next: now, First: history})
+	applied, err := p.st.ApplyFeed(ctx, f.ID, meta, twts, store.Fetched{At: now, Next: now, First: history})
 	if err != nil {
 		return err
 	}

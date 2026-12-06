@@ -76,7 +76,7 @@ func TestUnread(t *testing.T) {
 	apply := func(first bool, twts ...NewTwt) Applied {
 		t.Helper()
 		feed = append(feed, twts...)
-		a, err := s.ApplyFeed(ctx, f.ID, FeedMeta{Nick: "zed"}, feed, Fetched{Body: []byte("x"), At: now, Next: now.Add(time.Hour), First: first})
+		a, err := s.ApplyFeed(ctx, f.ID, FeedMeta{Nick: "zed"}, feed, Fetched{At: now, Next: now.Add(time.Hour), First: first})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +85,7 @@ func TestUnread(t *testing.T) {
 	// Ada's own twt, for zed to answer.
 	own, _ := s.LocalFeed(ctx, ada.ID)
 	if _, err := s.ApplyFeed(ctx, own.ID, FeedMeta{Nick: "ada"}, []NewTwt{newTwt("adaown", now.Add(-30*24*time.Hour), "hello", "")},
-		Fetched{Body: []byte("x"), At: now, Next: now}); err != nil {
+		Fetched{At: now, Next: now}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -169,7 +169,7 @@ func TestRootsAndPresence(t *testing.T) {
 		s.Subscribe(ctx, ada.ID, id, "", now)
 	}
 	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
-	fetched := Fetched{Body: []byte("x"), At: now, Next: now}
+	fetched := Fetched{At: now, Next: now}
 	// The reply to the reply arrives first, from another feed.
 	if _, err := s.ApplyFeed(ctx, g.ID, FeedMeta{}, []NewTwt{newTwt("c", at(3), "(#b) c", "b")}, fetched); err != nil {
 		t.Fatal(err)
@@ -232,7 +232,7 @@ func TestMergeFeed(t *testing.T) {
 	apply := func(f Feed, twts ...NewTwt) {
 		t.Helper()
 		if _, err := s.ApplyFeed(ctx, f.ID, FeedMeta{HashURL: "https://dw.example/twtxt.txt", Nick: "dw"}, twts,
-			Fetched{Body: []byte("x"), At: now, Next: now, First: true}); err != nil {
+			Fetched{At: now, Next: now, First: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

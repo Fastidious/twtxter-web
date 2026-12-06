@@ -230,7 +230,7 @@ func (p *Pod) fetch(ctx context.Context, f store.Feed) (int64, error) {
 	// a feed followed after the pod knew it.
 	first := f.LastFetch == 0 || f.Status == "new"
 	applied, err := p.st.ApplyFeed(ctx, f.ID, meta, twts, store.Fetched{
-		Body: res.Body, ETag: res.ETag, LastModified: res.LastModified, Redirect: res.PermanentRedirect, At: now, Next: now.Add(every),
+		ETag: res.ETag, LastModified: res.LastModified, Redirect: res.PermanentRedirect, At: now, Next: now.Add(every),
 		First: first,
 	})
 	if errors.Is(err, store.ErrNotFound) {
