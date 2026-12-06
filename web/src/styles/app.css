@@ -61,6 +61,11 @@
     -webkit-text-size-adjust: 100%;
     /* The scrollbar's room is always kept, so pages never shift sideways. */
     scrollbar-gutter: stable;
+    /* Touch screens: no bounce past the top or the bottom, nor the
+       browser's own pull to refresh; the app's (PullToRefresh) replaces it. */
+    @media (pointer: coarse) {
+      overscroll-behavior-y: none;
+    }
   }
   /* So a dialog's scroll lock (react-remove-scroll) mustn't add a margin for
      the scrollbar too: that would shift the page left while it's open. */

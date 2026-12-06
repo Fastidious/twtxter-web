@@ -38,6 +38,14 @@ https://twtxter.com, signed in as the admin.
   opens the twt.
 - [ ] With the app open in front of you, get mentioned again: no
   notification, only the update in the app.
+- [ ] **Coming back.** Lock the phone for a few minutes while the test
+  account posts. Open the app again: within seconds the timeline shows a
+  "N new twts" pill, and its rows don't move until you tap it.
+- [ ] **Pull to refresh.** At the top of the timeline, pull down: a circle
+  follows, its arrow turns amber and points up once letting go would
+  refresh. Let go: it spins, and the new twts come in. The page itself
+  doesn't bounce. A short pull, or one from further down the page, does
+  nothing.
 
 ## 3. Slack and Discord previews
 

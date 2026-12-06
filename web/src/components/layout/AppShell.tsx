@@ -20,6 +20,7 @@ import { Discovery } from "./Discovery";
 import { MobileMenu } from "./MobileMenu";
 import { NavRail, Wordmark } from "./NavRail";
 import { nav } from "./nav";
+import { PullToRefresh } from "./PullToRefresh";
 
 /**
  * The frame: nav rail, one center column for every view (conversations
@@ -90,6 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
           {mobile && <BottomTabs />}
+          <PullToRefresh />
         </>
       )}
       <ComposerDialog />
