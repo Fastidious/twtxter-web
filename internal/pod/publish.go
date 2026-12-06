@@ -193,6 +193,7 @@ var errUnchanged = errors.New("unchanged")
 // write saves a feed file, stamped with the client that wrote it, takes it
 // in and, if hook, runs the publish hook.
 func (p *Pod) write(ctx context.Context, o owner, ff *twtxt.FeedFile, ch Change, hook bool) error {
+	setFollowing(ff, o.user.FollowsPublic)
 	ff.SetField("client", ClientName+"/"+p.cfg.Version)
 	b := ff.Bytes()
 	if err := save(p.FeedPath(o.user.ID), b); err != nil {
@@ -205,6 +206,28 @@ func (p *Pod) write(ctx context.Context, o owner, ff *twtxt.FeedFile, ch Change,
 		p.hooks.run(o.user, p.FeedPath(o.user.ID), ch)
 	}
 	return nil
+}
+
+// setFollowing keeps "# following" at the number of "# follow" lines,
+// right after the last of them, where twtxter keeps it, for clients that
+// show the count. A feed that shares no follows, or has none, has no count.
+func setFollowing(ff *twtxt.FeedFile, public bool) {
+	ff.RemoveFields("following", func(string) bool { return true })
+	if !public {
+		return
+	}
+	last := -1
+	for i, l := range ff.Lines {
+		if _, ok := ff.TwtAt(i); ok {
+			break
+		}
+		if fld, ok := twtxt.ParseMetadataLine(l); ok && fld.Key == "follow" {
+			last = i
+		}
+	}
+	if n := len(ff.Follows()); n > 0 && last >= 0 {
+		ff.Lines = slices.Insert(ff.Lines, last+1, twtxt.FormatMetadataLine("following", strconv.Itoa(n)))
+	}
 }
 
 // takeIn reads a feed the pod hosts as if it had fetched it. With

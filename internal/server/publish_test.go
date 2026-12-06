@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -272,6 +273,17 @@ func TestPublish(t *testing.T) {
 		if !strings.Contains(body, "# follow = ada "+adaURL) {
 			t.Errorf("bob's feed doesn't show he follows ada:\n%s", body)
 		}
+	}
+	// "# following" counts them, right after the last of them.
+	lines := strings.Split(body, "\n")
+	last := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, "# follow = ") {
+			last = i
+		}
+	}
+	if want := fmt.Sprintf("# following = %d", strings.Count(body, "\n# follow = ")); last < 0 || last+1 >= len(lines) || lines[last+1] != want {
+		t.Errorf("bob's feed should have %q after its follows:\n%s", want, body)
 	}
 	var prof api.Profile
 	if code, prob := bob.do("PUT", "/api/me/profile", api.Profile{Description: "Bob's corner", Links: []api.Link{{Title: "Home", URL: "https://bob.example"}}}, &prof); code != 200 {

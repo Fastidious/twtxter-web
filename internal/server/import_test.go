@@ -85,6 +85,10 @@ func TestImport(t *testing.T) {
 	if len(urls) < 2 || urls[0] != src || urls[1] != "http://pod.test/~carol/twtxt.txt" || got.Meta.Nick() != "carol" {
 		t.Fatalf("imported feed header:\n%s", body)
 	}
+	// Its follows came along, counted as the original counted them.
+	if n, ok := got.Meta.Following(); !ok || n != 4 || len(got.Meta.Follows()) != 4 {
+		t.Errorf("imported feed: following %d (%v), %d follows, want 4 and 4:\n%s", n, ok, len(got.Meta.Follows()), body)
+	}
 	want, have := hashes(orig, src), hashes(got, urls[0])
 	if len(want) == 0 || len(want) != len(have) {
 		t.Fatalf("%d twts imported, want %d", len(have), len(want))
