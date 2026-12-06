@@ -100,10 +100,15 @@ export function useVisibleViewport(on: boolean) {
   return on ? box : null;
 }
 
-/** Opens a twt's conversation, in place of the current view. */
+/**
+ * Opens a twt's conversation, in place of the current view. The
+ * conversation scrolls to the twt itself: the router's reset to the top
+ * comes after it when the conversation is already loaded, and would undo
+ * it. Back and forward still restore where you were.
+ */
 export function useOpenTwt() {
   const navigate = useNavigate();
-  return useCallback((hash: string) => navigate({ to: "/t/$hash", params: { hash } }), [navigate]);
+  return useCallback((hash: string) => navigate({ to: "/t/$hash", params: { hash }, resetScroll: false }), [navigate]);
 }
 
 /**
@@ -123,7 +128,8 @@ export function useFollowEdit() {
         const nodes = was.nodes.map((n) => ({ ...n, hash: re(n.hash), parent: n.parent && re(n.parent) }));
         qc.setQueryData(threadQuery(to).queryKey, { ...was, root: re(was.root), nodes });
       }
-      router.navigate({ to: "/t/$hash", params: { hash: to }, replace: true });
+      // The edited twt stays where it was on screen.
+      router.navigate({ to: "/t/$hash", params: { hash: to }, replace: true, resetScroll: false });
     },
     [router, qc],
   );
