@@ -50,6 +50,13 @@ function key(t: ComposeTarget) {
   return t.kind === "new" ? "new" : `${t.kind}:${t.twt.hash}:${t.kind === "reply" && t.branch ? "R" : "r"}`;
 }
 
+/** A hold in minutes, to the nearest half: "1 min", "2½ min", "½ min". */
+function holdLabel(seconds: number) {
+  const halves = Math.max(1, Math.round(seconds / 30));
+  const whole = Math.floor(halves / 2);
+  return `${whole || ""}${halves % 2 ? "½" : ""} min`;
+}
+
 type Suggest = { kind: "nick"; start: number; query: string } | { kind: "emoji"; start: number; query: string };
 
 function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone: () => void; keyboard: boolean }) {
@@ -357,7 +364,8 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
           <span className="flex min-w-0 items-center gap-1.5 text-small text-muted">
             <Clock className="size-3.5 shrink-0 text-accent" strokeWidth={2} />
             <span className="truncate">
-              Held {Math.round(settings.holdSeconds / 60) || 1} min<span className="max-sm:hidden"> before it's published</span>
+              Held {holdLabel(settings.holdSeconds)}
+              <span className="max-sm:hidden"> before it's published</span>
             </span>
           </span>
         ) : (
