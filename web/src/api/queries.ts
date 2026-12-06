@@ -91,6 +91,15 @@ export const nicksQuery = (q: string) =>
   queryOptions({ queryKey: ["nicks", q], queryFn: () => api<FeedRef[]>(`/api/nicks${qs({ q })}`), staleTime: 60_000 });
 
 /**
+ * After held twts go out, refetches everything that can show one with its
+ * "Send now": lists, conversations, feed pages, a twt alone. The pod sends
+ * the author no event for each twt ("twts.new" is for everyone else).
+ */
+export function refreshReleased(qc: QueryClient) {
+  for (const k of ["list", "thread", "feed", "twt"]) qc.invalidateQueries({ queryKey: [k] });
+}
+
+/**
  * Changes a twt wherever it is cached: lists, threads, cards, embeds.
  * Anything shaped like a twt (hash, feed and state) with that hash is
  * passed through fn.

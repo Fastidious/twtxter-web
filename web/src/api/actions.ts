@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError, api } from "./client";
-import { type ListView, patchTwtEverywhere } from "./queries";
+import { type ListView, patchTwtEverywhere, refreshReleased } from "./queries";
 import type { Counts, FeedRef, FollowRequest, PostRequest, Twt } from "./types.gen";
 
 const failed = (what: string) => (err: unknown) => {
@@ -90,7 +90,7 @@ export function useReleaseHolds() {
     mutationFn: () => api<{ released: number }>("/api/holds/release", { method: "POST" }),
     onSuccess: ({ released }) => {
       if (released) toast(released === 1 ? "Published" : `Published ${released} twts`);
-      qc.invalidateQueries({ queryKey: ["list"] });
+      refreshReleased(qc);
     },
   });
 }

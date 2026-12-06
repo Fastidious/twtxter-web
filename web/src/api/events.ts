@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { reportPresence, TAB } from "@/lib/presence";
 import { setImportProgress } from "./feed";
-import { patchTwtEverywhere } from "./queries";
+import { patchTwtEverywhere, refreshReleased } from "./queries";
 import type { Counts, FollowItem, HoldState, ImportProgress, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
 
 /**
@@ -82,7 +82,8 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
     });
     on<HoldState>("hold", (h) => {
       setHold(h);
-      if (h.pending === 0) qc.invalidateQueries({ queryKey: ["list"] });
+      // None left: sent now, or the hold ended (in this tab or another).
+      if (h.pending === 0) refreshReleased(qc);
     });
     on<ImportProgress>("import", (p) => {
       setImportProgress(p);
