@@ -36,15 +36,26 @@ export function ReplyContext({ to }: { to?: FeedRef[] }) {
 export function HeldNote({ until }: { until: number }) {
   useNow();
   const release = useReleaseHolds();
+  // Where the line runs out (a reply deep in a conversation, on a phone),
+  // it breaks between phrases, and Send now goes under the text, whole.
   return (
-    <div className="mt-1 flex items-center gap-2 text-small" onClick={(e) => e.stopPropagation()} onKeyDown={() => {}}>
-      <Clock className="size-3.5 text-accent" strokeWidth={2} />
-      <span className="text-muted">
-        Not published yet. Sends in <span className="font-mono tabular-nums text-accent">{countdown(until)}</span>
+    <div className="mt-1 flex items-start gap-2 text-small" onClick={(e) => e.stopPropagation()} onKeyDown={() => {}}>
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <Clock className="size-3.5 text-accent" strokeWidth={2} />
       </span>
-      <button type="button" onClick={() => release.mutate()} className="tap font-medium text-accent hover:underline underline-offset-4">
-        Send now
-      </button>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-[0.3em] text-muted">
+        <span className="whitespace-nowrap">Not published yet.</span>
+        <span className="mr-2 whitespace-nowrap">
+          Sends in <span className="font-mono tabular-nums text-accent">{countdown(until)}</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => release.mutate()}
+          className="tap whitespace-nowrap font-medium text-accent hover:underline underline-offset-4"
+        >
+          Send now
+        </button>
+      </div>
     </div>
   );
 }
