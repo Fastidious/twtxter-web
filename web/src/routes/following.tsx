@@ -130,7 +130,7 @@ function Row({ item }: { item: FollowItem }) {
             <span className="text-warn">{problem}</span>
           ) : item.lastTwtAt ? (
             <span>
-              Last twt <TimeAgo ms={item.lastTwtAt} className="text-small" /> ago
+              Last twt <TimeAgo ms={item.lastTwtAt} phrase className="text-small" />
             </span>
           ) : (
             <span>No twts yet</span>
