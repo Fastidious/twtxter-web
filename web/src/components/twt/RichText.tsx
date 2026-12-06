@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Block, type Inline, StyleBold, StyleItalic, StyleStrike } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
+import { useReader } from "@/lib/reader";
 import { Dialog } from "../ui/primitives";
 import { Mention } from "./Author";
 
@@ -88,6 +89,21 @@ function display(text: string, href: string): string {
   return bare.length > 44 ? `${bare.slice(0, 42)}…` : bare;
 }
 
+/** A #tag: a search for it, or for a reader (who can't search) the tag. */
+function Tag({ v }: { v: string }) {
+  if (useReader()) return <span className="text-link">#{v}</span>;
+  return (
+    <Link
+      to="/search"
+      search={{ q: `#${v}` }}
+      onClick={(e) => e.stopPropagation()}
+      className="text-link decoration-1 underline-offset-[3px] hover:underline"
+    >
+      #{v}
+    </Link>
+  );
+}
+
 function renderInline(i: Inline, key: number): ReactNode {
   switch (i.t) {
     case "text":
@@ -97,17 +113,7 @@ function renderInline(i: Inline, key: number): ReactNode {
     case "mention":
       return <Mention key={key} {...i} />;
     case "tag":
-      return (
-        <Link
-          key={key}
-          to="/search"
-          search={{ q: `#${i.v}` }}
-          onClick={(e) => e.stopPropagation()}
-          className="text-link decoration-1 underline-offset-[3px] hover:underline"
-        >
-          #{i.v}
-        </Link>
-      );
+      return <Tag key={key} v={i.v} />;
     case "link":
       return (
         <a

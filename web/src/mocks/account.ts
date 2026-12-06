@@ -16,16 +16,24 @@ import { db } from "./db";
 /*
  * Accounts in the mock: whoever signs in is the snapshot's user, whatever
  * nick they choose. Signed in by default; ?scenario=signedout starts signed
- * out, and ?scenario=setup as a pod with no accounts yet. The tab remembers
- * the state across reloads. Invite links /join/used, /join/expired and
- * /join/revoked show those failures; any other code works.
+ * out, ?scenario=reader signed out on a pod open to readers, and
+ * ?scenario=setup as a pod with no accounts yet. The tab remembers the
+ * state, and the admin page's switch for readers, across reloads. Invite
+ * links /join/used, /join/expired and /join/revoked show those failures;
+ * any other code works.
  */
 
 type State = "in" | "out" | "setup";
 const KEY = "mock.account";
+const OPEN = "mock.openReading";
 const scenario = new URLSearchParams(location.search).get("scenario");
 let state: State =
-  scenario === "signedout" ? "out" : scenario === "setup" ? "setup" : ((sessionStorage.getItem(KEY) as State | null) ?? "in");
+  scenario === "signedout" || scenario === "reader"
+    ? "out"
+    : scenario === "setup"
+      ? "setup"
+      : ((sessionStorage.getItem(KEY) as State | null) ?? "in");
+let openReading = scenario === "reader" || (scenario !== "signedout" && sessionStorage.getItem(OPEN) === "1");
 
 function become(s: State) {
   state = s;
@@ -34,8 +42,19 @@ function become(s: State) {
   } catch {}
 }
 
+/** Signed in: the mock's one account. */
+export const signedIn = () => state === "in";
+/** Whether anyone may read the pod signed out (internal/server/open.go). */
+export const isOpen = () => openReading;
+export function setOpen(on: boolean) {
+  openReading = on;
+  try {
+    sessionStorage.setItem(OPEN, on ? "1" : "0");
+  } catch {}
+}
+
 // The prototype shows passkeys, but can't make or check them.
-const pod = () => ({ ...db.snap.pod, passkeys: true });
+export const pod = () => ({ ...db.snap.pod, passkeys: true, openReading });
 
 const session = (): Session =>
   state === "in"

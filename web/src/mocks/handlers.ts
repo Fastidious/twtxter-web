@@ -10,7 +10,7 @@ import type {
   Settings,
 } from "@/api/types.gen";
 import { IMAGE_TYPES, MaxUploadBytes } from "@/lib/attach";
-import { accountHandlers } from "./account";
+import { accountHandlers, isOpen, signedIn } from "./account";
 import { adminHandlers } from "./admin";
 import { db } from "./db";
 import { feedHandlers } from "./feed";
@@ -34,6 +34,27 @@ const problem = (status: number, code: string, title: string) =>
 const notFound = () => problem(404, "not_found", "Not found");
 
 const before = (req: Request) => new URL(req.url).searchParams.get("before") ?? undefined;
+
+// Signed out, what a pod open to readers shows them (internal/server/
+// open.go), as theirs: nothing unread, bookmarked, their own or held.
+const asReader = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(asReader);
+  if (!v || typeof v !== "object") return v;
+  const o: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) o[k] = asReader(x);
+  if ("hash" in o && "feed" in o && o.state && typeof o.state === "object") {
+    o.state = { ...(o.state as object), read: true, own: false, bookmarked: false, held: undefined };
+  }
+  if ("rootHash" in o && "unread" in o) o.unread = 0;
+  return o;
+};
+
+/** A readable route's answer: signed in, as is; signed out, a reader's, if the pod is open to them. */
+function readable(data: unknown, status = 200) {
+  if (signedIn()) return HttpResponse.json(data as object, { status });
+  if (!isOpen()) return problem(401, "signed_out", "Signed out");
+  return HttpResponse.json(asReader(data) as object, { status });
+}
 
 export const handlers = [
   ...accountHandlers,
@@ -59,7 +80,8 @@ export const handlers = [
   }),
   http.get("/api/pod", async ({ request }) => {
     await wait();
-    return HttpResponse.json(db.list("pod", before(request)));
+    const view = new URL(request.url).searchParams.get("view");
+    return readable(view === "grouped" ? db.conversations(before(request), undefined, "pod") : db.list("pod", before(request)));
   }),
   http.get("/api/bookmarks", async ({ request }) => {
     await wait();
@@ -77,7 +99,7 @@ export const handlers = [
   http.get("/api/twts/:hash", async ({ params }) => {
     await wait();
     const t = db.twt(String(params.hash));
-    return t ? HttpResponse.json(t) : notFound();
+    return t ? readable(t) : notFound();
   }),
   http.get("/api/twts/:hash/reply", ({ params, request }) => {
     const branch = new URL(request.url).searchParams.get("branch") === "1";
@@ -86,7 +108,7 @@ export const handlers = [
   }),
   http.get("/api/threads/:hash", async ({ params }) => {
     await wait();
-    return HttpResponse.json(db.thread(String(params.hash)));
+    return readable(db.thread(String(params.hash)));
   }),
   http.post("/api/twts", async ({ request }) => {
     await wait();
@@ -137,16 +159,16 @@ export const handlers = [
   http.get("/api/feeds/:id", async ({ params }) => {
     await wait();
     const f = db.feed(Number(params.id));
-    return f ? HttpResponse.json(f) : notFound();
+    return f ? readable(f) : notFound();
   }),
   http.get("/api/feeds/:id/twts", async ({ params, request }) => {
     await wait();
     const archive = new URL(request.url).searchParams.get("archive") === "1";
-    return HttpResponse.json(db.feedTwts(Number(params.id), before(request), archive));
+    return readable(db.feedTwts(Number(params.id), before(request), archive));
   }),
   http.get("/api/feeds/:id/card", ({ params }) => {
     const c = db.card(Number(params.id));
-    return c ? HttpResponse.json(c) : notFound();
+    return c ? readable(c) : notFound();
   }),
   http.get("/api/feeds/:id/raw", ({ params }) => HttpResponse.text(db.snap.raw[String(params.id)] ?? "")),
   http.get("/api/following", async () => {

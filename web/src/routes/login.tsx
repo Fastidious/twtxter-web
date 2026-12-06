@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formErrors, login, safeNext, startOver } from "@/api/account";
@@ -56,7 +56,21 @@ function LoginPage() {
   return (
     <AuthPage
       title={`Sign in to ${pod?.name ?? "twtxter"}`}
-      footer="No account? This pod is invite-only: ask someone on it for an invite link."
+      footer={
+        <>
+          No account? This pod is invite-only: ask someone on it for an invite link.
+          {pod?.openReading && (
+            <>
+              {" "}
+              You can{" "}
+              <Link to="/" className="text-link underline-offset-4 hover:underline">
+                read it without one
+              </Link>
+              .
+            </>
+          )}
+        </>
+      }
     >
       <form
         noValidate

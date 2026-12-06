@@ -100,6 +100,12 @@ type AdminHook struct {
 	Runs      []HookRun `json:"runs"`
 }
 
+// OpenReadingRequest turns signed-out reading on or off: PUT
+// /api/admin/reading, answered with the Pod.
+type OpenReadingRequest struct {
+	Open bool `json:"open"`
+}
+
 // AdminStats count what the pod holds.
 type AdminStats struct {
 	Version   string `json:"version"`

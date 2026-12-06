@@ -1,15 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Keyboard, LogOut, Moon, PenLine, Settings, Shield, Sun } from "lucide-react";
+import { Keyboard, LogIn, LogOut, Moon, PenLine, Settings, Shield, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { logout } from "@/api/account";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { usePrefs } from "@/lib/prefs";
+import { useReader, useSignInNext } from "@/lib/reader";
 import { useToTop, useUI } from "@/lib/ui";
 import { Avatar } from "../twt/Avatar";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tip } from "../ui/primitives";
-import { nav } from "./nav";
+import { nav, readerNav } from "./nav";
 
 /** twtxter's mark: the name, and the terminal's block cursor in amber. */
 export function Wordmark({ compact }: { compact?: boolean }) {
@@ -23,7 +24,9 @@ export function Wordmark({ compact }: { compact?: boolean }) {
 
 export function NavRail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const counts = useQuery(countsQuery()).data;
+  const reader = useReader();
+  const next = useSignInNext();
+  const counts = useQuery({ ...countsQuery(), enabled: !reader }).data;
   const me = useQuery(sessionQuery()).data?.user;
   const waiting = counts?.admin ?? 0; // certificates for an admin to review
   const ui = useUI();
@@ -51,7 +54,7 @@ export function NavRail() {
         </span>
       </Link>
 
-      {nav.map((item) => {
+      {(reader ? readerNav : nav).map((item) => {
         const on = item.to === "/" ? path === "/" : path.startsWith(item.to);
         const n = item.count && counts ? counts[item.count] : 0;
         const Icon = item.icon;
@@ -98,16 +101,31 @@ export function NavRail() {
         );
       })}
 
-      <Tip label="New twt" keys="n" side="right">
-        <button
-          type="button"
-          onClick={() => ui.openCompose({ kind: "new" })}
-          className="mt-4 flex size-12 items-center justify-center gap-2 rounded-[12px] bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
-        >
-          <PenLine className="size-5" strokeWidth={2} />
-          <span className="hidden min-[1440px]:inline">New twt</span>
-        </button>
-      </Tip>
+      {reader ? (
+        // Where a member writes, a reader signs in.
+        <Tip label="Sign in" side="right">
+          <Link
+            to="/login"
+            search={{ next }}
+            className="mt-4 flex size-12 items-center justify-center gap-2 rounded-[12px] bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
+          >
+            <LogIn className="size-5" strokeWidth={2} />
+            <span className="hidden min-[1440px]:inline">Sign in</span>
+            <span className="sr-only min-[1440px]:hidden">Sign in</span>
+          </Link>
+        </Tip>
+      ) : (
+        <Tip label="New twt" keys="n" side="right">
+          <button
+            type="button"
+            onClick={() => ui.openCompose({ kind: "new" })}
+            className="mt-4 flex size-12 items-center justify-center gap-2 rounded-[12px] bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
+          >
+            <PenLine className="size-5" strokeWidth={2} />
+            <span className="hidden min-[1440px]:inline">New twt</span>
+          </button>
+        </Tip>
+      )}
 
       <div className="mt-auto flex flex-col items-center gap-1 min-[1440px]:items-stretch">
         {me && (

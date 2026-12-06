@@ -8,10 +8,11 @@ import type {
   CertReview,
   FailingFeed,
   Invite,
+  OpenReadingRequest,
   Problem,
   ResetRequest,
 } from "@/api/types.gen";
-import { myInvites, withdrawMine } from "./account";
+import { myInvites, pod, setOpen, withdrawMine } from "./account";
 import { db } from "./db";
 import { droppedPodDomain, podDomains, usesPodDomain } from "./feed";
 
@@ -175,6 +176,10 @@ const failing = (): FailingFeed[] =>
 const allInvites = (): Invite[] => [...myInvites().map((i) => ({ ...i, by: "ada" })), ...others];
 
 export const adminHandlers = [
+  http.put("/api/admin/reading", async ({ request }) => {
+    setOpen(((await request.json()) as OpenReadingRequest).open);
+    return HttpResponse.json(pod());
+  }),
   http.get("/api/admin/stats", () => {
     const all = users();
     return HttpResponse.json<AdminStats>({

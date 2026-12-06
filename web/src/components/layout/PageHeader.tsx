@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useMarkViewRead } from "@/api/actions";
 import type { ListView } from "@/api/queries";
 import { cn } from "@/lib/cn";
+import { useReader } from "@/lib/reader";
 import { useGoBack } from "@/lib/ui";
 import { IconButton } from "../ui/primitives";
 
@@ -39,10 +40,11 @@ export function MarkReadButton({ view }: { view: Exclude<ListView, "bookmarks"> 
 
 /** Latest and Conversations share one header, so it stays put between them. */
 export function TimelineHeader() {
+  const reader = useReader();
   return (
     <PageHeader title="Timeline">
       <TimelineTabs />
-      <MarkReadButton view="timeline" />
+      {!reader && <MarkReadButton view="timeline" />}
     </PageHeader>
   );
 }

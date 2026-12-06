@@ -44,10 +44,18 @@ export const listQuery = (view: ListView) =>
     getNextPageParam: (last) => last.next,
   });
 
-export const conversationsQuery = () =>
+/**
+ * A list's place at the pod, by its query key's second part: the views,
+ * the timeline's conversations, and the pod's (a reader's Conversations).
+ */
+export const listPath = (list: string, before?: string) =>
+  list === "pod-conversations" ? `/api/pod${qs({ view: "grouped", before })}` : `/api/${list}${qs({ before })}`;
+
+/** The timeline's conversations, or the pod's. */
+export const conversationsQuery = (of: "timeline" | "pod" = "timeline") =>
   infiniteQueryOptions({
-    queryKey: ["list", "conversations"],
-    queryFn: ({ pageParam }) => api<Page<Conversation>>(`/api/conversations${qs({ before: pageParam })}`),
+    queryKey: ["list", of === "pod" ? "pod-conversations" : "conversations"],
+    queryFn: ({ pageParam }) => api<Page<Conversation>>(listPath(of === "pod" ? "pod-conversations" : "conversations", pageParam)),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,
   });

@@ -7,6 +7,7 @@ import { useOpenFeedURL } from "@/api/reading";
 import type { FeedRef } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { usePrefs } from "@/lib/prefs";
+import { useReader } from "@/lib/reader";
 import { Button, Hover, Spinner } from "../ui/primitives";
 import { Avatar } from "./Avatar";
 import { useInk } from "./ink";
@@ -41,25 +42,27 @@ export function Author({
 }) {
   const ink = useInk(feed.colorSeed, feed.url);
   const show = useShowHandle(feed, false);
-  const name =
-    feed.id && link ? (
-      <Link
-        to="/f/$feedId"
-        params={{ feedId: String(feed.id) }}
-        onClick={(e) => e.stopPropagation()}
-        className="-my-[3px] shrink-0 py-[3px] font-semibold decoration-1 underline-offset-[3px] hover:underline"
-        style={{ color: ink }}
-      >
-        {feed.nick}
-      </Link>
-    ) : (
-      <span className="shrink-0 font-semibold" style={{ color: ink }}>
-        {feed.nick}
-      </span>
-    );
+  // A reader sees the pages of the people here, at their public address;
+  // a feed from elsewhere is a name.
+  const reader = useReader();
+  const linked = !!feed.id && link && (!reader || !!feed.local);
+  const cls = "-my-[3px] shrink-0 py-[3px] font-semibold decoration-1 underline-offset-[3px] hover:underline";
+  const name = !linked ? (
+    <span className="shrink-0 font-semibold" style={{ color: ink }}>
+      {feed.nick}
+    </span>
+  ) : reader ? (
+    <Link to="/~{$nick}" params={{ nick: feed.nick }} onClick={(e) => e.stopPropagation()} className={cls} style={{ color: ink }}>
+      {feed.nick}
+    </Link>
+  ) : (
+    <Link to="/f/$feedId" params={{ feedId: String(feed.id) }} onClick={(e) => e.stopPropagation()} className={cls} style={{ color: ink }}>
+      {feed.nick}
+    </Link>
+  );
   return (
     <span className={cn("flex min-w-0 items-baseline gap-2", className)}>
-      {card && link && feed.id ? <Hover trigger={name}>{<FeedCard id={feed.id} />}</Hover> : name}
+      {card && linked ? <Hover trigger={name}>{<FeedCard id={feed.id} />}</Hover> : name}
       {show && <span className="truncate font-mono text-meta text-faint">{feed.handle}</span>}
       {feed.bot && (
         <span className="rounded-[4px] border border-line-strong px-1 font-mono text-[10.5px] text-faint" title="An automated feed">
@@ -86,12 +89,21 @@ export function Mention({
 }) {
   const ink = useInk(0, url);
   const show = useShowHandle({ handle: handle ?? "", ambiguous: !!ambiguous }, true);
+  const reader = useReader();
   const label = (
     <>
       @{nick}
       {show && <span className="font-mono text-[0.82em] font-normal text-faint">@{handle}</span>}
     </>
   );
+  // A reader can't open feeds, nor peek at new ones: a mention is a name.
+  if (reader) {
+    return (
+      <span className="font-medium" style={{ color: ink }}>
+        {label}
+      </span>
+    );
+  }
   if (!feedId) {
     if (url) return <UnknownMention url={url} label={label} color={ink} />;
     return <span className="font-medium">{label}</span>;
@@ -139,6 +151,7 @@ function UnknownMention({ url, label, color }: { url: string; label: ReactNode; 
 export function FeedCard({ id }: { id: number }) {
   const card = useQuery(cardQuery(id));
   const { follow, unfollow } = useFollow();
+  const reader = useReader();
   if (!card.data) {
     return (
       <div className="flex h-24 items-center justify-center">
@@ -156,7 +169,7 @@ export function FeedCard({ id }: { id: number }) {
           <Author feed={feed} card={false} />
           <div className="mt-0.5 truncate font-mono text-meta text-faint">{feed.url.replace(/^\w+:\/\//, "")}</div>
         </div>
-        {feed.sub !== "own" && (
+        {feed.sub !== "own" && !reader && (
           <Button
             size="sm"
             variant={following ? "outline" : "primary"}

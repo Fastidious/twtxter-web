@@ -143,6 +143,13 @@ export interface AdminHook {
   runs: HookRun[];
 }
 /**
+ * OpenReadingRequest turns signed-out reading on or off: PUT
+ * /api/admin/reading, answered with the Pod.
+ */
+export interface OpenReadingRequest {
+  open: boolean;
+}
+/**
  * AdminStats count what the pod holds.
  */
 export interface AdminStats {
@@ -729,6 +736,14 @@ export interface Pod {
    * pod needs a domain name for them, not an IP address.
    */
   passkeys: boolean;
+  /**
+   * OpenReading: anyone may read the pod signed out. Its timeline is
+   * what the people here write (GET /api/pod, grouped too); the
+   * conversations they take part in are whole (GET /api/threads/{hash},
+   * /api/twts/{hash}); their feeds' pages too (GET /api/feeds/{id} and
+   * below). Everything else still needs signing in.
+   */
+  openReading: boolean;
 }
 /**
  * Session is what the client learns on load.

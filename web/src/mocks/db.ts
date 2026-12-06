@@ -265,8 +265,8 @@ export class MockDB {
     return page;
   }
 
-  conversations(before?: string, limit?: number): Page<Conversation> {
-    const items = this.sorted((t) => this.inView("timeline", t));
+  conversations(before?: string, limit?: number, of: "timeline" | "pod" = "timeline"): Page<Conversation> {
+    const items = this.sorted((t) => this.inView(of, t));
     const groups = new Map<string, MockTwt[]>();
     for (const t of items) {
       const g = groups.get(t.root) ?? [];

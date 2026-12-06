@@ -37,6 +37,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/domains/{host}/verify", s.admin(s.adminVerifyDomain))
 	mux.HandleFunc("DELETE /api/admin/domains/{host}", s.admin(s.adminRemoveDomain))
 	mux.HandleFunc("GET /api/admin/hook", s.admin(s.adminHook))
+	mux.HandleFunc("PUT /api/admin/reading", s.admin(s.setOpenReading))
 
 	// Signed out: the reset link's page.
 	mux.HandleFunc("POST /api/reset/check", s.limited(s.resetInfo))

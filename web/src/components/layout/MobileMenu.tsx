@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Menu as MenuIcon, Settings, Shield } from "lucide-react";
+import { LogIn, Menu as MenuIcon, Settings, Shield } from "lucide-react";
 import { Dialog as D } from "radix-ui";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
+import { useReader, useSignInNext } from "@/lib/reader";
 import { useToTop } from "@/lib/ui";
 import { Avatar } from "../twt/Avatar";
-import { nav } from "./nav";
+import { nav, readerNav } from "./nav";
 
 /**
  * Phones: every view, as the rail lists them on larger screens, in a sheet
@@ -18,7 +19,9 @@ import { nav } from "./nav";
 export function MobileMenu() {
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const counts = useQuery(countsQuery()).data;
+  const reader = useReader();
+  const next = useSignInNext();
+  const counts = useQuery({ ...countsQuery(), enabled: !reader }).data;
   const me = useQuery(sessionQuery()).data?.user;
   const close = () => setOpen(false);
   return (
@@ -55,7 +58,7 @@ export function MobileMenu() {
             </Link>
           )}
           <nav aria-label="All views" className="flex flex-col py-2">
-            {nav.map((item) => {
+            {(reader ? readerNav : nav).map((item) => {
               const n = item.count && counts ? counts[item.count] : 0;
               return (
                 <Row
@@ -90,9 +93,15 @@ export function MobileMenu() {
           </nav>
           <div className="mx-4 border-t border-line" />
           <div className="flex flex-col py-2">
-            <Row to="/settings" icon={Settings} on={path.startsWith("/settings")} onClick={close}>
-              Settings
-            </Row>
+            {reader ? (
+              <Row to="/login" search={{ next }} icon={LogIn} on={false} onClick={close}>
+                Sign in
+              </Row>
+            ) : (
+              <Row to="/settings" icon={Settings} on={path.startsWith("/settings")} onClick={close}>
+                Settings
+              </Row>
+            )}
             {me?.isAdmin && (
               <Row
                 to="/admin"
@@ -113,6 +122,7 @@ export function MobileMenu() {
 
 function Row({
   to,
+  search,
   icon: Icon,
   on,
   onClick,
@@ -120,6 +130,7 @@ function Row({
   children,
 }: {
   to: string;
+  search?: Record<string, string | undefined>;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   on: boolean;
   onClick: () => void;
@@ -130,6 +141,7 @@ function Row({
   return (
     <Link
       to={to}
+      search={search}
       onClick={(e) => {
         onClick();
         toTop(to)(e);

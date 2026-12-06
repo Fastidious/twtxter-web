@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -37,6 +38,8 @@ type Server struct {
 	version     string
 	web         http.Handler
 	limits      *limiter
+	readLimits  *limiter    // signed-out readers'
+	openReading atomic.Bool // anyone may read the pod signed out
 	uploadLimit uploadLimits
 	importing   sync.Map       // user id: an import is running
 	imports     sync.WaitGroup // running imports
@@ -69,18 +72,19 @@ type Server struct {
 // New returns a server for the pod. web serves the client (webui.Handler).
 func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, web http.Handler) *Server {
 	s := &Server{
-		cfg:       cfg,
-		st:        st,
-		log:       log,
-		version:   version,
-		web:       web,
-		limits:    newLimiter(),
-		now:       time.Now,
-		started:   time.Now(),
-		lookupTXT: net.DefaultResolver.LookupTXT,
-		hub:       events.New(),
-		stopping:  make(chan struct{}),
-		visits:    visits{open: map[int64]int{}},
+		cfg:        cfg,
+		st:         st,
+		log:        log,
+		version:    version,
+		web:        web,
+		limits:     newLimiter(),
+		readLimits: newReadLimiter(),
+		now:        time.Now,
+		started:    time.Now(),
+		lookupTXT:  net.DefaultResolver.LookupTXT,
+		hub:        events.New(),
+		stopping:   make(chan struct{}),
+		visits:     visits{open: map[int64]int{}},
 	}
 	s.view = view.New(st, s.imageURL)
 	s.view.Media = cfg.PublicURL + "/media/"
@@ -119,6 +123,9 @@ func (s *Server) Prepare(ctx context.Context) error {
 		return err
 	}
 	if err := s.loadPushKeys(ctx); err != nil {
+		return err
+	}
+	if err := s.loadOpenReading(ctx); err != nil {
 		return err
 	}
 	users, err := s.st.Users(ctx)
@@ -200,6 +207,12 @@ func (s *Server) Handler() http.Handler {
 		}
 		if s.serveFeedFile(w, r) || s.publicAvatar(w, r) {
 			return
+		}
+		// Only the public pages are for search engines: the app's pages,
+		// open to readers too, show replies from feeds that aren't the
+		// pod's to republish.
+		if !publicPath.MatchString(r.URL.Path) {
+			w.Header().Set("X-Robots-Tag", "noindex")
 		}
 		s.web.ServeHTTP(w, s.withPublicHead(r))
 	})

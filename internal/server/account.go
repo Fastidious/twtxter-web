@@ -18,7 +18,7 @@ import (
 )
 
 func (s *Server) pod() api.Pod {
-	return api.Pod{Name: s.cfg.Name, URL: s.cfg.PublicURL, Version: s.version, Passkeys: s.webauthn != nil}
+	return api.Pod{Name: s.cfg.Name, URL: s.cfg.PublicURL, Version: s.version, Passkeys: s.webauthn != nil, OpenReading: s.openReading.Load()}
 }
 
 func (s *Server) apiUser(u store.User, own store.Feed) *api.User {

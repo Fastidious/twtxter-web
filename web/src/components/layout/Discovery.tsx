@@ -4,12 +4,50 @@ import { Search } from "lucide-react";
 import { useState } from "react";
 import { useFollow } from "@/api/actions";
 import { discoverQuery, sessionQuery } from "@/api/queries";
+import { useReader, useSignInNext } from "@/lib/reader";
 import { Author } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
 import { Button, Kbd } from "../ui/primitives";
 
 /** The right column when no conversation is open: search, and a few feeds worth a look. */
 export function Discovery() {
+  return useReader() ? <AboutPod /> : <Suggestions />;
+}
+
+/** A reader's right column: what they're reading, and where to sign in. */
+function AboutPod() {
+  const pod = useQuery(sessionQuery()).data?.pod;
+  const next = useSignInNext();
+  return (
+    <div className="flex flex-col gap-8 py-4">
+      <section className="rounded-[12px] border border-line px-5 py-5">
+        <h2 className="text-[17px] font-semibold text-fg">You're reading {pod?.name ?? "a twtxter pod"}</h2>
+        <p className="mt-2 text-small leading-relaxed text-muted">
+          An invite-only{" "}
+          <a href="https://twtxt.dev" target="_blank" rel="noopener noreferrer" className="text-link underline-offset-4 hover:underline">
+            twtxt
+          </a>{" "}
+          pod. The timeline is what the people here write; a conversation shows every reply the pod has seen.
+        </p>
+        <Link to="/login" search={{ next }} className="mt-4 block">
+          <Button variant="primary" className="w-full" tabIndex={-1}>
+            Sign in
+          </Button>
+        </Link>
+        <p className="mt-3 text-small text-faint">No account? Ask someone here for an invite.</p>
+      </section>
+      <footer className="mt-auto flex flex-col gap-2 text-small text-faint">
+        {pod && (
+          <p className="font-mono text-meta">
+            {pod.name} runs twtxter-web {pod.version}
+          </p>
+        )}
+      </footer>
+    </div>
+  );
+}
+
+function Suggestions() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
   const session = useQuery(sessionQuery()).data;

@@ -21,6 +21,7 @@ import { useDeleteTwt, useFollow, useMute, useTwtState } from "@/api/actions";
 import { useMuteThread } from "@/api/reading";
 import type { Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
+import { useReader } from "@/lib/reader";
 import { useUI } from "@/lib/ui";
 import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../ui/primitives";
 
@@ -41,6 +42,39 @@ export function copy(text: string, what: string) {
 
 /** Reply, bookmark and the rest of what can be done with a twt. */
 export function TwtActions({ twt, className, compact }: { twt: Twt; className?: string; compact?: boolean }) {
+  return useReader() ? (
+    <ReaderActions twt={twt} className={className} />
+  ) : (
+    <MemberActions twt={twt} className={className} compact={compact} />
+  );
+}
+
+/**
+ * A reader's: how many replies (the row opens them), and its link. The
+ * same height as a member's, so rows read alike.
+ */
+function ReaderActions({ twt, className }: { twt: Twt; className?: string }) {
+  return (
+    <div
+      className={cn("-ml-2 flex items-center gap-1", className)}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {twt.replyCount > 0 && (
+        <span className="inline-flex h-8 items-center gap-1.5 px-2 text-faint">
+          <Reply className="size-[17px]" strokeWidth={1.75} aria-hidden />
+          <span className="font-mono text-meta tabular-nums">{twt.replyCount}</span>
+          <span className="sr-only">{twt.replyCount === 1 ? "reply" : "replies"}</span>
+        </span>
+      )}
+      <IconButton label="Copy link" keys="y" onClick={() => copy(permalink(twt), "link")}>
+        <Link2 className="size-[17px]" strokeWidth={1.75} />
+      </IconButton>
+    </div>
+  );
+}
+
+function MemberActions({ twt, className, compact }: { twt: Twt; className?: string; compact?: boolean }) {
   const ui = useUI();
   const { toggleBookmark } = useTwtState();
   return (

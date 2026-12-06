@@ -10,12 +10,17 @@ import type { Conversation, Page, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
+import { useReader } from "@/lib/reader";
 import { useOpenTwt, useUI } from "@/lib/ui";
 import { Spinner } from "../ui/primitives";
 import { copy, permalink } from "./TwtActions";
 import { ConversationRow, Divider, TwtRow } from "./TwtRow";
 
 type Item = { key: string; twt?: Twt; conv?: Conversation };
+
+// A list's conversations, by the key of their query: the timeline's, or
+// the pod's (a reader's).
+const groupedKey = (view: ListView) => (view === "pod" ? "pod-conversations" : "conversations");
 
 // The selected row of each list, so coming back from a conversation lands
 // where you left (the router restores the scroll position).
@@ -27,7 +32,7 @@ const lastSelected = new Map<string, string>();
  */
 export function TwtList({ view, grouped, empty }: { view: ListView; grouped?: boolean; empty: ReactNode }) {
   const plain = useInfiniteQuery({ ...listQuery(view), enabled: !grouped });
-  const convs = useInfiniteQuery({ ...conversationsQuery(), enabled: !!grouped });
+  const convs = useInfiniteQuery({ ...conversationsQuery(view === "pod" ? "pod" : "timeline"), enabled: !!grouped });
   const q = grouped ? convs : plain;
   const pages = (q.data?.pages ?? []) as Page<Twt | Conversation>[];
   const items: Item[] = useMemo(
@@ -38,7 +43,7 @@ export function TwtList({ view, grouped, empty }: { view: ListView; grouped?: bo
     [pages, grouped],
   );
   const divider = !grouped ? pages[0]?.divider : undefined;
-  return <ListBody view={view} listKey={grouped ? "conversations" : view} items={items} divider={divider} q={q} empty={empty} />;
+  return <ListBody view={view} listKey={grouped ? groupedKey(view) : view} items={items} divider={divider} q={q} empty={empty} />;
 }
 
 /** A feed's own twts, on its profile. */
@@ -89,6 +94,7 @@ function ListBody({
   const markView = useMarkViewRead();
   const navigate = useNavigate();
   const showNew = useShowNew(view);
+  const reader = useReader();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: retried as rows arrive, until the row exists
   useEffect(() => {
@@ -125,21 +131,26 @@ function ListBody({
     Home: () => select(0),
     End: () => select(items.length - 1),
     Enter: () => (twt ? select(index, true) : false),
-    Space: () => {
-      const next = items.findIndex((it, i) => i > index && it.twt && !it.twt.state.read);
-      const first = next >= 0 ? next : items.findIndex((it) => it.twt && !it.twt.state.read);
-      if (first >= 0) select(first, true);
-    },
-    r: () => twt && ui.openCompose({ kind: "reply", twt, branch: false }),
-    "Shift+R": () => twt && ui.openCompose({ kind: "reply", twt, branch: true }),
-    b: () => twt && toggleBookmark(twt),
-    u: () => twt && markRead(twt, !twt.state.read),
     y: () => twt && copy(permalink(twt), "link"),
     x: () => twt && ui.setRaw(twt),
-    e: () => twt?.state.own && ui.openCompose({ kind: "edit", twt }),
-    p: () => twt && navigate({ to: "/f/$feedId", params: { feedId: String(twt.feed.id) } }),
-    "Shift+A": () => view && view !== "bookmarks" && markView.mutate(view),
     ".": () => showNew(),
+    // A reader reads: nothing is unread, nothing theirs to change.
+    ...(reader
+      ? { p: () => twt?.feed.local && navigate({ to: "/~{$nick}", params: { nick: twt.feed.nick } }) }
+      : {
+          Space: () => {
+            const next = items.findIndex((it, i) => i > index && it.twt && !it.twt.state.read);
+            const first = next >= 0 ? next : items.findIndex((it) => it.twt && !it.twt.state.read);
+            if (first >= 0) select(first, true);
+          },
+          r: () => twt && ui.openCompose({ kind: "reply", twt, branch: false }),
+          "Shift+R": () => twt && ui.openCompose({ kind: "reply", twt, branch: true }),
+          b: () => twt && toggleBookmark(twt),
+          u: () => twt && markRead(twt, !twt.state.read),
+          e: () => twt?.state.own && ui.openCompose({ kind: "edit", twt }),
+          p: () => twt && navigate({ to: "/f/$feedId", params: { feedId: String(twt.feed.id) } }),
+          "Shift+A": () => view && view !== "bookmarks" && markView.mutate(view),
+        }),
   });
 
   // Infinite scroll.
@@ -223,7 +234,7 @@ function useShowNew(view: ListView | undefined) {
     if (!view) return;
     clearNew(view);
     qc.resetQueries({ queryKey: ["list", view] });
-    qc.resetQueries({ queryKey: ["list", "conversations"] });
+    qc.resetQueries({ queryKey: ["list", groupedKey(view)] });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [view, qc]);
 }

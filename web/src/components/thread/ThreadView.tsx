@@ -9,6 +9,7 @@ import type { Thread, ThreadNode, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
+import { useReader } from "@/lib/reader";
 import { fullTime } from "@/lib/time";
 import { useGoBack, useUI } from "@/lib/ui";
 import { Author } from "../twt/Author";
@@ -71,6 +72,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   const navigate = useNavigate();
   const { markRead, toggleBookmark } = useTwtState();
   const me = useQuery(sessionQuery()).data?.user;
+  const reader = useReader();
   const inks = useInks();
   const muteThread = useMuteThread();
 
@@ -155,15 +157,20 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
       zoomTo(byHash.get(zoom)?.parent);
     },
     t: toggleFlat,
-    r: () => t && ui.openCompose({ kind: "reply", twt: t, branch: false }),
-    "Shift+R": () => t && ui.openCompose({ kind: "reply", twt: t, branch: true }),
-    b: () => t && toggleBookmark(t),
-    u: () => t && markRead(t, !t.state.read),
     y: () => t && copy(permalink(t), "link"),
     x: () => t && ui.setRaw(t),
-    e: () => t?.state.own && ui.openCompose({ kind: "edit", twt: t }),
-    p: () => t && navigate({ to: "/f/$feedId", params: { feedId: String(t.feed.id) } }),
     Escape: goBack,
+    // A reader reads: nothing theirs to write or change.
+    ...(reader
+      ? { p: () => t?.feed.local && navigate({ to: "/~{$nick}", params: { nick: t.feed.nick } }) }
+      : {
+          r: () => t && ui.openCompose({ kind: "reply", twt: t, branch: false }),
+          "Shift+R": () => t && ui.openCompose({ kind: "reply", twt: t, branch: true }),
+          b: () => t && toggleBookmark(t),
+          u: () => t && markRead(t, !t.state.read),
+          e: () => t?.state.own && ui.openCompose({ kind: "edit", twt: t }),
+          p: () => t && navigate({ to: "/f/$feedId", params: { feedId: String(t.feed.id) } }),
+        }),
   });
 
   const root = byHash.get(thread.root)?.twt;
@@ -202,14 +209,16 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
             <Rows3 className="size-4" strokeWidth={1.75} />
           </ViewToggle>
         </div>
-        <IconButton
-          label="Mute this conversation"
-          active={thread.muted}
-          onClick={() => muteThread.mutate({ hash: thread.root, on: !thread.muted })}
-          className="-mr-2"
-        >
-          {thread.muted ? <BellOff className="size-[18px]" strokeWidth={1.75} /> : <Bell className="size-[18px]" strokeWidth={1.75} />}
-        </IconButton>
+        {!reader && (
+          <IconButton
+            label="Mute this conversation"
+            active={thread.muted}
+            onClick={() => muteThread.mutate({ hash: thread.root, on: !thread.muted })}
+            className="-mr-2"
+          >
+            {thread.muted ? <BellOff className="size-[18px]" strokeWidth={1.75} /> : <Bell className="size-[18px]" strokeWidth={1.75} />}
+          </IconButton>
+        )}
       </header>
 
       {crumbs.length > 0 && !flat && (

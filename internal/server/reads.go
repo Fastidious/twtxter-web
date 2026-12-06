@@ -15,29 +15,37 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/view"
 )
 
+// Those readable are for anyone too when the pod is open to readers
+// (open.go): the pod's own list, the conversations its people take part
+// in, and their feeds.
 func (s *Server) reads(mux *http.ServeMux) {
-	for _, v := range []string{"timeline", "mentions", "pod", "bookmarks"} {
+	for _, v := range []string{"timeline", "mentions", "bookmarks"} {
 		mux.HandleFunc("GET /api/"+v, s.authed(s.list(v)))
 	}
-	mux.HandleFunc("GET /api/conversations", s.authed(s.conversations))
+	mux.HandleFunc("GET /api/pod", s.readable(s.list("pod")))
+	mux.HandleFunc("GET /api/conversations", s.authed(s.conversations("timeline")))
 	mux.HandleFunc("GET /api/search", s.authed(s.search))
 	mux.HandleFunc("GET /api/counts", s.authed(s.counts))
-	mux.HandleFunc("GET /api/twts/{hash}", s.authed(s.twt))
+	mux.HandleFunc("GET /api/twts/{hash}", s.readable(s.twt))
 	mux.HandleFunc("GET /api/twts/{hash}/reply", s.authed(s.replyPrefill))
-	mux.HandleFunc("GET /api/threads/{hash}", s.authed(s.thread))
-	mux.HandleFunc("GET /api/feeds/{id}", s.authed(s.feed))
-	mux.HandleFunc("GET /api/feeds/{id}/twts", s.authed(s.feedTwts))
-	mux.HandleFunc("GET /api/feeds/{id}/card", s.authed(s.card))
-	mux.HandleFunc("GET /api/feeds/{id}/raw", s.authed(s.rawFeed))
+	mux.HandleFunc("GET /api/threads/{hash}", s.readable(s.thread))
+	mux.HandleFunc("GET /api/feeds/{id}", s.readable(s.feed))
+	mux.HandleFunc("GET /api/feeds/{id}/twts", s.readable(s.feedTwts))
+	mux.HandleFunc("GET /api/feeds/{id}/card", s.readable(s.card))
+	mux.HandleFunc("GET /api/feeds/{id}/raw", s.readable(s.rawFeed))
 	mux.HandleFunc("GET /api/following", s.authed(s.following))
 	mux.HandleFunc("GET /api/discover", s.authed(s.discover))
 	mux.HandleFunc("GET /api/nicks", s.authed(s.nicks))
 	mux.HandleFunc("GET /api/events", s.authed(s.events))
 }
 
-// who is the viewer, as the presenter needs them.
+// who is the viewer, as the presenter needs them: anyone, signed out,
+// on a readable route.
 func (s *Server) who(r *http.Request) (view.Viewer, error) {
 	u := viewer(r)
+	if u == nil {
+		return s.anyone(r.Context())
+	}
 	if _, err := s.ownFeed(r.Context(), *u); err != nil {
 		return view.Viewer{}, err
 	}
@@ -87,8 +95,8 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, v view.Viewer, l s
 
 func (s *Server) list(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if name == "timeline" && r.URL.Query().Get("view") == "grouped" {
-			s.conversations(w, r)
+		if (name == "timeline" || name == "pod") && r.URL.Query().Get("view") == "grouped" {
+			s.conversations(name)(w, r)
 			return
 		}
 		v, err := s.who(r)
@@ -104,9 +112,14 @@ func (s *Server) list(name string) http.HandlerFunc {
 	}
 }
 
-// conversations is the timeline grouped: each conversation it takes part
-// in, with where it started and its latest reply.
-func (s *Server) conversations(w http.ResponseWriter, r *http.Request) {
+// conversations is a list grouped, the timeline or the pod's: each
+// conversation it takes part in, with where it started and its latest
+// reply.
+func (s *Server) conversations(list string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.grouped(w, r, list) }
+}
+
+func (s *Server) grouped(w http.ResponseWriter, r *http.Request, list string) {
 	v, err := s.who(r)
 	if err != nil {
 		s.fail(w, r, err)
@@ -117,7 +130,7 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	convs, next, err := s.st.Conversations(ctx, store.List{UserID: v.UserID, HideBots: v.HideBots, Before: c})
+	convs, next, err := s.st.Conversations(ctx, store.List{UserID: v.UserID, View: list, HideBots: v.HideBots, Before: c})
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -188,7 +201,7 @@ func (s *Server) conversations(w http.ResponseWriter, r *http.Request) {
 			if t.Hash != cv.Root {
 				out.Replies++
 			}
-			if f := feeds[t.FeedID]; !marks.Read[t.ID] && f.LocalUserID != v.UserID {
+			if f := feeds[t.FeedID]; v.UserID != 0 && !marks.Read[t.ID] && f.LocalUserID != v.UserID {
 				out.Unread++
 			}
 			if !seen[t.FeedID] && len(out.Participants) < 6 {
@@ -271,7 +284,17 @@ func (s *Server) twtOr404(w http.ResponseWriter, r *http.Request, hash string) (
 	if err == nil && t.Held {
 		// A held twt is its author's alone until it goes out.
 		f, ferr := s.st.FeedByID(r.Context(), t.FeedID)
-		if ferr != nil || f.LocalUserID != viewer(r).ID {
+		if u := viewer(r); ferr != nil || u == nil || f.LocalUserID != u.ID {
+			err = store.ErrNotFound
+		}
+	}
+	if err == nil {
+		root := t.Root
+		if root == "" {
+			root = t.Hash
+		}
+		var ok bool
+		if ok, err = s.anyoneMayRead(r, root); err == nil && !ok {
 			err = store.ErrNotFound
 		}
 	}
@@ -337,6 +360,13 @@ func (s *Server) thread(w http.ResponseWriter, r *http.Request) {
 		root = t.Root
 	} else if !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, r, err)
+		return
+	}
+	if ok, err := s.anyoneMayRead(r, root); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if !ok {
+		s.problem(w, http.StatusNotFound, "not_found", "No such conversation", "")
 		return
 	}
 	ts, err := s.st.Thread(ctx, root, v.UserID)
@@ -443,13 +473,29 @@ func (s *Server) feedOr404(w http.ResponseWriter, r *http.Request) (store.Feed, 
 	return f, true
 }
 
+// readableFeed is feedOr404 for what a signed-out reader may see too.
+func (s *Server) readableFeed(w http.ResponseWriter, r *http.Request) (store.Feed, bool) {
+	f, ok := s.feedOr404(w, r)
+	if !ok {
+		return f, false
+	}
+	if ok, err := s.anyoneMaySee(r, f); err != nil {
+		s.fail(w, r, err)
+		return f, false
+	} else if !ok {
+		s.problem(w, http.StatusNotFound, "not_found", "No such feed", "")
+		return f, false
+	}
+	return f, true
+}
+
 func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	v, err := s.who(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	f, ok := s.feedOr404(w, r)
+	f, ok := s.readableFeed(w, r)
 	if !ok {
 		return
 	}
@@ -458,7 +504,9 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out.Cert = s.certReview(r.Context(), f)
+	if viewer(r) != nil {
+		out.Cert = s.certReview(r.Context(), f)
+	}
 	s.json(w, http.StatusOK, out)
 }
 
@@ -468,7 +516,7 @@ func (s *Server) feedTwts(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	f, ok := s.feedOr404(w, r)
+	f, ok := s.readableFeed(w, r)
 	if !ok {
 		return
 	}
@@ -485,7 +533,7 @@ func (s *Server) card(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	f, ok := s.feedOr404(w, r)
+	f, ok := s.readableFeed(w, r)
 	if !ok {
 		return
 	}
@@ -511,7 +559,7 @@ func (s *Server) card(w http.ResponseWriter, r *http.Request) {
 
 // rawFeed is the feed as last fetched, for "view source".
 func (s *Server) rawFeed(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.feedOr404(w, r)
+	f, ok := s.readableFeed(w, r)
 	if !ok {
 		return
 	}

@@ -81,8 +81,11 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(LOCAL, JSON.stringify({ theme, mode: settings.mode }));
   }, [theme, mode, settings.mode]);
 
+  const signedIn = !!session.data?.user;
   const save = useMutation({
-    mutationFn: (patch: Partial<Settings>) => api<Settings>("/api/me/settings", { method: "PUT", json: patch }),
+    // Signed out (a reader), what they change lasts as long as the tab.
+    mutationFn: (patch: Partial<Settings>) =>
+      signedIn ? api<Settings>("/api/me/settings", { method: "PUT", json: patch }) : Promise.resolve(undefined),
     onMutate: (patch) => {
       qc.setQueryData<Session>(["session"], (s) => (s ? { ...s, settings: { ...(s.settings ?? defaults), ...patch } } : s));
     },

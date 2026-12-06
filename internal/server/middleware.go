@@ -195,13 +195,16 @@ func (s *Server) clearCookie(w http.ResponseWriter) {
 
 // Rate limits.
 
-// limiter keeps a token bucket per client address for signing in, setting
-// up, joining and changing passwords: 10 tries at once, then one every
-// 3 seconds. Argon2 already makes each guess cost the pod 100 ms.
+// limiter keeps a token bucket per client address. newLimiter's is for
+// signing in, setting up, joining and changing passwords: 10 tries at
+// once, then one every 3 seconds. Argon2 already makes each guess cost
+// the pod 100 ms.
 type limiter struct {
 	mu      sync.Mutex
 	buckets map[netip.Addr]*bucket
 	last    time.Time
+	every   time.Duration
+	burst   int
 }
 
 type bucket struct {
@@ -209,7 +212,11 @@ type bucket struct {
 	seen time.Time
 }
 
-func newLimiter() *limiter { return &limiter{buckets: map[netip.Addr]*bucket{}} }
+func newLimiter() *limiter { return newLimiterEvery(3*time.Second, 10) }
+
+func newLimiterEvery(every time.Duration, burst int) *limiter {
+	return &limiter{buckets: map[netip.Addr]*bucket{}, every: every, burst: burst}
+}
 
 func (l *limiter) allow(ip netip.Addr, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
@@ -224,7 +231,7 @@ func (l *limiter) allow(ip netip.Addr, now time.Time) (bool, time.Duration) {
 	}
 	b := l.buckets[ip]
 	if b == nil {
-		b = &bucket{lim: rate.NewLimiter(rate.Every(3*time.Second), 10)}
+		b = &bucket{lim: rate.NewLimiter(rate.Every(l.every), l.burst)}
 		l.buckets[ip] = b
 	}
 	b.seen = now
@@ -237,8 +244,14 @@ func (l *limiter) allow(ip netip.Addr, now time.Time) (bool, time.Duration) {
 }
 
 func (s *Server) limited(h http.HandlerFunc) http.HandlerFunc {
+	return s.limitedBy(func() *limiter { return s.limits }, h)
+}
+
+// limitedBy answers 429 past the limiter's limit. It asks for the limiter
+// on each request, so that tests can start one afresh.
+func (s *Server) limitedBy(l func() *limiter, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if ok, wait := s.limits.allow(state(r).ip, s.now()); !ok {
+		if ok, wait := l().allow(state(r).ip, s.now()); !ok {
 			secs := int(wait/time.Second) + 1
 			w.Header().Set("Retry-After", strconv.Itoa(secs))
 			s.problem(w, http.StatusTooManyRequests, "rate_limited", "Too many tries",

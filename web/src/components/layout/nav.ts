@@ -22,3 +22,9 @@ export const nav: NavItem[] = [
   { to: "/following", label: "Following", icon: Users, key: "7" },
   { to: "/search", label: "Search", icon: Search, key: "8" },
 ];
+
+/** A reader's views, signed out on a pod open to readers. */
+export const readerNav: NavItem[] = [
+  { to: "/", label: "Timeline", icon: House, key: "1" },
+  { to: "/conversations", label: "Conversations", icon: MessagesSquare, key: "2" },
+];

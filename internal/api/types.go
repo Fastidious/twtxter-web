@@ -320,6 +320,12 @@ type Pod struct {
 	// Passkeys tells whether people can sign in with passkeys here: the
 	// pod needs a domain name for them, not an IP address.
 	Passkeys bool `json:"passkeys"`
+	// OpenReading: anyone may read the pod signed out. Its timeline is
+	// what the people here write (GET /api/pod, grouped too); the
+	// conversations they take part in are whole (GET /api/threads/{hash},
+	// /api/twts/{hash}); their feeds' pages too (GET /api/feeds/{id} and
+	// below). Everything else still needs signing in.
+	OpenReading bool `json:"openReading"`
 }
 
 // Session is what the client learns on load.

@@ -1,16 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { PenLine, Settings } from "lucide-react";
+import { LogIn, PenLine, Settings } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { Toaster, toast } from "sonner";
 import { signedOutPage } from "@/api/account";
-import { useLiveEvents } from "@/api/events";
+import { useCatchUpWhenBack, useLiveEvents } from "@/api/events";
 import { publicPage } from "@/api/public";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
 import { usePresence } from "@/lib/presence";
+import { useReader, useSignInNext } from "@/lib/reader";
 import { useMobile, useToTop, useUI, useWide } from "@/lib/ui";
 import { ComposerDialog } from "../composer/Composer";
 import { TooltipProvider } from "../ui/primitives";
@@ -19,7 +20,7 @@ import { HelpDialog, RawDialog } from "./Dialogs";
 import { Discovery } from "./Discovery";
 import { MobileMenu } from "./MobileMenu";
 import { NavRail, Wordmark } from "./NavRail";
-import { nav } from "./nav";
+import { nav, readerNav } from "./nav";
 import { PullToRefresh } from "./PullToRefresh";
 
 /**
@@ -35,29 +36,36 @@ export function AppShell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { mode } = usePrefs();
   const me = useQuery(sessionQuery()).data?.user;
-  // Signing in, setting up, joining, and public pages signed out: none of
-  // the app, nor its keys.
-  const outside = signedOutPage(path) || (!me && publicPage(path));
+  const reader = useReader();
+  // Signing in, setting up, joining, and public pages signed out (unless
+  // the pod is open to readers): none of the app, nor its keys.
+  const outside = signedOutPage(path) || (!me && publicPage(path) && !reader);
   useLiveEvents(undefined, !!me);
+  useCatchUpWhenBack(reader);
   useOfflineNotice();
   usePresence(!!me);
 
   const go = (to: string) => () => navigate({ to });
+  const flip = () => (path === "/" ? navigate({ to: "/conversations" }) : path === "/conversations" ? navigate({ to: "/" }) : false);
   useKeys(
-    {
-      n: () => ui.openCompose({ kind: "new" }),
-      "[Shift]+?": () => ui.setHelp(true),
-      "$mod+k": () => ui.setPalette(true),
-      "Control+p": () => ui.setPalette(true),
-      "[Shift]+:": () => ui.setPalette(true),
-      "/": () => navigate({ to: "/search" }),
-      g: () => (path === "/" ? navigate({ to: "/conversations" }) : path === "/conversations" ? navigate({ to: "/" }) : false),
-      ...Object.fromEntries(nav.map((n) => [n.key, go(n.to)])),
-    },
+    reader
+      ? { "[Shift]+?": () => ui.setHelp(true), g: flip, ...Object.fromEntries(readerNav.map((n) => [n.key, go(n.to)])) }
+      : {
+          n: () => ui.openCompose({ kind: "new" }),
+          "[Shift]+?": () => ui.setHelp(true),
+          "$mod+k": () => ui.setPalette(true),
+          "Control+p": () => ui.setPalette(true),
+          "[Shift]+:": () => ui.setPalette(true),
+          "/": () => navigate({ to: "/search" }),
+          g: flip,
+          ...Object.fromEntries(nav.map((n) => [n.key, go(n.to)])),
+        },
     !outside,
   );
 
-  const page = path.startsWith("/t/") || path.startsWith("/settings");
+  // Views with their own header on phones: a conversation, settings, a
+  // feed's page (a person's, for a reader).
+  const page = path.startsWith("/t/") || path.startsWith("/settings") || path.startsWith("/f/") || (reader && publicPage(path));
   // The design gallery and the signed-out pages have the whole window: no
   // rail, column or tabs.
   const bare = outside || path.startsWith("/_design");
@@ -81,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               tabIndex={-1}
               className="relative w-full outline-none min-w-0 border-line pb-20 [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
             >
-              {mobile && !page && !path.startsWith("/f/") && <MobileHeader />}
+              {mobile && !page && <MobileHeader />}
               {children}
             </main>
             {wide && (
@@ -125,18 +133,25 @@ function MobileHeader() {
   );
 }
 
-/** Phones: the five views that matter most, and on the reading views a button to write. */
+/**
+ * Phones: the five views that matter most, and on the reading views a
+ * button to write. A reader's two, and Sign in.
+ */
 function BottomTabs() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const counts = useQuery(countsQuery()).data;
+  const reader = useReader();
+  const next = useSignInNext();
+  const counts = useQuery({ ...countsQuery(), enabled: !reader }).data;
   const ui = useUI();
   const toTop = useToTop();
   // Only where people read twts as they come: the timeline, mentions and the pod.
-  const writes = ["/", "/conversations", "/mentions", "/pod"].includes(path);
-  const tabs = [
-    ...nav.filter((n) => ["/", "/mentions", "/pod", "/search"].includes(n.to)),
-    { to: "/settings", label: "Settings", icon: Settings, key: "", count: undefined },
-  ];
+  const writes = !reader && ["/", "/conversations", "/mentions", "/pod"].includes(path);
+  const tabs = reader
+    ? readerNav
+    : [
+        ...nav.filter((n) => ["/", "/mentions", "/pod", "/search"].includes(n.to)),
+        { to: "/settings", label: "Settings", icon: Settings, key: "", count: undefined },
+      ];
   return (
     <>
       {writes && (
@@ -175,6 +190,16 @@ function BottomTabs() {
             </Link>
           );
         })}
+        {reader && (
+          <Link
+            to="/login"
+            search={{ next }}
+            aria-label="Sign in"
+            className="relative flex h-14 flex-1 items-center justify-center gap-2 text-faint"
+          >
+            <LogIn className="size-[23px]" strokeWidth={1.75} />
+          </Link>
+        )}
       </nav>
     </>
   );

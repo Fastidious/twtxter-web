@@ -292,7 +292,8 @@ func (p *Presenter) twts(ctx context.Context, v Viewer, ts []store.Twt, withEmbe
 			Raw:        t.Text,
 			ReplyCount: replies[t.Hash],
 			State: api.TwtState{
-				Read: own || marks.Read[t.ID], Bookmarked: marks.Bookmarked[t.ID],
+				// Signed out, nothing is news: there's no one to mark it read.
+				Read: own || marks.Read[t.ID] || v.UserID == 0, Bookmarked: marks.Bookmarked[t.ID],
 				Dim: v.dim(t), Own: own, Present: t.Present, Archived: t.Archived,
 			},
 		}

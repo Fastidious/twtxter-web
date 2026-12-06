@@ -17,16 +17,19 @@ import {
   failingFeedsQuery,
   makeResetLink,
   removeDomain,
+  setOpenReading,
   verifyDomain,
   withdrawAnyInvite,
 } from "@/api/admin";
-import type { AdminDomain, AdminUser, AdminUserChange, HookRun } from "@/api/types.gen";
+import { sessionQuery } from "@/api/queries";
+import type { AdminDomain, AdminUser, AdminUserChange, HookRun, Session } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { fullTime, shortAgo } from "@/lib/time";
 import { FormError, TextField } from "../auth/AuthPage";
 import { InviteStatus, NewLink } from "../settings/Account";
+import { Field } from "../settings/Field";
 import { Avatar } from "../twt/Avatar";
-import { Button, Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Spinner } from "../ui/primitives";
+import { Button, Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Spinner, Switch } from "../ui/primitives";
 import { CertReview } from "./CertReview";
 
 /** The admin page's sections: the pod's numbers, people, invites, feeds, domains and hook. */
@@ -173,6 +176,26 @@ export function PodOverview() {
         </Fragment>
       ))}
     </dl>
+  );
+}
+
+/** The switch that opens the pod to readers, signed out. */
+export function OpenReading() {
+  const qc = useQueryClient();
+  const pod = useQuery(sessionQuery()).data?.pod;
+  const m = useMutation({
+    mutationFn: setOpenReading,
+    onSuccess: (p) => qc.setQueryData<Session>(["session"], (s) => (s ? { ...s, pod: p } : s)),
+    onError: () => toast.error("Couldn't change it. Try again."),
+  });
+  const on = m.isPending ? !!m.variables : !!pod?.openReading;
+  return (
+    <Field
+      label="Anyone can read"
+      hint="Signed out, people can read what everyone here writes, the conversations you take part in (with every reply the pod has seen) and your profiles. They can't write, and see nothing else. Search engines are asked to skip all of it but the profiles and twt pages."
+    >
+      <Switch checked={on} disabled={!pod || m.isPending} onChange={(v) => m.mutate(v)} label="Anyone can read the pod signed out" />
+    </Field>
   );
 }
 

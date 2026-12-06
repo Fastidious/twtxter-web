@@ -1,10 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Empty, TimelineHeader } from "@/components/layout/PageHeader";
 import { TwtList } from "@/components/twt/TwtList";
+import { useReader } from "@/lib/reader";
 
 export const Route = createFileRoute("/")({ component: Timeline });
 
 function Timeline() {
+  // A reader's timeline is the pod's: what the people here write.
+  if (useReader()) {
+    return (
+      <>
+        <TimelineHeader />
+        <TwtList view="pod" empty={<Empty title="Quiet on the pod">What the people here write shows up here.</Empty>} />
+      </>
+    );
+  }
   return (
     <>
       <TimelineHeader />

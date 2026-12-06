@@ -6,7 +6,7 @@ import { useFollowEdit } from "@/lib/ui";
 import { mergeFresh } from "./catchup";
 import { api } from "./client";
 import { setImportProgress } from "./feed";
-import { patchTwtEverywhere, refreshReleased } from "./queries";
+import { listPath, patchTwtEverywhere, refreshReleased } from "./queries";
 import type {
   Conversation,
   Counts,
@@ -59,8 +59,9 @@ function atLeastNew(view: string, n: number) {
   notify();
 }
 
-// A list's pill: the timeline's covers its conversations too.
-const pillOf = (list: string) => (list === "conversations" ? "timeline" : list);
+// A list's pill: the timeline's covers its conversations too, and the
+// pod's its own.
+const pillOf = (list: string) => (list === "conversations" ? "timeline" : list === "pod-conversations" ? "pod" : list);
 
 // Never stale: the session, @nick suggestions, a reply's prefilled text.
 const keep = new Set(["session", "nicks", "reply"]);
@@ -87,7 +88,7 @@ export async function catchUp(qc: QueryClient) {
         if (!q.state.data) return;
         let fresh: Page<Twt | Conversation>;
         try {
-          fresh = await api<Page<Twt | Conversation>>(`/api/${list}`);
+          fresh = await api<Page<Twt | Conversation>>(listPath(list));
         } catch {
           caughtUp = 0; // the network isn't back yet: the stream's return tries again
           return;
@@ -131,6 +132,29 @@ export function useHold() {
 export function setHold(h: HoldState) {
   hold = h;
   notify();
+}
+
+/**
+ * A reader, signed out, has no stream: back in view after a while, the
+ * app catches up all the same, the new twts in the pill.
+ */
+export function useCatchUpWhenBack(enabled: boolean) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    let hiddenAt = 0;
+    const visibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      const gone = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      if (gone >= away) void catchUp(qc);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    return () => document.removeEventListener("visibilitychange", visibility);
+  }, [qc, enabled]);
 }
 
 export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {

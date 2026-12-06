@@ -87,6 +87,8 @@ const mentionIDs = `SELECT m.twt_id AS id FROM mentions m JOIN feeds own ON own.
 
 // List selects a page of twts, newest first.
 type List struct {
+	// UserID is the viewer's; 0 is anyone, signed out, who reads only
+	// the pod's open accounts.
 	UserID int64
 	// View is timeline, mentions, pod, bookmarks, feed or search.
 	View     string
@@ -127,7 +129,11 @@ func (l List) whereAs(t, f string) (string, []any) {
 	case "mentions":
 		w = append(w, "{f}.local_user_id IS NOT :u AND {t}.id IN ("+mentionIDs+")")
 	case "pod":
-		w = append(w, "{f}.local_user_id IS NOT NULL")
+		if l.UserID == 0 {
+			w = append(w, "{f}.local_user_id IN (SELECT id FROM users WHERE disabled_at IS NULL)")
+		} else {
+			w = append(w, "{f}.local_user_id IS NOT NULL")
+		}
 	case "bookmarks":
 		w = append(w, "{t}.id IN (SELECT twt_id FROM bookmarks WHERE user_id = :u)")
 	case "feed":
@@ -183,12 +189,15 @@ type Conversation struct {
 	Latest   int64 // and id
 }
 
-// Conversations returns a page of the conversations the user's timeline
-// takes part in, the most recently active first. It reads the timeline
-// newest first, so the first twt of each conversation it meets is that
-// conversation's latest, and stops once the page is full.
+// Conversations returns a page of the conversations a list takes part
+// in, the most recently active first: the user's timeline, or the pod's
+// (View "pod"). It reads the list newest first, so the first twt of each
+// conversation it meets is that conversation's latest, and stops once
+// the page is full.
 func (s *Store) Conversations(ctx context.Context, l List) ([]Conversation, string, error) {
-	l.View = "timeline"
+	if l.View != "pod" {
+		l.View = "timeline"
+	}
 	where, args := l.where()
 	if l.Before.Key != "" {
 		// Conversations on earlier pages are those active since the cursor.
@@ -237,12 +246,26 @@ func (s *Store) TwtByHash(ctx context.Context, hash string) (Twt, error) {
 }
 
 // Thread returns the twts of a conversation: its root and everything that
-// leads back to it, oldest first.
+// leads back to it, oldest first. Signed out (userID 0), a disabled
+// account's twts aren't in it.
 func (s *Store) Thread(ctx context.Context, root string, userID int64) ([]Twt, error) {
 	return s.twts(ctx, "SELECT "+twtCols+` FROM twts t WHERE (t.root = :r OR t.hash = :r) AND t.present = 1
 		AND (t.held = 0 OR t.feed_id IN (SELECT id FROM feeds WHERE local_user_id = :u))
 		AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.user_id = :u AND m.feed_id = t.feed_id)
+		AND (:u != 0 OR NOT EXISTS (SELECT 1 FROM feeds lf JOIN users lu ON lu.id = lf.local_user_id
+			WHERE lf.id = t.feed_id AND lu.disabled_at IS NOT NULL))
 		ORDER BY t.created, t.id`, sql.Named("r", root), sql.Named("u", userID))
+}
+
+// PodTakesPart tells whether someone on the pod, their account open, has
+// a published twt in a conversation: what makes it anyone's to read when
+// the pod is open to readers.
+func (s *Store) PodTakesPart(ctx context.Context, root string) (bool, error) {
+	var ok bool
+	err := s.r.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM twts t JOIN feeds f ON f.id = t.feed_id
+		JOIN users u ON u.id = f.local_user_id
+		WHERE (t.root = :r OR t.hash = :r) AND t.present = 1 AND t.held = 0 AND u.disabled_at IS NULL)`, sql.Named("r", root)).Scan(&ok)
+	return ok, err
 }
 
 // ReplyCounts counts the replies under each twt, all the way down.
@@ -477,5 +500,6 @@ func (s *Store) Suggestions(ctx context.Context, userID int64, limit int) ([]Sug
 
 // LatestTwt is a feed's newest twt.
 func (s *Store) LatestTwt(ctx context.Context, feedID int64) (Twt, error) {
-	return scanTwt(s.r.QueryRowContext(ctx, "SELECT "+twtCols+" FROM twts t WHERE t.feed_id = ? AND t.present = 1 AND t.archived = 0 ORDER BY t.created DESC, t.id DESC LIMIT 1", feedID))
+	// Not one held: that's its author's alone until it goes out.
+	return scanTwt(s.r.QueryRowContext(ctx, "SELECT "+twtCols+" FROM twts t WHERE t.feed_id = ? AND t.present = 1 AND t.archived = 0 AND t.held = 0 ORDER BY t.created DESC, t.id DESC LIMIT 1", feedID))
 }
