@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Check } from "lucide-react";
 import { Dialog as D, DropdownMenu as DM, HoverCard as HC, Switch as SW, Tooltip as T } from "radix-ui";
-import { type ComponentProps, type CSSProperties, forwardRef, type ReactNode, useRef } from "react";
+import { type ComponentProps, type CSSProperties, forwardRef, type ReactNode, type SyntheticEvent, useRef } from "react";
 import { cn } from "@/lib/cn";
 
 /*
@@ -219,11 +219,19 @@ export function Dialog({
     wasOpen.current = open;
     if (open) back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }
+  // A portal still passes React events up the tree that rendered it, so a
+  // click in a dialog opened from a twt row would open the twt as well.
+  // The dialog is its own layer: its clicks end here.
+  const keep = (e: SyntheticEvent) => e.stopPropagation();
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-40 bg-[color-mix(in_oklab,var(--tx-canvas)_70%,transparent)] backdrop-blur-[2px]" />
+        <D.Overlay
+          onClick={keep}
+          className="fixed inset-0 z-40 bg-[color-mix(in_oklab,var(--tx-canvas)_70%,transparent)] backdrop-blur-[2px]"
+        />
         <D.Content
+          onClick={keep}
           aria-describedby={describe ? undefined : undefined}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
