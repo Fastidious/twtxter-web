@@ -24,16 +24,16 @@ import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } fr
 
 // Geometry, in px. The rail for level k runs through the center of the
 // avatars at depth k.
-// Tree geometry. The gutter (--pad, the column's --gutter) and the indent
-// per level (--ind) are CSS variables, smaller on phones so four levels
-// still fit in 320px.
+// Tree geometry. The gutter (--pad, the column's --gutter), the indent
+// per level (--ind) and the rails' width (--rail) are CSS variables; the
+// indent is smaller on phones so four levels still fit in 320px.
 const AV = 32;
 const TOP = 12;
 const CY = TOP + AV / 2;
 const indent = (depth: number) => `calc(var(--pad) + ${depth} * var(--ind))`;
-const railX = (level: number) => `calc(var(--pad) + ${level} * var(--ind) + ${AV / 2 - 1}px)`;
+const railX = (level: number) => `calc(var(--pad) + ${level} * var(--ind) + ${AV / 2}px - var(--rail) / 2)`;
 // From a rail to 4px short of the reply's avatar.
-const elbowW = `calc(var(--ind) - ${AV / 2 + 3}px)`;
+const elbowW = `calc(var(--ind) - ${AV / 2 + 4}px + var(--rail) / 2)`;
 
 /**
  * A conversation as twtxter draws it: a tree with guide rails, tinted with
@@ -178,7 +178,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   return (
     <div
       className={cn(
-        "flex min-h-full flex-1 flex-col [--ind:24px] [--pad:var(--gutter)] md:[--ind:28px]",
+        "flex min-h-full flex-1 flex-col [--ind:24px] [--pad:var(--gutter)] [--rail:1.5px] md:[--ind:28px]",
         // How much is pinned above the replies, so a reply scrolled to clears it.
         crumbs.length > 0 && !flat ? "[--pinned:100px]" : "[--pinned:56px]",
       )}
@@ -450,7 +450,7 @@ function Rails({ rails, index, lit, inks, cy = CY }: RowCommon & { rails: Rail[]
             <span
               aria-hidden
               className={cn("rail-elbow", state === 1 && "branch-hot")}
-              style={{ ...style, left: x, top: 0, height: cy + 1, width: elbowW }}
+              style={{ ...style, left: x, top: 0, height: `calc(${cy}px + var(--rail) / 2)`, width: elbowW }}
             />
             {r.continues && (
               <span

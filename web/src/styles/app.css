@@ -188,26 +188,40 @@
   }
 
   /* Thread rails: the guide lines of the reply tree. --ink is the color of
-     the author being answered. */
+     the author being answered; --rail, their width, is the thread's. */
   .rail {
     position: absolute;
     z-index: 1;
     pointer-events: none;
-    width: 2px;
-    border-radius: 1px;
+    width: var(--rail);
+    border-radius: calc(var(--rail) / 2);
     background: color-mix(in oklab, var(--ink) 55%, transparent);
     transform-origin: top;
     transition: background-color 160ms;
   }
+  /* The bend into a reply. A border's width is rounded (in Chrome, to
+     whole pixels), so the bend is drawn at twice the size with twice the
+     border, then halved: any width in half pixels comes out exact. */
   .rail-elbow {
     position: absolute;
     z-index: 1;
     pointer-events: none;
-    border-left: 2px solid color-mix(in oklab, var(--ink) 55%, transparent);
-    border-bottom: 2px solid color-mix(in oklab, var(--ink) 55%, transparent);
-    border-bottom-left-radius: 12px;
+    color: color-mix(in oklab, var(--ink) 55%, transparent);
     transform-origin: top;
-    transition: border-color 160ms;
+    transition: color 160ms;
+  }
+  .rail-elbow::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 200%;
+    height: 200%;
+    border-left: calc(2 * var(--rail)) solid;
+    border-bottom: calc(2 * var(--rail)) solid;
+    border-bottom-left-radius: 24px;
+    transform: scale(0.5);
+    transform-origin: 0 0;
   }
   .branch-hot .rail,
   .branch-hot.rail {
@@ -215,7 +229,7 @@
   }
   .branch-hot .rail-elbow,
   .branch-hot.rail-elbow {
-    border-color: var(--ink);
+    color: var(--ink);
   }
 
   @media (prefers-reduced-motion: no-preference) {
