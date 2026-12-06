@@ -40,13 +40,9 @@ export function copy(text: string, what: string) {
   );
 }
 
-/** Reply, bookmark and the rest of what can be done with a twt. */
-export function TwtActions({ twt, className, compact }: { twt: Twt; className?: string; compact?: boolean }) {
-  return useReader() ? (
-    <ReaderActions twt={twt} className={className} />
-  ) : (
-    <MemberActions twt={twt} className={className} compact={compact} />
-  );
+/** Reply, bookmark, its link and the rest of what can be done with a twt. */
+export function TwtActions({ twt, className }: { twt: Twt; className?: string }) {
+  return useReader() ? <ReaderActions twt={twt} className={className} /> : <MemberActions twt={twt} className={className} />;
 }
 
 /**
@@ -74,7 +70,7 @@ function ReaderActions({ twt, className }: { twt: Twt; className?: string }) {
   );
 }
 
-function MemberActions({ twt, className, compact }: { twt: Twt; className?: string; compact?: boolean }) {
+function MemberActions({ twt, className }: { twt: Twt; className?: string }) {
   const ui = useUI();
   const { toggleBookmark } = useTwtState();
   return (
@@ -106,11 +102,9 @@ function MemberActions({ twt, className, compact }: { twt: Twt; className?: stri
           <Bookmark className="size-[17px]" strokeWidth={1.75} />
         )}
       </IconButton>
-      {!compact && (
-        <IconButton label="Copy link" keys="y" onClick={() => copy(permalink(twt), "link")}>
-          <Link2 className="size-[17px]" strokeWidth={1.75} />
-        </IconButton>
-      )}
+      <IconButton label="Copy link" keys="y" onClick={() => copy(permalink(twt), "link")}>
+        <Link2 className="size-[17px]" strokeWidth={1.75} />
+      </IconButton>
       <TwtMenu twt={twt} />
     </div>
   );

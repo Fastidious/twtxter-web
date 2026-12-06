@@ -110,7 +110,7 @@ export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, s
         {twt.state.held && <HeldNote until={twt.state.held.releaseAt} />}
         <RichText blocks={twt.body} className={cn("mt-1 text-twt text-fg", twt.state.dim && DIM)} />
         <Embeds embeds={twt.embeds} />
-        <TwtActions twt={twt} className="mt-1.5" compact />
+        <TwtActions twt={twt} className="mt-1.5" />
         {footer}
         {!twt.state.read && <span className="sr-only">Unread</span>}
       </div>

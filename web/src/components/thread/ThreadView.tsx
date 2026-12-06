@@ -533,7 +533,7 @@ function TreeRow({
           )}
           {t && (
             <div className="flex items-center gap-1">
-              <TwtActions twt={t} className="mt-0.5" compact />
+              <TwtActions twt={t} className="mt-0.5" />
               {row.childCount > 0 && !row.folded && (
                 <IconButton
                   label="Hide replies"
@@ -670,7 +670,7 @@ function FlatRow({
             )
           }
         />
-        <TwtActions twt={t} className="mt-0.5" compact />
+        <TwtActions twt={t} className="mt-0.5" />
       </div>
     </article>
   );
