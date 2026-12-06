@@ -127,6 +127,14 @@ try {
     () => (live.y > 5 ? `not at the top (${live.y})` : live.pill ? "pill still there" : live.first === firstBefore ? "list not refreshed" : null),
   );
   await step("/ goes to search", () => key("/"), (s) => (s.path.startsWith("/search") && s.focus.startsWith("input") ? null : "search input not focused"));
+  // A dialog that closes on Escape is gone before the thread's own Escape
+  // sees the key: it must close the image, not leave the conversation.
+  await b.go("/", dark);
+  await evaluate(`document.querySelector('main article[data-hash="igawrtqhx5so"]').click(); true`);
+  await sleep(600);
+  await step("an image opens in its conversation", () => evaluate(`(() => { const i = document.querySelector("main img[alt^=Sunset]"); (i.closest("button") ?? i).click(); return true })()`), (s) => (s.path.startsWith("/t/") && s.dialog ? null : "viewer did not open"));
+  await step("Esc closes the image only", () => key("Escape"), (s) => (!s.dialog && s.path.startsWith("/t/") ? null : "left the conversation"));
+  await step("Esc then goes back", () => key("Escape"), (s) => (s.path === "/" ? null : "did not go back"));
 } finally {
   b.close();
 }

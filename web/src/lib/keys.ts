@@ -35,7 +35,9 @@ export function useKeys(map: KeyMap, enabled = true) {
     const wrapped: Record<string, (e: KeyboardEvent) => void> = {};
     for (const key of names.split("|")) {
       wrapped[key] = (e) => {
-        if (overlayOpen()) return;
+        // Something nearer the key already used it: a dialog closing on
+        // Escape is gone from the page before the key gets here.
+        if (e.defaultPrevented || overlayOpen()) return;
         if (activates.has(key) && onControl(e)) return;
         const fn = ref.current[key];
         if (!fn) return;
