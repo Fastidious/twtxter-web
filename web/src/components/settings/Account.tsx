@@ -27,7 +27,8 @@ export function AccountSettings() {
   const navigate = useNavigate();
   const out = useMutation({
     mutationFn: () => logout(qc),
-    onSuccess: () => navigate({ to: "/login", replace: true }),
+    // The main page: the pod's timeline, open to readers, or else signing in.
+    onSuccess: () => navigate({ to: "/", replace: true }),
     onError: () => toast.error("Couldn't sign out. Try again."),
   });
   return (

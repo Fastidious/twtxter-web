@@ -25,16 +25,25 @@ const defaults: Settings = {
 };
 
 // The theme is also kept locally, so the first paint is right before the
-// session loads.
+// session loads, and signed out (a reader, or after signing out) this
+// browser keeps the look it last had.
 const LOCAL = "twtxter.look";
 
-export function bootLook() {
+function lastLook(): Pick<Settings, "theme" | "mode"> {
   try {
     const { theme, mode } = JSON.parse(localStorage.getItem(LOCAL) ?? "{}");
-    applyLook(theme ?? "twtxter", mode ?? "auto");
+    return {
+      theme: themes.some((t) => t.id === theme) ? theme : "twtxter",
+      mode: mode === "dark" || mode === "light" ? mode : "auto",
+    };
   } catch {
-    applyLook("twtxter", "auto");
+    return { theme: "twtxter", mode: "auto" };
   }
+}
+
+export function bootLook() {
+  const { theme, mode } = lastLook();
+  applyLook(theme, mode);
 }
 
 const media = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : undefined;
@@ -64,7 +73,10 @@ const PrefsContext = createContext<Prefs>({ settings: defaults, theme: "twtxter"
 export function PrefsProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const session = useQuery(sessionQuery());
-  const settings = session.data?.settings ?? defaults;
+  const signedIn = !!session.data?.user;
+  // Read when signing in or out, not on every render.
+  const unsigned = useMemo(() => (signedIn ? defaults : { ...defaults, ...lastLook() }), [signedIn]);
+  const settings = session.data?.settings ?? unsigned;
   const dark = useSyncExternalStore(
     (cb) => {
       media?.addEventListener("change", cb);
@@ -81,13 +93,13 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(LOCAL, JSON.stringify({ theme, mode: settings.mode }));
   }, [theme, mode, settings.mode]);
 
-  const signedIn = !!session.data?.user;
   const save = useMutation({
-    // Signed out (a reader), what they change lasts as long as the tab.
+    // Signed out (a reader), what they change stays in this browser: the
+    // look, in localStorage, and the rest as long as the tab.
     mutationFn: (patch: Partial<Settings>) =>
       signedIn ? api<Settings>("/api/me/settings", { method: "PUT", json: patch }) : Promise.resolve(undefined),
     onMutate: (patch) => {
-      qc.setQueryData<Session>(["session"], (s) => (s ? { ...s, settings: { ...(s.settings ?? defaults), ...patch } } : s));
+      qc.setQueryData<Session>(["session"], (s) => (s ? { ...s, settings: { ...(s.settings ?? unsigned), ...patch } } : s));
     },
   });
 

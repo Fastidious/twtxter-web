@@ -20,10 +20,14 @@ export const changePassword = (req: PasswordRequest) => api<void>("/api/me/passw
 
 /**
  * Someone else is here now, or nobody: forget everything cached for whoever
- * was, and start from this session.
+ * was, and start from this session. The session's own query stays, with new
+ * data: the look and the shell watch it from above the routes, never
+ * re-render on a navigation, and would go on watching a removed one (the
+ * signed-in theme showed only after a reload).
  */
 export function startOver(qc: QueryClient, s: Session) {
-  qc.clear();
+  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" });
+  qc.getMutationCache().clear();
   qc.setQueryData(["session"], s);
 }
 

@@ -177,7 +177,7 @@ export function NavRail() {
                 icon={<LogOut />}
                 onSelect={() =>
                   logout(qc).then(
-                    () => navigate({ to: "/login", replace: true }),
+                    () => navigate({ to: "/", replace: true }),
                     () => toast.error("Couldn't sign out. Try again."),
                   )
                 }
