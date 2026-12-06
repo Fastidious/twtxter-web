@@ -68,7 +68,6 @@ type snapshot struct {
 	HoldIn      int                        `json:"holdIn"`
 	Suggestions []api.Suggestion           `json:"suggestions"`
 	Bookmarks   []string                   `json:"bookmarks"`
-	Raw         map[int64]string           `json:"raw"`
 	Previews    map[string]api.LinkPreview `json:"previews"`
 }
 
@@ -550,7 +549,7 @@ func (w *world) snapshot() snapshot {
 		Settings: api.Settings{Theme: "twtxter", Mode: "auto", Timeline: "chronological", ThreadView: "tree",
 			MarkRead: "on-select", ShowDomain: "always", HoldSeconds: 150},
 		FeedFollows: map[int64][]int64{}, Bookmarks: bms, HoldIn: 150,
-		Raw: map[int64]string{}, Previews: map[string]api.LinkPreview{},
+		Previews: map[string]api.LinkPreview{},
 	}
 	for u, p := range previews {
 		s.Previews[u] = api.LinkPreview{URL: u, Site: p[0], Title: p[1], Description: p[2]}
@@ -596,15 +595,6 @@ func (w *world) snapshot() snapshot {
 			feedDTO.LastFetch = w.now.Add(-time.Duration(3+f.id%7) * time.Minute).UnixMilli()
 		}
 		s.Feeds = append(s.Feeds, feedDTO)
-		var raw strings.Builder
-		for _, fl := range f.meta.Fields {
-			raw.WriteString(twtxt.FormatMetadataLine(fl.Key, fl.Value) + "\n")
-		}
-		raw.WriteString("\n")
-		for _, t := range f.twts {
-			raw.WriteString(twtxt.FormatTwtLine(t.Created, t.Text) + "\n")
-		}
-		s.Raw[f.id] = raw.String()
 	}
 	s.Suggestions = w.suggestions(me, sessionEnd, marks)
 	return s

@@ -32,7 +32,6 @@ func (s *Server) reads(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/feeds/{id}", s.readable(s.feed))
 	mux.HandleFunc("GET /api/feeds/{id}/twts", s.readable(s.feedTwts))
 	mux.HandleFunc("GET /api/feeds/{id}/card", s.readable(s.card))
-	mux.HandleFunc("GET /api/feeds/{id}/raw", s.readable(s.rawFeed))
 	mux.HandleFunc("GET /api/following", s.authed(s.following))
 	mux.HandleFunc("GET /api/discover", s.authed(s.discover))
 	mux.HandleFunc("GET /api/nicks", s.authed(s.nicks))
@@ -555,22 +554,6 @@ func (s *Server) card(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.json(w, http.StatusOK, out)
-}
-
-// rawFeed is the feed as last fetched, for "view source".
-func (s *Server) rawFeed(w http.ResponseWriter, r *http.Request) {
-	f, ok := s.readableFeed(w, r)
-	if !ok {
-		return
-	}
-	b, err := s.st.FeedBody(r.Context(), f.ID)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		s.fail(w, r, err)
-		return
-	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "sandbox")
-	_, _ = w.Write(b)
 }
 
 func (s *Server) following(w http.ResponseWriter, r *http.Request) {

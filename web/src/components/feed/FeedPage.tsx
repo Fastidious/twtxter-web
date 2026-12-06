@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Copy, Ellipsis, FileText, Link2, TriangleAlert, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { useFollow, useMute } from "@/api/actions";
-import { feedQuery, rawFeedQuery, sessionQuery } from "@/api/queries";
+import { feedQuery, sessionQuery } from "@/api/queries";
 import type { Feed } from "@/api/types.gen";
 import { CertReview } from "@/components/admin/CertReview";
 import { Empty, PageHeader } from "@/components/layout/PageHeader";
@@ -20,13 +20,13 @@ const problems: Record<string, string> = {
 };
 
 /**
- * A feed's page: who, their twts, archive and file. A reader sees the
+ * A feed's page: who, their twts and archive. A reader sees the
  * pages of the people here, at /~nick, without what a member can do.
  */
 export function FeedPage({ id }: { id: number }) {
   const feed = useQuery(feedQuery(id));
   const admin = !!useQuery(sessionQuery()).data?.user?.isAdmin;
-  const [tab, setTab] = useState<"twts" | "archive" | "raw">("twts");
+  const [tab, setTab] = useState<"twts" | "archive">("twts");
   if (feed.isPending) {
     return (
       <div className="flex justify-center py-24">
@@ -66,21 +66,16 @@ export function FeedPage({ id }: { id: number }) {
           onChange={setTab}
           options={[
             { value: "twts", label: "Twts" },
-            ...(f.hasArchive ? [{ value: "archive" as const, label: "Archive" }] : []),
-            { value: "raw", label: "twtxt.txt" },
+            { value: "archive", label: "Archive", disabled: !f.hasArchive },
           ]}
         />
       </div>
-      {tab === "raw" ? (
-        <RawFeed id={id} />
-      ) : (
-        <FeedTwtList
-          key={tab}
-          id={id}
-          archive={tab === "archive"}
-          empty={<Empty title={tab === "archive" ? "The archive is empty" : `${f.nick} hasn't posted yet`} />}
-        />
-      )}
+      <FeedTwtList
+        key={tab}
+        id={id}
+        archive={tab === "archive"}
+        empty={<Empty title={tab === "archive" ? "The archive is empty" : `${f.nick} hasn't posted yet`} />}
+      />
     </>
   );
 }
@@ -180,38 +175,5 @@ function Stat({ n, label }: { n: number; label: string }) {
         {label}
       </span>
     </div>
-  );
-}
-
-/** The feed file itself, the way twtxt clients see it. */
-function RawFeed({ id }: { id: number }) {
-  const raw = useQuery(rawFeedQuery(id));
-  if (raw.isPending) {
-    return (
-      <div className="flex justify-center py-16">
-        <Spinner />
-      </div>
-    );
-  }
-  const lines = (raw.data ?? "").split("\n");
-  return (
-    <pre className="overflow-x-auto px-(--gutter) py-4 font-mono text-[12.5px] leading-[1.7] text-fg">
-      {lines.map((line, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: lines of a file
-        <div key={i} className={line.startsWith("#") ? "text-faint" : undefined}>
-          {line.startsWith("#") ? (
-            line
-          ) : line.includes("\t") ? (
-            <>
-              <span className="text-accent">{line.slice(0, line.indexOf("\t"))}</span>
-              <span className="text-faint">{"  "}</span>
-              {line.slice(line.indexOf("\t") + 1).replaceAll("\u2028", " ␤ ")}
-            </>
-          ) : (
-            line || " "
-          )}
-        </div>
-      ))}
-    </pre>
   );
 }

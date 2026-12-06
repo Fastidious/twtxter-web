@@ -82,9 +82,6 @@ export const replyPrefillQuery = (hash: string, branch: boolean) =>
 
 export const feedQuery = (id: number) => queryOptions({ queryKey: ["feed", id], queryFn: () => api<Feed>(`/api/feeds/${id}`) });
 
-export const rawFeedQuery = (id: number) =>
-  queryOptions({ queryKey: ["feed", id, "raw"], queryFn: () => api<string>(`/api/feeds/${id}/raw`) });
-
 export const cardQuery = (id: number) =>
   queryOptions({ queryKey: ["card", id], queryFn: () => api<Card>(`/api/feeds/${id}/card`), staleTime: 120_000 });
 

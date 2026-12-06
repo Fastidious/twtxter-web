@@ -217,16 +217,6 @@ func (s *Store) FetchUnchanged(ctx context.Context, feedID int64, redirect strin
 	return err
 }
 
-// FeedBody is the feed as last fetched.
-func (s *Store) FeedBody(ctx context.Context, feedID int64) ([]byte, error) {
-	var b []byte
-	err := s.r.QueryRowContext(ctx, "SELECT body FROM feed_bodies WHERE feed_id = ?", feedID).Scan(&b)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return b, err
-}
-
 // FeedMeta is what a fetch learned about a feed.
 type FeedMeta struct {
 	HashURL, Nick, Description, Avatar, Kind string

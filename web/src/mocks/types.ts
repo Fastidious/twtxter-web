@@ -17,6 +17,5 @@ export interface Snapshot {
   holdIn: number;
   suggestions: Suggestion[];
   bookmarks: string[];
-  raw: Record<string, string>;
   previews: Record<string, LinkPreview>;
 }

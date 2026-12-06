@@ -110,11 +110,11 @@ func TestOpenReading(t *testing.T) {
 
 	// The feeds of the people here; not the ones fetched.
 	adaFeed := itoa(ada.session().User.Feed.ID)
-	for _, path := range []string{"/api/feeds/" + adaFeed, "/api/feeds/" + adaFeed + "/twts", "/api/feeds/" + adaFeed + "/card", "/api/feeds/" + adaFeed + "/raw"} {
+	for _, path := range []string{"/api/feeds/" + adaFeed, "/api/feeds/" + adaFeed + "/twts", "/api/feeds/" + adaFeed + "/card"} {
 		code, prob = anon.do("GET", path, nil, nil)
 		expect(t, "ada's feed at "+path, code, prob, 200, "")
 	}
-	for _, path := range []string{"/api/feeds/" + itoa(lyse.ID), "/api/feeds/" + itoa(lyse.ID) + "/twts", "/api/feeds/" + itoa(lyse.ID) + "/card", "/api/feeds/" + itoa(lyse.ID) + "/raw"} {
+	for _, path := range []string{"/api/feeds/" + itoa(lyse.ID), "/api/feeds/" + itoa(lyse.ID) + "/twts", "/api/feeds/" + itoa(lyse.ID) + "/card"} {
 		code, prob = anon.do("GET", path, nil, nil)
 		expect(t, "a fetched feed at "+path, code, prob, 404, "not_found")
 	}

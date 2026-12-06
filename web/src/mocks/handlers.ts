@@ -170,7 +170,6 @@ export const handlers = [
     const c = db.card(Number(params.id));
     return c ? readable(c) : notFound();
   }),
-  http.get("/api/feeds/:id/raw", ({ params }) => HttpResponse.text(db.snap.raw[String(params.id)] ?? "")),
   http.get("/api/following", async () => {
     await wait();
     return HttpResponse.json(db.following());
