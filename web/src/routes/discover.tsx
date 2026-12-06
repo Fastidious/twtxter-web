@@ -38,7 +38,7 @@ function Discover() {
           </Empty>
         </div>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-line pb-16">
           {list.data.map((s) => (
             <li key={s.feed.url} className="flex gap-3.5 px-(--gutter) py-4">
               <Avatar feed={s.feed} size={42} />

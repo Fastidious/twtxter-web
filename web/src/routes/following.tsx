@@ -90,7 +90,7 @@ function Following() {
           </Empty>
         </div>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-line pb-16">
           {items.map((f) => (
             <Row key={f.feed.url} item={f} />
           ))}
