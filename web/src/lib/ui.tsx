@@ -1,6 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { threadQuery } from "@/api/queries";
 import type { Twt } from "@/api/types.gen";
 
@@ -126,6 +136,25 @@ export function useGoBack() {
     if (router.history.canGoBack()) router.history.back();
     else router.navigate({ to: "/" });
   }, [router]);
+}
+
+/**
+ * For a link to a view: when that view is already open, a tap takes it back
+ * to its top rather than nowhere. A click with a modifier (to open a new
+ * tab, say) stays a link.
+ */
+export function useToTop() {
+  const router = useRouter();
+  return useCallback(
+    (to: string) => (e: MouseEvent) => {
+      const { pathname, searchStr } = router.state.location;
+      if (pathname !== to || searchStr || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+    },
+    [router],
+  );
 }
 
 export function useOpenFeed() {

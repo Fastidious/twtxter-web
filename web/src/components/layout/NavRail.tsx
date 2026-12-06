@@ -6,7 +6,7 @@ import { logout } from "@/api/account";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { usePrefs } from "@/lib/prefs";
-import { useUI } from "@/lib/ui";
+import { useToTop, useUI } from "@/lib/ui";
 import { Avatar } from "../twt/Avatar";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tip } from "../ui/primitives";
 import { nav } from "./nav";
@@ -30,13 +30,19 @@ export function NavRail() {
   const { mode, update, settings } = usePrefs();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const toTop = useToTop();
 
   return (
     <nav
       aria-label="Views"
       className="sticky top-0 flex h-dvh w-[76px] shrink-0 flex-col items-center gap-1 py-4 min-[1440px]:w-[236px] min-[1440px]:items-stretch min-[1440px]:px-3"
     >
-      <Link to="/" className="mb-5 flex h-10 items-center justify-center px-3 min-[1440px]:justify-start" aria-label="twtxter, timeline">
+      <Link
+        to="/"
+        onClick={toTop("/")}
+        className="mb-5 flex h-10 items-center justify-center px-3 min-[1440px]:justify-start"
+        aria-label="twtxter, timeline"
+      >
         <span className="min-[1440px]:hidden">
           <Wordmark compact />
         </span>
@@ -53,6 +59,7 @@ export function NavRail() {
           <Tip key={item.to} label={item.label} keys={item.key} side="right">
             <Link
               to={item.to}
+              onClick={toTop(item.to)}
               aria-current={on ? "page" : undefined}
               className={cn(
                 "group/nav relative flex h-11 items-center gap-3.5 rounded-[10px] px-3 transition-colors min-[1440px]:w-full",

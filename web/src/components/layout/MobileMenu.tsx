@@ -5,6 +5,7 @@ import { Dialog as D } from "radix-ui";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
+import { useToTop } from "@/lib/ui";
 import { Avatar } from "../twt/Avatar";
 import { nav } from "./nav";
 
@@ -125,10 +126,14 @@ function Row({
   extra?: ReactNode;
   children: ReactNode;
 }) {
+  const toTop = useToTop();
   return (
     <Link
       to={to}
-      onClick={onClick}
+      onClick={(e) => {
+        onClick();
+        toTop(to)(e);
+      }}
       aria-current={on ? "page" : undefined}
       className={cn(
         "relative flex h-12 items-center gap-3.5 px-4 text-[16px]",

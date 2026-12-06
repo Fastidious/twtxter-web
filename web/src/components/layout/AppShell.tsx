@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
 import { usePresence } from "@/lib/presence";
-import { useMobile, useUI, useWide } from "@/lib/ui";
+import { useMobile, useToTop, useUI, useWide } from "@/lib/ui";
 import { ComposerDialog } from "../composer/Composer";
 import { TooltipProvider } from "../ui/primitives";
 import { CommandPalette } from "./CommandPalette";
@@ -112,10 +112,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function MobileHeader() {
+  const toTop = useToTop();
   return (
     <div className="relative flex h-12 items-center justify-center border-b border-line">
       <MobileMenu />
-      <Link to="/" aria-label="twtxter, timeline" className="flex h-11 items-center px-3">
+      <Link to="/" onClick={toTop("/")} aria-label="twtxter, timeline" className="flex h-11 items-center px-3">
         <Wordmark />
       </Link>
     </div>
@@ -127,6 +128,7 @@ function BottomTabs() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const counts = useQuery(countsQuery()).data;
   const ui = useUI();
+  const toTop = useToTop();
   // Only where people read twts as they come: the timeline, mentions and the pod.
   const writes = ["/", "/conversations", "/mentions", "/pod"].includes(path);
   const tabs = [
@@ -157,6 +159,7 @@ function BottomTabs() {
             <Link
               key={t.to}
               to={t.to}
+              onClick={toTop(t.to)}
               aria-label={n > 0 ? `${t.label}, ${n} new` : t.label}
               aria-current={on ? "page" : undefined}
               className={cn("relative flex h-14 flex-1 items-center justify-center", on ? "text-fg" : "text-faint")}
