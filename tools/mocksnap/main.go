@@ -546,7 +546,7 @@ func (w *world) snapshot() snapshot {
 		GeneratedAt: w.now.UnixMilli(), SessionEnd: sessionEnd.UnixMilli(),
 		Pod:  api.Pod{Name: "home", URL: podURL, Version: "0.1.0-mock"},
 		User: api.User{ID: 1, Nick: "ada", IsAdmin: true, Feed: w.ref(me), InviteQuota: 3},
-		Settings: api.Settings{Theme: "twtxter", Mode: "auto", Timeline: "chronological", ThreadView: "tree",
+		Settings: api.Settings{Theme: "twtxter", Mode: "auto", ThreadView: "tree",
 			MarkRead: "on-select", ShowDomain: "always", HoldSeconds: 150},
 		FeedFollows: map[int64][]int64{}, Bookmarks: bms, HoldIn: 150,
 		Previews: map[string]api.LinkPreview{},

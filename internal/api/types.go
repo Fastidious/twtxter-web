@@ -262,7 +262,6 @@ type User struct {
 type Settings struct {
 	Theme       string `json:"theme"`       // twtxter | catppuccin | tokyonight | gruvbox
 	Mode        string `json:"mode"`        // auto | dark | light
-	Timeline    string `json:"timeline"`    // chronological | grouped
 	ThreadView  string `json:"threadView"`  // tree | flat
 	MarkRead    string `json:"markRead"`    // on-select | explicit
 	ShowDomain  string `json:"showDomain"`  // always | ambiguous | never

@@ -667,7 +667,6 @@ export interface User {
 export interface Settings {
   theme: string; // twtxter | catppuccin | tokyonight | gruvbox
   mode: string; // auto | dark | light
-  timeline: string; // chronological | grouped
   threadView: string; // tree | flat
   markRead: string; // on-select | explicit
   showDomain: string; // always | ambiguous | never

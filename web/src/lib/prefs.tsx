@@ -15,7 +15,6 @@ export const themes: { id: Theme; name: string }[] = [
 const defaults: Settings = {
   theme: "twtxter",
   mode: "auto",
-  timeline: "chronological",
   threadView: "tree",
   markRead: "on-select",
   showDomain: "always",

@@ -376,7 +376,7 @@ func (s *Server) putPassword(w http.ResponseWriter, r *http.Request) {
 
 // DefaultSettings are a new account's.
 var DefaultSettings = api.Settings{
-	Theme: "twtxter", Mode: "auto", Timeline: "chronological", ThreadView: "tree",
+	Theme: "twtxter", Mode: "auto", ThreadView: "tree",
 	MarkRead: "on-select", ShowDomain: "always", HoldSeconds: 0, SoftLimit: 0,
 }
 
@@ -400,7 +400,6 @@ func (s *Server) settingsOf(ctx context.Context, userID int64) (api.Settings, er
 var settingChoices = map[string][]string{
 	"theme":      {"twtxter", "catppuccin", "tokyonight", "gruvbox"},
 	"mode":       {"auto", "dark", "light"},
-	"timeline":   {"chronological", "grouped"},
 	"threadView": {"tree", "flat"},
 	"markRead":   {"on-select", "explicit"},
 	"showDomain": {"always", "ambiguous", "never"},
@@ -427,7 +426,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := map[string]string{}
-	for k, v := range map[string]string{"theme": set.Theme, "mode": set.Mode, "timeline": set.Timeline, "threadView": set.ThreadView, "markRead": set.MarkRead, "showDomain": set.ShowDomain} {
+	for k, v := range map[string]string{"theme": set.Theme, "mode": set.Mode, "threadView": set.ThreadView, "markRead": set.MarkRead, "showDomain": set.ShowDomain} {
 		if !oneOf(v, settingChoices[k]) {
 			fields[k] = "One of " + strings.Join(settingChoices[k], ", ") + "."
 		}

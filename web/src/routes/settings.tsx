@@ -71,17 +71,6 @@ function SettingsPage() {
         </Section>
 
         <Section title="Reading">
-          <Field label="Timeline" hint="Conversations groups replies under the twt that started them.">
-            <Segmented
-              label="Timeline"
-              value={settings.timeline}
-              onChange={set("timeline")}
-              options={[
-                { value: "chronological", label: "Latest" },
-                { value: "grouped", label: "Conversations" },
-              ]}
-            />
-          </Field>
           <Field label="Conversations" hint="Flat lists every reply oldest first, saying what each one answers.">
             <Segmented
               label="Conversations"
