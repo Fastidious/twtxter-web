@@ -134,6 +134,9 @@ func (s *Store) AddAlias(ctx context.Context, feedID int64, url, norm string) er
 		if err := mergeCopy(ctx, tx, feedID, norm); err != nil {
 			return err
 		}
+		if err := dropFetchedAlias(ctx, tx, norm); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, "INSERT INTO feed_aliases (norm, url, feed_id) VALUES (?, ?, ?) ON CONFLICT (norm) DO UPDATE SET url = excluded.url WHERE feed_id = excluded.feed_id",
 			norm, url, feedID)
 		if err != nil {
@@ -160,15 +163,36 @@ func mergeCopy(ctx context.Context, tx *sql.Tx, feedID int64, norm string) error
 	case local.Valid:
 		return ErrAliasTaken
 	}
+	return merge(ctx, tx, feedID, remote.Int64)
+}
+
+// merge folds feed from into feed into, then deletes it: its followers
+// and mutes, its twts with their read marks and bookmarks (a twt both
+// hold stays into's, and takes the marks), and its other addresses.
+func merge(ctx context.Context, tx *sql.Tx, into, from int64) error {
 	for _, q := range []string{
-		"UPDATE OR IGNORE subscriptions SET feed_id = ? WHERE feed_id = ?",
-		"UPDATE OR IGNORE twts SET feed_id = ? WHERE feed_id = ?",
+		"UPDATE OR IGNORE subscriptions SET feed_id = :into WHERE feed_id = :from",
+		"UPDATE OR IGNORE mutes SET feed_id = :into WHERE feed_id = :from",
+		`INSERT OR IGNORE INTO unread (user_id, twt_id) SELECT x.user_id, k.id FROM unread x
+			JOIN twts t ON t.id = x.twt_id JOIN twts k ON k.feed_id = :into AND k.hash = t.hash WHERE t.feed_id = :from`,
+		`INSERT OR IGNORE INTO bookmarks (user_id, twt_id, created_at) SELECT b.user_id, k.id, b.created_at FROM bookmarks b
+			JOIN twts t ON t.id = b.twt_id JOIN twts k ON k.feed_id = :into AND k.hash = t.hash WHERE t.feed_id = :from`,
+		"UPDATE OR IGNORE twts SET feed_id = :into WHERE feed_id = :from",
+		"UPDATE feed_aliases SET feed_id = :into WHERE feed_id = :from",
+		"DELETE FROM feeds WHERE id = :from",
 	} {
-		if _, err := tx.ExecContext(ctx, q, feedID, remote.Int64); err != nil {
+		if _, err := tx.ExecContext(ctx, q, sql.Named("into", into), sql.Named("from", from)); err != nil {
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM feeds WHERE id = ?", remote.Int64)
+	return nil
+}
+
+// dropFetchedAlias forgets an address the pod learned a fetched feed by,
+// as when merging copies: a feed someone here has there now is what it
+// serves.
+func dropFetchedAlias(ctx context.Context, tx *sql.Tx, norm string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM feed_aliases WHERE norm = ? AND feed_id IN (SELECT id FROM feeds WHERE local_user_id IS NULL)", norm)
 	return err
 }
 
@@ -193,6 +217,9 @@ func (s *Store) SetFeedURL(ctx context.Context, feedID int64, url, norm string) 
 		}
 		if oldNorm == norm {
 			_, err := tx.ExecContext(ctx, "UPDATE feeds SET url = ? WHERE id = ?", url, feedID)
+			return err
+		}
+		if err := dropFetchedAlias(ctx, tx, norm); err != nil {
 			return err
 		}
 		var owner int64

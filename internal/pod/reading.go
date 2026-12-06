@@ -96,10 +96,12 @@ func (p *Pod) Peek(ctx context.Context, f store.Feed) (store.Feed, error) {
 	if f.LastFetch != 0 && p.now().Sub(time.UnixMilli(f.LastFetch)) < peekAge {
 		return f, nil
 	}
-	if err := p.Fetch(ctx, f); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+	// A copy of a feed the pod keeps is that feed from now on.
+	id, err := p.fetch(ctx, f)
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return f, err
 	}
-	return p.st.FeedByID(ctx, f.ID)
+	return p.st.FeedByID(ctx, id)
 }
 
 // TrustCert trusts the certificate a Gemini server presents now, as an

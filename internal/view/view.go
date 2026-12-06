@@ -76,6 +76,22 @@ func (p *Presenter) loadNames(ctx context.Context) (*names, error) {
 		n.byNick[strings.ToLower(nick)] = append(n.byNick[strings.ToLower(nick)], f)
 		n.byNorm[twtxt.NormalizeFeedURL(f.URL)] = f
 	}
+	// A feed's other addresses, as a copy merged into it had, name it too.
+	aliases, err := p.st.AliasNorms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]store.FeedName, len(all))
+	for _, f := range all {
+		byID[f.ID] = f
+	}
+	for norm, id := range aliases {
+		if _, ok := n.byNorm[norm]; !ok {
+			if f, ok := byID[id]; ok {
+				n.byNorm[norm] = f
+			}
+		}
+	}
 	p.names = n
 	return n, nil
 }

@@ -212,3 +212,105 @@ func TestRootsAndPresence(t *testing.T) {
 		t.Errorf("after b came back: %d twts, %d new", len(ts), len(a.New))
 	}
 }
+
+// Copies hold the same twts hash for hash. Merging one into another
+// leaves it the followers, mutes and marks, and the address: following
+// or mentioning that reaches the copy kept, until a feed here takes the
+// address as its own.
+func TestMergeFeed(t *testing.T) {
+	s, ada, bob := twoUsers(t)
+	ctx := context.Background()
+	now := time.Now().Truncate(time.Second)
+	ensure := func(url string) Feed {
+		t.Helper()
+		f, err := s.EnsureFeed(ctx, url, url, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	apply := func(f Feed, twts ...NewTwt) {
+		t.Helper()
+		if _, err := s.ApplyFeed(ctx, f.ID, FeedMeta{HashURL: "https://dw.example/twtxt.txt", Nick: "dw"}, twts,
+			Fetched{Body: []byte("x"), At: now, Next: now, First: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one, two := newTwt("aaaa", now.Add(-time.Hour), "one", ""), newTwt("bbbb", now, "two", "")
+	front, own, other := ensure("https://dw.example"), ensure("https://dw.example/twtxt.txt"), ensure("https://other.example/twtxt.txt")
+	apply(front, one, two)
+	apply(own, one, two)
+	apply(other, one, newTwt("cccc", now, "not dw", ""))
+	if c, err := s.Copies(ctx, own.ID); err != nil || len(c) != 1 || c[0].ID != front.ID {
+		t.Fatalf("copies of dw: %+v, %v; want the front address alone", c, err)
+	}
+	if c, err := s.Copies(ctx, other.ID); err != nil || len(c) != 0 {
+		t.Fatalf("copies of a feed sharing one twt: %+v, %v", c, err)
+	}
+
+	for _, sub := range []struct {
+		user int64
+		feed Feed
+		nick string
+	}{{ada.ID, front, "dw"}, {ada.ID, own, ""}, {bob.ID, front, ""}} {
+		if err := s.Subscribe(ctx, sub.user, sub.feed.ID, sub.nick, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetMute(ctx, bob.ID, front.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetBookmark(ctx, ada.ID, "aaaa", true, now); err != nil { // the front's twt, the first the pod had
+		t.Fatal(err)
+	}
+	if _, err := s.w.Exec("INSERT INTO unread (user_id, twt_id) SELECT ?, id FROM twts WHERE feed_id = ? AND hash = 'bbbb'", bob.ID, front.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	merged, err := s.MergeFeed(ctx, front.ID, own.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Merged{{ada.ID, "dw", true}, {bob.ID, "", false}}; fmt.Sprint(merged) != fmt.Sprint(want) {
+		t.Errorf("merged %+v, want %+v", merged, want)
+	}
+	if _, err := s.FeedByID(ctx, front.ID); err != ErrNotFound {
+		t.Errorf("the merged feed: %v", err)
+	}
+	if subs, _ := s.Subscriptions(ctx, bob.ID); subs[own.ID].Kind != "follow" {
+		t.Errorf("bob's subscriptions: %+v", subs)
+	}
+	if m, _ := s.Muters(ctx, own.ID); !m[bob.ID] {
+		t.Error("bob's mute didn't carry over")
+	}
+	if got := s.unreadHashes(t, bob.ID); len(got) != 1 || !got["bbbb"] {
+		t.Errorf("bob's unread: %s", keys(got))
+	}
+	var bookmarked int64
+	if err := s.r.QueryRow("SELECT t.feed_id FROM bookmarks b JOIN twts t ON t.id = b.twt_id WHERE b.user_id = ?", ada.ID).Scan(&bookmarked); err != nil || bookmarked != own.ID {
+		t.Errorf("ada's bookmark: feed %d, %v", bookmarked, err)
+	}
+	if f := ensure("https://dw.example"); f.ID != own.ID {
+		t.Errorf("following the front address: feed %d, want %d", f.ID, own.ID)
+	}
+	if users, err := s.MentionedUsers(ctx, []string{"https://dw.example"}); err != nil || len(users) != 0 {
+		t.Errorf("a mention of a fetched feed's other address: %v, %v", users, err)
+	}
+	if again, err := s.MergeFeed(ctx, front.ID, own.ID); err != nil || len(again) != 0 {
+		t.Errorf("merging a feed that's gone: %v, %v", again, err)
+	}
+
+	local, err := s.LocalFeed(ctx, ada.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAlias(ctx, local.ID, "https://dw.example", "https://dw.example"); err != nil {
+		t.Fatalf("ada taking the address: %v", err)
+	}
+	if f, err := s.FeedByNorm(ctx, "https://dw.example"); err != nil || f.ID != local.ID {
+		t.Errorf("the address after ada took it: feed %d, %v", f.ID, err)
+	}
+	if users, err := s.MentionedUsers(ctx, []string{"https://dw.example"}); err != nil || len(users) != 1 || users[0] != ada.ID {
+		t.Errorf("a mention of ada's address: %v, %v", users, err)
+	}
+}

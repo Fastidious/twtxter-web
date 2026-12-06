@@ -498,6 +498,24 @@ func (p *Pod) SetFollow(ctx context.Context, userID int64, nick, url string, on 
 	return err
 }
 
+// moveFollow rewrites the "# follow" line of someone who followed a feed
+// merged into a copy of it: the line names the copy, or goes when they
+// follow that already or it's their own.
+func (p *Pod) moveFollow(ctx context.Context, m store.Merged, from, to store.Feed) error {
+	_, err := p.mutate(ctx, m.UserID, func(o owner, ff *twtxt.FeedFile, _ string) (Change, error) {
+		if !o.user.FollowsPublic {
+			return Change{}, errUnchanged
+		}
+		removed := ff.RemoveFollow(from.URL)
+		added := !m.Had && ff.AddFollow(followNick(store.Followed{Feed: to, Nick: m.Nick}), to.URL)
+		if !removed && !added {
+			return Change{}, errUnchanged
+		}
+		return Change{Action: "follow"}, nil
+	})
+	return err
+}
+
 // Remove deletes a person's account for good, with their feed and its
 // folder, then runs the publish hook once more, its action "remove", to
 // remove the feed's copies. The people here who followed them no longer

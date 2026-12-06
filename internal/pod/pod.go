@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"git.mills.io/fastidious/twtxter/fetch"
+	"git.mills.io/fastidious/twtxter/twtxt"
 
 	"git.mills.io/fastidious/twtxter-web/internal/ingest"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
@@ -168,13 +169,20 @@ func (p *Pod) RunOnce(ctx context.Context) (int, error) {
 
 // Fetch fetches one feed and stores what it finds.
 func (p *Pod) Fetch(ctx context.Context, f store.Feed) error {
+	_, err := p.fetch(ctx, f)
+	return err
+}
+
+// fetch is Fetch, and returns the feed's id afterwards: another's when it
+// turned out to be a copy of a feed the pod keeps instead.
+func (p *Pod) fetch(ctx context.Context, f store.Feed) (int64, error) {
 	ua, err := p.UserAgent(ctx, f)
 	if err != nil {
-		return err
+		return f.ID, err
 	}
 	res := p.fetcher.Fetch(ctx, fetch.Request{URL: f.URL, ETag: f.ETag, LastModified: f.LastModified, UserAgent: ua})
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return f.ID, ctx.Err()
 	}
 	now := p.now()
 	every := p.interval(f)
@@ -190,16 +198,28 @@ func (p *Pod) Fetch(ctx context.Context, f store.Feed) error {
 		}
 		next := now.Add(fetch.Backoff(every, f.Failures+1))
 		if err := p.st.FetchFailed(ctx, f.ID, status, res.Err.Error(), now, next); err != nil {
-			return err
+			return f.ID, err
 		}
 		if f.Status != status {
 			f.Status, f.Error = status, res.Err.Error()
 			p.notify.FeedChanged(f)
 		}
-		return nil
+		return f.ID, nil
 	}
 	if res.NotModified {
-		return p.st.FetchUnchanged(ctx, f.ID, res.PermanentRedirect, now, now.Add(every))
+		if err := p.st.FetchUnchanged(ctx, f.ID, res.PermanentRedirect, now, now.Add(every)); err != nil {
+			return f.ID, err
+		}
+		kept, merged, err := p.mergeCopies(ctx, f.ID)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return f.ID, nil // merged into a copy of it meanwhile
+		case err != nil:
+			return f.ID, err
+		case merged:
+			p.notify.FeedChanged(kept)
+		}
+		return kept.ID, nil
 	}
 	meta, twts := ingest.Parse(f.URL, res.Body)
 	if meta.Refresh > 0 {
@@ -213,20 +233,91 @@ func (p *Pod) Fetch(ctx context.Context, f store.Feed) error {
 		Body: res.Body, ETag: res.ETag, LastModified: res.LastModified, Redirect: res.PermanentRedirect, At: now, Next: now.Add(every),
 		First: first,
 	})
-	if err != nil {
-		return err
+	if errors.Is(err, store.ErrNotFound) {
+		return f.ID, nil // merged into a copy of it meanwhile
 	}
-	updated, err := p.st.FeedByID(ctx, f.ID)
 	if err != nil {
-		return err
+		return f.ID, err
 	}
-	if first || updated.Nick != f.Nick || updated.Avatar != f.Avatar || updated.Status != f.Status || updated.HashURL != f.HashURL {
-		p.notify.FeedChanged(updated)
+	kept, merged, err := p.mergeCopies(ctx, f.ID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return f.ID, nil
+	case err != nil:
+		return f.ID, err
+	case merged:
+		// The copies hold the same twts, so the one that brought them
+		// first told everyone: they're no news now.
+		p.notify.FeedChanged(kept)
+		return kept.ID, nil
+	}
+	if first || kept.Nick != f.Nick || kept.Avatar != f.Avatar || kept.Status != f.Status || kept.HashURL != f.HashURL {
+		p.notify.FeedChanged(kept)
 	}
 	if len(applied.New) > 0 {
-		p.notify.NewTwts(ctx, updated, applied.New, first)
+		p.notify.NewTwts(ctx, kept, applied.New, first)
 	}
-	return nil
+	return f.ID, nil
+}
+
+// mergeCopies keeps one of the copies of a feed the pod knows, the feed
+// with this id among them, and merges the others into it: the same feed
+// followed at two addresses, as one that redirects to the other, would
+// show each twt twice. It returns the feed kept, and whether there were
+// copies.
+func (p *Pod) mergeCopies(ctx context.Context, feedID int64) (store.Feed, bool, error) {
+	f, err := p.st.FeedByID(ctx, feedID)
+	if err != nil {
+		return f, false, err
+	}
+	copies, err := p.st.Copies(ctx, f.ID)
+	if err != nil || len(copies) == 0 {
+		return f, false, err
+	}
+	keep := f
+	for _, c := range copies {
+		if keepFirst(c, keep) {
+			keep = c
+		}
+	}
+	for _, c := range append(copies, f) {
+		if c.ID == keep.ID || c.LocalUserID != 0 {
+			continue
+		}
+		merged, err := p.st.MergeFeed(ctx, c.ID, keep.ID)
+		if err != nil {
+			return f, false, err
+		}
+		p.log.Info("merged copies of a feed", "kept", keep.URL, "merged", c.URL)
+		for _, m := range merged {
+			if err := p.moveFollow(ctx, m, c, keep); err != nil {
+				p.log.Warn("moving a follow to the copy kept", "user", m.UserID, "feed", keep.URL, "err", err)
+			}
+		}
+	}
+	return keep, true, nil
+}
+
+// keepFirst tells which of two copies of a feed to keep: a feed someone
+// here has, then one that fetches, then the one at the address the feed
+// gives as its own, then the one the pod knew first.
+func keepFirst(a, b store.Feed) bool {
+	if (a.LocalUserID != 0) != (b.LocalUserID != 0) {
+		return a.LocalUserID != 0
+	}
+	if (a.Status == "ok") != (b.Status == "ok") {
+		return a.Status == "ok"
+	}
+	if atOwnAddress(a) != atOwnAddress(b) {
+		return atOwnAddress(a)
+	}
+	return a.ID < b.ID
+}
+
+// atOwnAddress: the feed is fetched from the address its twts are hashed
+// with, its first "# url".
+func atOwnAddress(f store.Feed) bool {
+	return f.HashURL != "" && twtxt.NormalizeFeedURL(f.HashURL) == f.Norm
 }
 
 // interval is how long until a feed is fetched again: the pod's interval,

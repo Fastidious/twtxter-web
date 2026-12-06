@@ -297,11 +297,15 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		links = []byte("[]")
 	}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE feeds SET hash_url = ?, nick = ?, description = ?, avatar = ?, kind = ?, links = ?, following = ?,
+		res, err := tx.ExecContext(ctx, `UPDATE feeds SET hash_url = ?, nick = ?, description = ?, avatar = ?, kind = ?, links = ?, following = ?,
 			prev = ?, refresh = ?, etag = ?, last_modified = ?, last_fetch = ?, next_fetch = ?, failures = 0, status = 'ok', error = '', redirect = ?
 			WHERE id = ?`, meta.HashURL, truncate(meta.Nick, 64), truncate(meta.Description, 500), meta.Avatar, truncate(meta.Kind, 32), string(links),
-			meta.Following, meta.Prev, meta.Refresh, f.ETag, f.LastModified, ms(f.At), ms(f.Next), f.Redirect, feedID); err != nil {
+			meta.Following, meta.Prev, meta.Refresh, f.ETag, f.LastModified, ms(f.At), ms(f.Next), f.Redirect, feedID)
+		if err != nil {
 			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound // merged into a copy of it while it was fetched
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO feed_bodies (feed_id, body) VALUES (?, ?) ON CONFLICT DO UPDATE SET body = excluded.body", feedID, f.Body); err != nil {
 			return err
@@ -427,6 +431,111 @@ func rootOf(ctx context.Context, tx *sql.Tx, hash, parent string) (string, error
 	}
 }
 
+// Copies.
+
+// Copies are the other feeds the pod knows that hold exactly the twts
+// this one holds, hash for hash: the same feed at another address, as one
+// that redirects to it. Only the twts in the file count, not archives or
+// twts gone from it. Feeds that share only some, as a mirror left behind
+// or a feed that copied another's "# url", aren't copies.
+func (s *Store) Copies(ctx context.Context, feedID int64) ([]Feed, error) {
+	rows, err := s.r.QueryContext(ctx, `WITH mine AS (SELECT m.hash FROM twts m WHERE m.feed_id = :id AND m.present = 1 AND m.archived = 0 AND m.held = 0)
+		SELECT `+feedCols+` FROM feeds f WHERE f.id IN (
+			SELECT o.feed_id FROM mine JOIN twts o ON o.hash = mine.hash
+			WHERE o.feed_id != :id AND o.present = 1 AND o.archived = 0 AND o.held = 0
+			GROUP BY o.feed_id HAVING count(*) = (SELECT count(*) FROM mine))
+		AND (SELECT count(*) FROM twts c WHERE c.feed_id = f.id AND c.present = 1 AND c.archived = 0 AND c.held = 0) = (SELECT count(*) FROM mine)
+		ORDER BY f.id`, sql.Named("id", feedID))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Feed
+	for rows.Next() {
+		f, err := scanFeed(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// Merged is someone who followed a feed merged into a copy of it.
+type Merged struct {
+	UserID int64
+	Nick   string // what they called the feed
+	// Had: they followed the copy too, or it's their own.
+	Had bool
+}
+
+// MergeFeed merges a feed the pod fetches into a copy of it, which stays:
+// its followers follow the copy, its twts become the copy's with their
+// read marks and bookmarks, and its address is another of the copy's, so
+// following or mentioning it reaches the copy from now on. It returns who
+// followed it; no one when either feed is gone.
+func (s *Store) MergeFeed(ctx context.Context, from, into int64) ([]Merged, error) {
+	var out []Merged
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var url, norm, intoNorm string
+		var local sql.NullInt64
+		err := tx.QueryRowContext(ctx, "SELECT f.url, f.norm, f.local_user_id, k.norm FROM feeds f JOIN feeds k ON k.id = ?2 WHERE f.id = ?1 AND f.id != k.id",
+			from, into).Scan(&url, &norm, &local, &intoNorm)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil
+		case err != nil:
+			return err
+		case local.Valid:
+			return errors.New("store: a feed someone here has can't merge into another")
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT s.user_id, s.nick, EXISTS (SELECT 1 FROM subscriptions k WHERE k.user_id = s.user_id AND k.feed_id = ?2)
+			FROM subscriptions s WHERE s.feed_id = ?1 AND s.kind = 'follow' ORDER BY s.user_id`, from, into)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var m Merged
+			if err := rows.Scan(&m.UserID, &m.Nick, &m.Had); err != nil {
+				rows.Close()
+				return err
+			}
+			out = append(out, m)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if err := merge(ctx, tx, into, from); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO feed_aliases (norm, url, feed_id) VALUES (?, ?, ?) ON CONFLICT (norm) DO NOTHING", norm, url, into); err != nil {
+			return err
+		}
+		return moveMentions(ctx, tx, norm, intoNorm)
+	})
+	return out, err
+}
+
+// AliasNorms maps every feed's other addresses, normalized, to the feed.
+func (s *Store) AliasNorms(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.r.QueryContext(ctx, "SELECT norm, feed_id FROM feed_aliases")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var norm string
+		var id int64
+		if err := rows.Scan(&norm, &id); err != nil {
+			return nil, err
+		}
+		out[norm] = id
+	}
+	return out, rows.Err()
+}
+
 // Subscriptions.
 
 // Subscribe makes a user follow a feed, or renames it for them. The
@@ -500,7 +609,8 @@ func (s *Store) Muters(ctx context.Context, feedID int64) (map[int64]bool, error
 func (s *Store) MentionedUsers(ctx context.Context, norms []string) ([]int64, error) {
 	b, _ := json.Marshal(norms)
 	return s.ids(ctx, `SELECT local_user_id FROM feeds WHERE local_user_id IS NOT NULL AND norm IN (SELECT value FROM json_each(?1))
-		UNION SELECT f.local_user_id FROM feed_aliases a JOIN feeds f ON f.id = a.feed_id WHERE a.norm IN (SELECT value FROM json_each(?1))`, string(b))
+		UNION SELECT f.local_user_id FROM feed_aliases a JOIN feeds f ON f.id = a.feed_id
+			WHERE f.local_user_id IS NOT NULL AND a.norm IN (SELECT value FROM json_each(?1))`, string(b))
 }
 
 func (s *Store) ids(ctx context.Context, q string, args ...any) ([]int64, error) {
