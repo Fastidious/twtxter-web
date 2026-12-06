@@ -7,7 +7,7 @@ import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
 import { usePrefs } from "@/lib/prefs";
 import { useReader, useSignInNext } from "@/lib/reader";
-import { useToTop, useUI } from "@/lib/ui";
+import { useToTop, useUI, useWide } from "@/lib/ui";
 import { Avatar } from "../twt/Avatar";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tip } from "../ui/primitives";
 import { nav, readerNav } from "./nav";
@@ -25,6 +25,7 @@ export function Wordmark({ compact }: { compact?: boolean }) {
 export function NavRail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const reader = useReader();
+  const wide = useWide();
   const next = useSignInNext();
   const counts = useQuery({ ...countsQuery(), enabled: !reader }).data;
   const me = useQuery(sessionQuery()).data?.user;
@@ -102,18 +103,21 @@ export function NavRail() {
       })}
 
       {reader ? (
-        // Where a member writes, a reader signs in.
-        <Tip label="Sign in" side="right">
-          <Link
-            to="/login"
-            search={{ next }}
-            className="mt-4 flex size-12 items-center justify-center gap-2 rounded-[12px] bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
-          >
-            <LogIn className="size-5" strokeWidth={2} />
-            <span className="hidden min-[1440px]:inline">Sign in</span>
-            <span className="sr-only min-[1440px]:hidden">Sign in</span>
-          </Link>
-        </Tip>
+        // Where a member writes, a reader signs in: unless the right
+        // column is there, which says so already.
+        !wide && (
+          <Tip label="Sign in" side="right">
+            <Link
+              to="/login"
+              search={{ next }}
+              className="mt-4 flex size-12 items-center justify-center gap-2 rounded-[12px] bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
+            >
+              <LogIn className="size-5" strokeWidth={2} />
+              <span className="hidden min-[1440px]:inline">Sign in</span>
+              <span className="sr-only min-[1440px]:hidden">Sign in</span>
+            </Link>
+          </Tip>
+        )
       ) : (
         <Tip label="New twt" keys="n" side="right">
           <button
