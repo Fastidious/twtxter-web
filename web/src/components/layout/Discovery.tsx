@@ -105,7 +105,7 @@ function Suggestions() {
 
       <footer className="mt-auto flex flex-col gap-2 text-small text-faint">
         <p className="keyhint">
-          Press <Kbd>?</Kbd> for keyboard shortcuts, <Kbd>⌘K</Kbd> for everything else.
+          <Kbd>?</Kbd> shortcuts · <Kbd>⌘K</Kbd> commands
         </p>
         {session && (
           <p className="font-mono text-meta">

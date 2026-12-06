@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Archive, Copy, Ellipsis, FileText, Link2, TriangleAlert, VolumeX } from "lucide-react";
+import { Copy, Ellipsis, FileText, Link2, TriangleAlert, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { useFollow, useMute } from "@/api/actions";
 import { feedQuery, rawFeedQuery, sessionQuery } from "@/api/queries";
@@ -44,7 +44,7 @@ export function FeedPage({ id }: { id: number }) {
   const f = feed.data;
   return (
     <>
-      <PageHeader title={f.nick} sub={`${f.twts} twts`} back />
+      <PageHeader title={f.nick} back />
       <Header feed={f} />
       {f.cert && admin ? (
         <CertReview review={f.cert} />
@@ -166,11 +166,6 @@ function Header({ feed: f }: { feed: Feed }) {
         <Stat n={f.twts} label="twts" />
         <Stat n={f.following} label="following" />
         <Stat n={f.followers} label="followers" />
-        {f.hasArchive && (
-          <span className="ml-auto flex items-center gap-1.5 text-faint">
-            <Archive className="size-3.5" strokeWidth={1.75} /> has an archive
-          </span>
-        )}
       </dl>
     </section>
   );
