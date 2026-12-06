@@ -142,7 +142,7 @@ function Header({ feed: f }: { feed: Feed }) {
           </div>
         </div>
       </div>
-      {f.description && <p className="mt-4 max-w-[60ch] text-read leading-relaxed text-fg">{f.description}</p>}
+      {f.description && <p className="mt-4 text-read leading-relaxed text-fg">{f.description}</p>}
       {(f.links?.length ?? 0) > 0 && (
         <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
           {f.links?.map((l) => (
