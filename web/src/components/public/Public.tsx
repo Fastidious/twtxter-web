@@ -58,7 +58,7 @@ function PublicTwt({ twt, big }: { twt: Twt; big?: boolean }) {
       <div className="min-w-0 flex-1">
         <header className="flex items-baseline gap-2">
           {author}
-          <span className="truncate font-mono text-meta text-faint">{twt.feed.handle}</span>
+          <span className="truncate text-faint">{twt.feed.handle}</span>
           {!big && (
             <a href={`/~${twt.feed.nick}/${twt.hash}`} className="ml-auto pl-2 hover:underline">
               <TimeAgo ms={twt.createdAt} raw={twt.tsRaw} />

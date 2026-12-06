@@ -63,7 +63,7 @@ export function Author({
   return (
     <span className={cn("flex min-w-0 items-baseline gap-2", className)}>
       {card && linked ? <Hover trigger={name}>{<FeedCard id={feed.id} />}</Hover> : name}
-      {show && <span className="truncate font-mono text-meta text-faint">{feed.handle}</span>}
+      {show && <span className="truncate text-faint">{feed.handle}</span>}
       {feed.bot && (
         <span className="rounded-[4px] border border-line-strong px-1 font-mono text-[10.5px] text-faint" title="An automated feed">
           bot
@@ -93,7 +93,7 @@ export function Mention({
   const label = (
     <>
       @{nick}
-      {show && <span className="font-mono text-[0.82em] font-normal text-faint">@{handle}</span>}
+      {show && <span className="font-normal text-faint">@{handle}</span>}
     </>
   );
   // A reader can't open feeds, nor peek at new ones: a mention is a name.
