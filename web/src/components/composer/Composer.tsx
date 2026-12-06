@@ -374,7 +374,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
         {!phone && (
           <Button variant="primary" size="md" onClick={send} disabled={blocked} className="gap-2.5">
             {action}
-            <span className="keyhint font-mono text-[11px] opacity-70">⌘↵</span>
+            <span className="keyhint text-[16px] leading-none opacity-70">⌘↵</span>
           </Button>
         )}
       </footer>
