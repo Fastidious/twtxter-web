@@ -818,7 +818,7 @@ export class MockDB {
     if (this.mentionsMe(t)) views.push("mentions");
     if (feed.local) views.push("pod");
     this.emit("twts.new", { count: 1, feedIds: [feed.id], views });
-    if (this.mentionsMe(t)) this.emit("mention", this.present(t));
+    if (this.mentionsMe(t)) this.emit("mention", { ...this.present(t), reply: !!(parent && this.twts.get(parent)?.state.own) });
     if (parent) this.emit("twt.updated", { hash: parent, root: root ?? parent });
     this.emit("counts", this.counts());
     return t;

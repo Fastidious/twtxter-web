@@ -317,12 +317,13 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 			if err != nil {
 				continue
 			}
+			reply := answered == uid
 			if push {
-				pushes[uid] = append(pushes[uid], mentionPush{twt: tw, reply: answered == uid})
+				pushes[uid] = append(pushes[uid], mentionPush{twt: tw, reply: reply})
 			}
 			if listening {
 				s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: 1, FeedIDs: []int64{feed.ID}, Views: []string{"mentions"}}})
-				s.hub.Publish(uid, events.Event{Name: api.EventMention, Data: tw})
+				s.hub.Publish(uid, events.Event{Name: api.EventMention, Data: api.Mention{Twt: tw, Reply: reply}})
 			}
 		}
 	}

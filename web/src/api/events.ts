@@ -7,7 +7,19 @@ import { mergeFresh } from "./catchup";
 import { api } from "./client";
 import { setImportProgress } from "./feed";
 import { patchTwtEverywhere, refreshReleased } from "./queries";
-import type { Conversation, Counts, FollowItem, HoldState, ImportProgress, Page, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
+import type {
+  Conversation,
+  Counts,
+  FollowItem,
+  HoldState,
+  ImportProgress,
+  Mention,
+  Page,
+  ReadChange,
+  Twt,
+  TwtChanged,
+  TwtsNew,
+} from "./types.gen";
 
 /**
  * Live updates from GET /api/events. New twts never push rows into a list
@@ -209,9 +221,9 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
           for (const k of ["profile", "list", "following", "counts", "feed"]) qc.invalidateQueries({ queryKey: [k] });
         }
       });
-      on<Twt>("mention", (t) => {
+      on<Mention>("mention", (t) => {
         onMention?.(t);
-        toast(`${t.feed.nick} mentioned you`, { description: t.snippet.slice(0, 120) });
+        toast(`${t.feed.nick} ${t.reply ? "replied" : "mentioned you"}`, { description: t.snippet.slice(0, 120) });
       });
     };
 

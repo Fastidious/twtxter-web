@@ -113,8 +113,12 @@ func TestPublish(t *testing.T) {
 	before := fx.counts()
 	start := time.Now()
 	hello := ada.post(api.PostRequest{Text: "Hello pod, and @bob", Picked: map[string]string{"bob": bobURL}})
-	if _, ok := waitFor(bobEvents, time.Second, func(e events.Event) bool { return e.Name == api.EventMention }); !ok {
+	heard, ok := waitFor(bobEvents, time.Second, func(e events.Event) bool { return e.Name == api.EventMention })
+	if !ok {
 		t.Fatal("bob heard nothing of ada's mention within a second")
+	}
+	if m := heard.Data.(api.Mention); m.Hash != hello.Hash || m.Reply {
+		t.Errorf("bob heard %+v, want a mention of him that isn't a reply", m)
 	}
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("bob heard after %s", d)
@@ -150,10 +154,19 @@ func TestPublish(t *testing.T) {
 		t.Errorf("unknown feed: %d", code)
 	}
 
-	// bob replies: the reply threads under ada's twt for any client.
+	// bob replies: the reply threads under ada's twt for any client, and
+	// ada hears it as a reply.
+	adaUser, _ := p.st.UserByNick(ctx, "ada")
+	adaEvents, stopAda := p.s.hub.Subscribe(adaUser.ID)
+	defer stopAda()
 	reply := bob.post(api.PostRequest{Text: "Hi ada!", ReplyTo: hello.Hash})
 	if reply.Parent != hello.Hash {
 		t.Errorf("reply's parent %q, want %q", reply.Parent, hello.Hash)
+	}
+	if e, ok := waitFor(adaEvents, time.Second, func(e events.Event) bool { return e.Name == api.EventMention }); !ok {
+		t.Error("ada heard nothing of bob's reply")
+	} else if m := e.Data.(api.Mention); m.Hash != reply.Hash || !m.Reply {
+		t.Errorf("ada heard %+v, want bob's reply as a reply", m)
 	}
 	bf, _ := p.served("bob")
 	if len(bf.Twts) != 1 {
@@ -178,9 +191,6 @@ func TestPublish(t *testing.T) {
 
 	// Edits keep the reply's addressing, and change the hash: readers hear
 	// the old one is gone.
-	adaUser, _ := p.st.UserByNick(ctx, "ada")
-	adaEvents, stopAda := p.s.hub.Subscribe(adaUser.ID)
-	defer stopAda()
 	var edited api.Twt
 	if code, prob := bob.do("PATCH", "/api/twts/"+reply.Hash, api.EditRequest{Text: "Hi ada, welcome!"}, &edited); code != 200 {
 		t.Fatalf("edit: %d %v", code, prob)

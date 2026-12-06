@@ -7,7 +7,7 @@ const (
 	EventTwtsNew    = "twts.new"    // TwtsNew: grows the "N new twts" pill
 	EventTwtUpdated = "twt.updated" // TwtChanged
 	EventTwtDeleted = "twt.deleted" // TwtChanged
-	EventMention    = "mention"     // Twt
+	EventMention    = "mention"     // Mention
 	EventRead       = "read"        // ReadChange
 	EventCounts     = "counts"      // Counts
 	EventHold       = "hold"        // HoldState
@@ -24,6 +24,13 @@ type TwtsNew struct {
 	FeedIDs []int64 `json:"feedIds"`
 	// Views lists the lists that grew: timeline, mentions, pod.
 	Views []string `json:"views"`
+}
+
+// Mention is a twt that mentions the viewer or answers one of their twts.
+type Mention struct {
+	Twt `tstype:",extends"`
+	// Reply: it answers one of the viewer's twts, whoever it mentions.
+	Reply bool `json:"reply,omitempty"`
 }
 
 // TwtChanged says a twt was edited or deleted.

@@ -188,7 +188,7 @@ export interface AdminStats {
 export const EventTwtsNew = "twts.new"; // TwtsNew: grows the "N new twts" pill
 export const EventTwtUpdated = "twt.updated"; // TwtChanged
 export const EventTwtDeleted = "twt.deleted"; // TwtChanged
-export const EventMention = "mention"; // Twt
+export const EventMention = "mention"; // Mention
 export const EventRead = "read"; // ReadChange
 export const EventCounts = "counts"; // Counts
 export const EventHold = "hold"; // HoldState
@@ -207,6 +207,15 @@ export interface TwtsNew {
    * Views lists the lists that grew: timeline, mentions, pod.
    */
   views: string[];
+}
+/**
+ * Mention is a twt that mentions the viewer or answers one of their twts.
+ */
+export interface Mention extends Twt {
+  /**
+   * Reply: it answers one of the viewer's twts, whoever it mentions.
+   */
+  reply?: boolean;
 }
 /**
  * TwtChanged says a twt was edited or deleted.
