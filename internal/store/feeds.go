@@ -287,10 +287,13 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		links = []byte("[]")
 	}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		// A new "# prev" is a feed that rotated: its archive chain starts
+		// over, at the file just made.
 		res, err := tx.ExecContext(ctx, `UPDATE feeds SET hash_url = ?, nick = ?, description = ?, avatar = ?, kind = ?, links = ?, following = ?,
+			archive_next = CASE WHEN prev = ? THEN archive_next ELSE '' END,
 			prev = ?, refresh = ?, etag = ?, last_modified = ?, last_fetch = ?, next_fetch = ?, failures = 0, status = 'ok', error = '', redirect = ?
 			WHERE id = ?`, meta.HashURL, truncate(meta.Nick, 64), truncate(meta.Description, 500), meta.Avatar, truncate(meta.Kind, 32), string(links),
-			meta.Following, meta.Prev, meta.Refresh, f.ETag, f.LastModified, ms(f.At), ms(f.Next), f.Redirect, feedID)
+			meta.Following, meta.Prev, meta.Prev, meta.Refresh, f.ETag, f.LastModified, ms(f.At), ms(f.Next), f.Redirect, feedID)
 		if err != nil {
 			return err
 		}
@@ -362,9 +365,16 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 				return err
 			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO twts (feed_id, hash, hash_version, created, ts_raw, text, parent, root, first_seen)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, feedID, t.Hash, t.Version, ms(t.Created), t.TsRaw, t.Text, t.Parent, root, now)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (feed_id, hash) DO NOTHING`, feedID, t.Hash, t.Version, ms(t.Created), t.TsRaw, t.Text, t.Parent, root, now)
 			if err != nil {
 				return err
+			}
+			if k, _ := res.RowsAffected(); k == 0 {
+				// Archived here, and back in the feed itself.
+				if _, err := tx.ExecContext(ctx, "UPDATE twts SET archived = 0, present = 1 WHERE feed_id = ? AND hash = ?", feedID, t.Hash); err != nil {
+					return err
+				}
+				continue
 			}
 			id, _ := res.LastInsertId()
 			// Twts that answered this one before the pod knew it started

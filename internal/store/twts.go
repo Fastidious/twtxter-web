@@ -96,7 +96,7 @@ type List struct {
 	Text     string // search: words the text contains
 	From     string // search: the author's nick
 	HideBots bool
-	// Archived includes a feed's archived twts (feed).
+	// Archived lists a feed's archived twts instead of its current ones (feed).
 	Archived bool
 	Before   Cursor
 	Limit    int
@@ -109,7 +109,9 @@ func (l List) where() (string, []any) { return l.whereAs("t", "f") }
 // whereAs is where, for the twts and feeds tables named t and f.
 func (l List) whereAs(t, f string) (string, []any) {
 	w := []string{"{t}.present = 1", "({t}.held = 0 OR {f}.local_user_id IS :u)"}
-	if !l.Archived || l.View != "feed" {
+	if l.Archived && l.View == "feed" {
+		w = append(w, "{t}.archived = 1")
+	} else {
 		w = append(w, "{t}.archived = 0")
 	}
 	args := []any{sql.Named("u", l.UserID)}

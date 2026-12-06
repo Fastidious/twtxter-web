@@ -588,7 +588,7 @@ export class MockDB {
 
   feedTwts(id: number, before?: string, archive = false): Page<Twt> {
     if (archive) this.loadedArchives.add(id);
-    const items = this.sorted((t) => t.feed.id === id);
+    const items = this.sorted((t) => t.feed.id === id && !!t.state.archived === archive);
     const { slice, next } = this.paginate(items, (t) => [t.createdAt, t.hash], before);
     const kids = this.kids();
     return { items: slice.map((t) => this.present(t, kids)), next };

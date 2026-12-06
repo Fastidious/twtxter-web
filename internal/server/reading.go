@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -128,8 +129,14 @@ func (s *Server) listPage(ctx context.Context, v view.Viewer, l store.List) ([]s
 	return kept, next, nil
 }
 
-// archivePage is a page of a feed with its archives, which load a file at
-// a time as the list reaches the end of what the pod has.
+// archiveLoads is how many archive files one page of a feed's archive may
+// fetch before it answers.
+const archiveLoads = 5
+
+// archivePage is a page of a feed's archived twts. The archive files load
+// a file at a time as the list reaches the end of what the pod has; a page
+// that has fetched archiveLoads of them while more remain ends with a
+// cursor all the same, so the list asks again rather than stopping short.
 func (s *Server) archivePage(ctx context.Context, v view.Viewer, l store.List) ([]store.Twt, string, error) {
 	limit := l.Limit
 	if limit <= 0 {
@@ -137,20 +144,38 @@ func (s *Server) archivePage(ctx context.Context, v view.Viewer, l store.List) (
 	}
 	for loads := 0; ; loads++ {
 		ts, next, err := s.listPage(ctx, v, l)
-		if err != nil || next != "" || len(ts) >= limit || loads == 5 {
+		if err != nil || next != "" || len(ts) >= limit {
 			return ts, next, err
 		}
+		if loads == archiveLoads {
+			return ts, resume(l.Before, ts), nil
+		}
 		lctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		added, more, err := s.sync.LoadArchive(lctx, l.FeedID)
+		_, more, err := s.sync.LoadArchive(lctx, l.FeedID)
 		cancel()
 		if err != nil {
 			s.log.Warn("archive", "feed", l.FeedID, "err", err)
 			return ts, next, nil
 		}
-		if added == 0 && !more {
-			return ts, next, nil
+		if !more {
+			// The chain's end: one last read for the file just loaded.
+			ts, next, err = s.listPage(ctx, v, l)
+			return ts, next, err
 		}
 	}
+}
+
+// resume is the cursor that carries on after a short page: past its last
+// twt, or from where the page began when it holds none.
+func resume(before store.Cursor, ts []store.Twt) string {
+	if len(ts) > 0 {
+		last := ts[len(ts)-1]
+		return store.Cursor{At: last.Created, Key: strconv.FormatInt(last.ID, 10)}.String()
+	}
+	if before.Key == "" {
+		before = store.Cursor{At: math.MaxInt64, Key: strconv.FormatInt(math.MaxInt64, 10)}
+	}
+	return before.String()
 }
 
 // Filters.

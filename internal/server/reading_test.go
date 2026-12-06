@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -379,7 +380,8 @@ func archiveHost(t *testing.T) (feedURL string, files map[string]string, twts ma
 
 // A feed's archives load on demand, a file at a time, as the Archive list
 // reaches the end of what the pod has: their twts keep the hashes the main
-// feed's identity gives them, and conversations reach back into them.
+// feed's identity gives them, and conversations reach back into them. The
+// Archive lists only them, not the feed's current twts.
 func TestArchives(t *testing.T) {
 	p, fx, _, people := syncPod(t)
 	ada := people["ada"]
@@ -402,20 +404,19 @@ func TestArchives(t *testing.T) {
 	ada.do("GET", "/api/threads/"+twts["Fresh, in the main feed"], nil, &th)
 
 	all, _ := ada.all("/api/feeds/" + itoa(ref.ID) + "/twts?archive=1")
-	if len(all) != 4 {
-		var got []string
-		for _, tw := range all {
-			got = append(got, tw.Snippet)
-		}
-		t.Fatalf("with the archives: %q", got)
+	if got := raws(all); len(got) != 2 || got[0] != "A year ago, in the second archive" || got[1] != "The oldest twt, in the first archive" {
+		t.Fatalf("the archive: %q", got)
 	}
 	for _, tw := range all {
 		if want := twts[tw.Raw]; want != tw.Hash {
 			t.Errorf("%q: hash %s, want %s (the main feed's identity)", tw.Raw, tw.Hash, want)
 		}
-		if archived := !strings.Contains(tw.Raw, "main feed") && !strings.Contains(tw.Raw, "Answering"); tw.State.Archived != archived || !tw.State.Read {
+		if !tw.State.Archived || !tw.State.Read {
 			t.Errorf("%q: archived %v read %v", tw.Raw, tw.State.Archived, tw.State.Read)
 		}
+	}
+	if main, _ = ada.all("/api/feeds/" + itoa(ref.ID) + "/twts"); len(main) != 2 {
+		t.Errorf("the main feed with its archives loaded: %q", raws(main))
 	}
 	next, _ := p.st.ArchiveNext(context.Background(), ref.ID)
 	if next != "-" {
@@ -447,8 +448,148 @@ func TestArchives(t *testing.T) {
 			n++
 		}
 	}
-	if n != 5 {
-		t.Errorf("prologic's archive: %d of 5 twts", n)
+	if n != 5 || len(pro) != 5 {
+		t.Errorf("prologic's archive: %d of 5 archived twts, %d in all", n, len(pro))
+	}
+}
+
+func raws(ts []api.Twt) []string {
+	out := make([]string, len(ts))
+	for i, tw := range ts {
+		out[i] = tw.Raw
+	}
+	return out
+}
+
+// changingHost serves feed files a test may change between fetches.
+type changingHost struct {
+	url   string // the feed: /twtxt.txt
+	mu    sync.Mutex
+	files map[string]string
+}
+
+func newChangingHost(t *testing.T) *changingHost {
+	h := &changingHost{files: map[string]string{}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		body, ok := h.files[r.URL.Path]
+		h.mu.Unlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = fmt.Fprint(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	h.url = srv.URL + "/twtxt.txt"
+	return h
+}
+
+// set replaces the files served, by path; a "# url" line heads each.
+func (h *changingHost) set(files map[string]string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.files = map[string]string{}
+	for path, body := range files {
+		h.files[path] = "# nick = rota\n# url = " + h.url + "\n" + body
+	}
+}
+
+// A long archive chain reads to its end, however many files it takes,
+// even when a run of them adds nothing the pod doesn't have: a page that
+// has fetched its share of files while more remain asks to go on.
+func TestArchiveChainReadsToItsEnd(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		dups  int // files at the chain's start that repeat a twt of the main feed
+		files int // files after them, a twt each
+	}{
+		{"a twt per file", 0, 12},
+		{"a run that adds nothing", 7, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p, _, _, people := syncPod(t)
+			ada := people["ada"]
+			h := newChangingHost(t)
+			base := time.Now().UTC().Truncate(time.Second)
+			current := twtxt.FormatTwtLine(base.Add(-time.Minute), "In the main feed") + "\n"
+			files := map[string]string{"/twtxt.txt": "# prev = a archive-1.txt\n" + current}
+			total := c.dups + c.files
+			var want []string
+			for i := 1; i <= total; i++ {
+				body := current
+				if i > c.dups {
+					text := fmt.Sprintf("Archived, in file %d", i)
+					want = append(want, text)
+					body = twtxt.FormatTwtLine(base.Add(-time.Duration(i)*time.Hour), text) + "\n"
+				}
+				if i < total {
+					body = fmt.Sprintf("# prev = a archive-%d.txt\n", i+1) + body
+				}
+				files[fmt.Sprintf("/archive-%d.txt", i)] = body
+			}
+			h.set(files)
+			ref := ada.follow(h.url)
+			p.sync()
+
+			path := "/api/feeds/" + itoa(ref.ID) + "/twts?archive=1"
+			all, first := ada.all(path)
+			if got := raws(all); strings.Join(got, "|") != strings.Join(want, "|") {
+				t.Errorf("the archive: %q, want %q", got, want)
+			}
+			if first.Next == "" {
+				t.Errorf("the first page (%d twts) ends the list with files still to read", len(first.Items))
+			}
+			if next, _ := p.st.ArchiveNext(context.Background(), ref.ID); next != "-" {
+				t.Errorf("archive_next %q after the chain's end", next)
+			}
+		})
+	}
+}
+
+// A feed that rotates moves twts the pod has seen into an archive: they
+// leave the main feed and turn up in the Archive, the new file read even
+// when the pod had already read the chain to its end. A twt put back in
+// the feed afterwards leaves the Archive again.
+func TestArchiveAfterRotation(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada := people["ada"]
+	h := newChangingHost(t)
+	base := time.Now().UTC().Truncate(time.Second)
+	line := func(ago time.Duration, text string) string { return twtxt.FormatTwtLine(base.Add(-ago), text) + "\n" }
+	a, b, c := line(3*time.Hour, "Twt A"), line(2*time.Hour, "Twt B"), line(time.Hour, "Twt C")
+	old := line(48*time.Hour, "In the old archive")
+	h.set(map[string]string{"/twtxt.txt": "# prev = o old.txt\n" + a + b, "/old.txt": old})
+	ref := ada.follow(h.url)
+	p.sync()
+	feedTwts := "/api/feeds/" + itoa(ref.ID) + "/twts"
+	if got, _ := ada.all(feedTwts + "?archive=1"); strings.Join(raws(got), "|") != "In the old archive" {
+		t.Fatalf("the archive before rotating: %q", raws(got))
+	}
+
+	h.set(map[string]string{"/twtxt.txt": "# prev = n new.txt\n" + c, "/new.txt": "# prev = o old.txt\n" + a + b, "/old.txt": old})
+	clk.add(10 * time.Minute)
+	p.sync()
+	if got, _ := ada.all(feedTwts); strings.Join(raws(got), "|") != "Twt C" {
+		t.Errorf("the feed after rotating: %q", raws(got))
+	}
+	if got, _ := ada.all(feedTwts + "?archive=1"); strings.Join(raws(got), "|") != "Twt B|Twt A|In the old archive" {
+		t.Errorf("the archive after rotating: %q", raws(got))
+	}
+
+	h.set(map[string]string{"/twtxt.txt": "# prev = n new.txt\n" + a + c, "/new.txt": "# prev = o old.txt\n" + a + b, "/old.txt": old})
+	clk.add(10 * time.Minute)
+	p.sync()
+	var f api.Feed
+	ada.do("GET", "/api/feeds/"+itoa(ref.ID), nil, &f)
+	if f.Status != "ok" {
+		t.Errorf("the feed with a twt back from its archive: %s %s", f.Status, f.Error)
+	}
+	if got, _ := ada.all(feedTwts); strings.Join(raws(got), "|") != "Twt C|Twt A" {
+		t.Errorf("the feed with a twt back from its archive: %q", raws(got))
+	}
+	if got, _ := ada.all(feedTwts + "?archive=1"); strings.Join(raws(got), "|") != "Twt B|In the old archive" {
+		t.Errorf("the archive with a twt back in the feed: %q", raws(got))
 	}
 }
 

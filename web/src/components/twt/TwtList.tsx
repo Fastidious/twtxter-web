@@ -179,7 +179,9 @@ function ListBody({
       </div>
     );
   }
-  if (!items.length) return <div className="px-6 py-20">{empty}</div>;
+  // A page can come back empty with more after it (an archive still
+  // loading, a filter hiding a run of twts): keep reading until it ends.
+  if (!items.length && !q.hasNextPage) return <div className="px-6 py-20">{empty}</div>;
 
   return (
     <div className="relative">
