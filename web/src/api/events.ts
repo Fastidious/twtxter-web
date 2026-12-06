@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { reportPresence, TAB } from "@/lib/presence";
+import { useFollowEdit } from "@/lib/ui";
 import { setImportProgress } from "./feed";
 import { patchTwtEverywhere, refreshReleased } from "./queries";
 import type { Counts, FollowItem, HoldState, ImportProgress, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
@@ -45,6 +46,7 @@ export function setHold(h: HoldState) {
 
 export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
   const qc = useQueryClient();
+  const followEdit = useFollowEdit();
   useEffect(() => {
     if (!enabled) return;
     // The tab, so that the pod knows it's gone when the stream ends.
@@ -65,7 +67,11 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
       for (const id of d.feedIds) qc.invalidateQueries({ queryKey: ["feed", id] });
     });
     on<TwtChanged>("twt.updated", (d) => {
-      if (d.twt) patchTwtEverywhere(qc, d.hash, () => d.twt as Twt);
+      if (d.twt) {
+        patchTwtEverywhere(qc, d.hash, () => d.twt as Twt);
+        // Edited: before the refetch below, which the old hash would miss.
+        followEdit(d.hash, d.twt.hash);
+      }
       qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
     });
     on<TwtChanged>("twt.deleted", () => {
@@ -96,5 +102,5 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
       toast(`${t.feed.nick} mentioned you`, { description: t.snippet.slice(0, 120) });
     });
     return () => es.close();
-  }, [qc, onMention, enabled]);
+  }, [qc, onMention, enabled, followEdit]);
 }

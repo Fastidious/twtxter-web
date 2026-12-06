@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useFollowEdit } from "@/lib/ui";
 import { ApiError, api } from "./client";
 import { type ListView, patchTwtEverywhere, refreshReleased } from "./queries";
 import type { Counts, FeedRef, FollowRequest, PostRequest, Twt } from "./types.gen";
@@ -64,9 +65,14 @@ export function usePost() {
 
 export function useEditTwt() {
   const qc = useQueryClient();
+  const followEdit = useFollowEdit();
   return useMutation({
     mutationFn: ({ hash, text }: { hash: string; text: string }) => api<Twt>(`/api/twts/${hash}`, { method: "PATCH", json: { text } }),
-    onSuccess: (t) => patchTwtEverywhere(qc, t.hash, () => t),
+    // The edited twt has a new hash: it takes the old one's place.
+    onSuccess: (t, { hash }) => {
+      patchTwtEverywhere(qc, hash, () => t);
+      followEdit(hash, t.hash);
+    },
     onError: failed("save the edit"),
   });
 }

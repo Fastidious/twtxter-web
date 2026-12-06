@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { threadQuery } from "@/api/queries";
 import type { Twt } from "@/api/types.gen";
 
 /** What the composer is for. */
@@ -92,6 +94,29 @@ export function useVisibleViewport(on: boolean) {
 export function useOpenTwt() {
   const navigate = useNavigate();
   return useCallback((hash: string) => navigate({ to: "/t/$hash", params: { hash } }), [navigate]);
+}
+
+/**
+ * An edit gives a twt a new hash, since the hash covers its text, and the
+ * pod forgets the old one. A conversation open at the old hash moves to the
+ * new one, drawn from what was on screen until the pod answers.
+ */
+export function useFollowEdit() {
+  const router = useRouter();
+  const qc = useQueryClient();
+  return useCallback(
+    (from: string, to: string) => {
+      if (from === to || router.state.location.pathname !== `/t/${from}`) return;
+      const was = qc.getQueryData(threadQuery(from).queryKey);
+      if (was && !qc.getQueryData(threadQuery(to).queryKey)) {
+        const re = (h: string) => (h === from ? to : h);
+        const nodes = was.nodes.map((n) => ({ ...n, hash: re(n.hash), parent: n.parent && re(n.parent) }));
+        qc.setQueryData(threadQuery(to).queryKey, { ...was, root: re(was.root), nodes });
+      }
+      router.navigate({ to: "/t/$hash", params: { hash: to }, replace: true });
+    },
+    [router, qc],
+  );
 }
 
 /** Back to where you came from, or the timeline when the app opened here. */
