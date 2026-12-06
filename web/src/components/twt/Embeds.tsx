@@ -1,5 +1,6 @@
 import type { Embed, Twt } from "@/api/types.gen";
 import { useOpenTwt } from "@/lib/ui";
+import { Picture, Unavailable } from "../ui/Picture";
 import { Author } from "./Author";
 import { Avatar } from "./Avatar";
 import { RichText } from "./RichText";
@@ -30,13 +31,15 @@ export function Embeds({ embeds }: { embeds?: Embed[] }) {
               {e.link.description && <div className="mt-0.5 line-clamp-2 text-small text-muted">{e.link.description}</div>}
             </div>
             {e.link.image && (
-              // A fixed square: the card doesn't change size as the image loads.
-              <img
+              // A fixed square: the card doesn't change size as the image
+              // loads, or when it can't.
+              <Picture
                 src={e.link.image}
                 alt=""
                 loading="lazy"
                 decoding="async"
                 className="size-[72px] shrink-0 rounded-[6px] bg-surface-2 object-cover"
+                fallback={<Unavailable decorative small className="size-[72px] shrink-0 rounded-[6px]" />}
               />
             )}
           </a>

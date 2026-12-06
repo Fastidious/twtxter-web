@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FeedRef } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
+import { useBroken } from "../ui/Picture";
 import { useInk } from "./ink";
 
 type AvatarFeed = Pick<FeedRef, "avatar" | "colorSeed" | "nick" | "url">;
@@ -11,7 +12,7 @@ type AvatarFeed = Pick<FeedRef, "avatar" | "colorSeed" | "nick" | "url">;
  * pixel edges. Without one, a silhouette in the author's colors is drawn.
  */
 export function Avatar({ feed, size = 40, className }: { feed: AvatarFeed; size?: number; className?: string }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, fail] = useBroken(feed.avatar);
   const [pixel, setPixel] = useState(true);
   const radius = Math.max(4, Math.round(size * 0.2));
   const style = {
@@ -33,7 +34,7 @@ export function Avatar({ feed, size = 40, className }: { feed: AvatarFeed; size?
       loading="lazy"
       decoding="async"
       draggable={false}
-      onError={() => setFailed(true)}
+      onError={fail}
       onLoad={(e) => setPixel(e.currentTarget.naturalWidth <= 128)}
       className={cn("shrink-0 bg-surface-2 object-cover", pixel && "pixelated", className)}
       style={style}

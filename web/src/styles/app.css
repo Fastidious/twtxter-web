@@ -116,6 +116,11 @@
   }
 }
 
+/* Faint diagonal lines: an empty slot, where an image couldn't be shown. */
+@utility hatched {
+  background-image: repeating-linear-gradient(135deg, color-mix(in oklab, var(--tx-text) 4%, transparent) 0 1px, transparent 1px 9px);
+}
+
 /* Keyboard hints mean nothing without a keyboard: hidden on touch screens. */
 @utility keyhint {
   @media (hover: none) {

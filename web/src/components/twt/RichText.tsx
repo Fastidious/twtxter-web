@@ -4,6 +4,7 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { type Block, type Inline, StyleBold, StyleItalic, StyleStrike } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { useReader } from "@/lib/reader";
+import { Picture, Unavailable, useBroken } from "../ui/Picture";
 import { Dialog } from "../ui/primitives";
 import { Mention } from "./Author";
 
@@ -164,59 +165,75 @@ function Images({ images }: { images: Img[] }) {
   // last with how many more the viewer holds.
   return (
     <div className={cn("mt-2.5 grid gap-1.5", t === 2 && "aspect-[2/1] grid-cols-2", t > 2 && "aspect-[3/2] grid-cols-2 grid-rows-2")}>
-      {tiles.map((img, i) => {
-        const counts = more > 0 && i === t - 1;
-        return (
-          <button
-            // biome-ignore lint/suspicious/noArrayIndexKey: a twt may show the same image twice
-            key={`${i}:${img.src}`}
-            type="button"
-            style={n === 1 ? oneImage(img) : undefined}
-            // Named by the image's alt when it has one.
-            aria-label={
-              counts
-                ? `${img.alt || `Image ${i + 1} of ${n}`}, and ${more} more`
-                : img.alt
-                  ? undefined
-                  : n > 1
-                    ? `Image ${i + 1} of ${n}, not described`
-                    : "Image, not described"
-            }
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpen(i);
-            }}
-            className={cn(
-              "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line bg-surface-2 text-left",
-              t === 3 && i === 0 && "row-span-2",
-              n === 1 && !(img.width && img.height) && "aspect-[16/10] w-full",
-            )}
-          >
-            <img
-              src={img.src}
-              alt={img.alt}
-              width={img.width}
-              height={img.height}
-              loading="lazy"
-              decoding="async"
-              className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover/img:scale-[1.015]"
-            />
-            {counts ? (
-              <span aria-hidden className="absolute inset-0 grid place-items-center bg-black/55 font-mono text-[22px] text-white">
-                +{more}
-              </span>
-            ) : (
-              img.alt && (
-                <span className="absolute bottom-2 left-2 rounded-[5px] bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/85 opacity-0 transition-opacity group-hover/img:opacity-100">
-                  alt
-                </span>
-              )
-            )}
-          </button>
-        );
-      })}
+      {tiles.map((img, i) => (
+        <Tile
+          // biome-ignore lint/suspicious/noArrayIndexKey: a twt may show the same image twice
+          key={`${i}:${img.src}`}
+          img={img}
+          i={i}
+          n={n}
+          more={more > 0 && i === t - 1 ? more : 0}
+          tall={t === 3 && i === 0}
+          onOpen={() => setOpen(i)}
+        />
+      ))}
       <Viewer images={images} index={open} onIndex={setOpen} />
     </div>
+  );
+}
+
+/**
+ * One image of a gallery, or the gallery's only one. An image that fails
+ * to load leaves a placeholder in its cell, and still opens the viewer,
+ * which links to the original.
+ */
+function Tile({ img, i, n, more, tall, onOpen }: { img: Img; i: number; n: number; more: number; tall: boolean; onOpen: () => void }) {
+  const [broken, fail] = useBroken(img.src);
+  const which = n > 1 ? `Image ${i + 1} of ${n}` : "Image";
+  return (
+    <button
+      type="button"
+      style={n === 1 ? oneImage(img) : undefined}
+      // Named by the image's alt when it has one.
+      aria-label={
+        more ? `${img.alt || which}, and ${more} more` : img.alt ? undefined : broken ? `${which}, unavailable` : `${which}, not described`
+      }
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+      className={cn(
+        "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line bg-surface-2 text-left",
+        tall && "row-span-2",
+        n === 1 && !(img.width && img.height) && "aspect-[16/10] w-full",
+      )}
+    >
+      {broken ? (
+        <Unavailable alt={img.alt} className="absolute inset-0" />
+      ) : (
+        <img
+          src={img.src}
+          alt={img.alt}
+          width={img.width}
+          height={img.height}
+          loading="lazy"
+          decoding="async"
+          onError={fail}
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover/img:scale-[1.015]"
+        />
+      )}
+      {more ? (
+        <span aria-hidden className="absolute inset-0 grid place-items-center bg-black/55 font-mono text-[22px] text-white">
+          +{more}
+        </span>
+      ) : (
+        img.alt && (
+          <span className="absolute bottom-2 left-2 rounded-[5px] bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/85 opacity-0 transition-opacity group-hover/img:opacity-100">
+            alt
+          </span>
+        )
+      )}
+    </button>
   );
 }
 
@@ -270,12 +287,13 @@ function Viewer({ images, index, onIndex }: { images: Img[]; index: number | nul
               if (from !== null && Math.abs(e.clientX - from) > SWIPE_PX) step(e.clientX < from ? 1 : -1);
             }}
           >
-            <img
+            <Picture
               key={img.src}
               src={img.src}
               alt={img.alt}
               draggable={false}
               className={cn("max-h-[78vh] w-full object-contain", many && "aspect-[4/3] touch-pan-y touch-pinch-zoom")}
+              fallback={<Unavailable alt={img.alt} className={cn("aspect-[4/3] max-h-[78vh] w-full", many && "touch-pan-y")} />}
             />
             {many && (
               <>

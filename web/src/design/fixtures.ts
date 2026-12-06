@@ -205,6 +205,34 @@ export const twtStates: { name: string; note: string; twt: Twt; selected?: boole
     ),
   },
   {
+    name: "Image unavailable",
+    note: "An image that won't load leaves a placeholder in the box it had, so nothing moves; the viewer still links to the original. A link card's picture keeps its square.",
+    twt: twt(
+      feeds.lyse,
+      "I just dug out this photo from a year and a half ago.\n![The bike, parked at the scout yard](/missing/bike.jpg)",
+      {
+        ago: 5_900,
+        embeds: [
+          {
+            kind: "link",
+            link: {
+              url: "https://lyse.example/2024/11/scout-yard",
+              site: "lyse.example",
+              title: "November at the scout yard",
+              description: "Photos from the autumn work weekend.",
+              image: "/missing/card.png",
+            },
+          },
+        ],
+      },
+    ),
+  },
+  {
+    name: "",
+    note: "",
+    twt: twt(feeds.movq, `Before and after.\n${img("", 1600, 1000, 200)}\n![](/missing/after.jpg)`, { ago: 5_950 }),
+  },
+  {
     name: "Quoting a twt",
     note: "A twt that links another shows it as a card.",
     twt: twt(feeds.movq, "This, exactly.", { ago: 6_000, embeds: [{ kind: "twt", twt: quoted }] }),
