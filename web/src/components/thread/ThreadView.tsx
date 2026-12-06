@@ -179,6 +179,8 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
     for (const n of nodes) if (n.twt && !seen.has(n.twt.feed.url)) seen.set(n.twt.feed.url, n.twt.feed);
     return [...seen.values()];
   }, [nodes]);
+  // The twts here that aren't the root: a root the pod never saw counts for nothing.
+  const replies = nodes.filter((n) => n.twt && n.hash !== thread.root).length;
   const replyTo = t ?? root;
   const crumbs = zoom ? pathTo(nodes, zoom) : [];
 
@@ -197,8 +199,9 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
         <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
           <h1 className="text-[19px] font-semibold tracking-[-0.01em] text-fg">Conversation</h1>
           <span className="truncate text-small text-faint tabular-nums">
-            {thread.size - 1} {thread.size - 1 === 1 ? "reply" : "replies"} from {participants.length}{" "}
-            {participants.length === 1 ? "person" : "people"}
+            {replies === 0
+              ? "No replies yet"
+              : `${replies} ${replies === 1 ? "reply" : "replies"} · ${participants.length} ${participants.length === 1 ? "person" : "people"}`}
           </span>
         </div>
         <div className="flex items-center rounded-[8px] border border-line p-0.5" role="radiogroup" aria-label="Thread layout">
