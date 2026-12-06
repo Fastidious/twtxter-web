@@ -1,15 +1,20 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
+import { type InfiniteData, type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { reportPresence, TAB } from "@/lib/presence";
 import { useFollowEdit } from "@/lib/ui";
+import { mergeFresh } from "./catchup";
+import { api } from "./client";
 import { setImportProgress } from "./feed";
 import { patchTwtEverywhere, refreshReleased } from "./queries";
-import type { Counts, FollowItem, HoldState, ImportProgress, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
+import type { Conversation, Counts, FollowItem, HoldState, ImportProgress, Page, ReadChange, Twt, TwtChanged, TwtsNew } from "./types.gen";
 
 /**
  * Live updates from GET /api/events. New twts never push rows into a list
  * someone is reading: they grow a "N new twts" pill per view instead.
+ *
+ * What the stream misses while it's down (the phone slept, the network
+ * dropped, the pod restarted) is caught up when it's back: see catchUp.
  */
 
 type Pills = Record<string, number>;
@@ -35,6 +40,78 @@ export function clearNew(view: string) {
   }
 }
 
+// The pill only grows: twts.new events already counted may be among them.
+function atLeastNew(view: string, n: number) {
+  if ((pills[view] ?? 0) >= n) return;
+  pills = { ...pills, [view]: n };
+  notify();
+}
+
+// A list's pill: the timeline's covers its conversations too.
+const pillOf = (list: string) => (list === "conversations" ? "timeline" : list);
+
+// Never stale: the session, @nick suggestions, a reply's prefilled text.
+const keep = new Set(["session", "nicks", "reply"]);
+
+let caughtUp = 0;
+
+/**
+ * After the stream was down, what it missed. A list on screen keeps its
+ * rows, which change in place, and the twts it doesn't show yet grow its
+ * pill; everything else asks the pod again (only what's on screen at once,
+ * the rest when next shown).
+ */
+export async function catchUp(qc: QueryClient) {
+  if (Date.now() - caughtUp < 5_000) return; // back and reconnected: one catch-up
+  caughtUp = Date.now();
+  void qc.invalidateQueries({ queryKey: ["list"], refetchType: "none" });
+  void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "list" && !keep.has(String(q.queryKey[0])) });
+  await Promise.all(
+    qc
+      .getQueryCache()
+      .findAll({ queryKey: ["list"], type: "active" })
+      .map(async (q) => {
+        const list = String(q.queryKey[1]);
+        if (!q.state.data) return;
+        let fresh: Page<Twt | Conversation>;
+        try {
+          fresh = await api<Page<Twt | Conversation>>(`/api/${list}`);
+        } catch {
+          caughtUp = 0; // the network isn't back yet: the stream's return tries again
+          return;
+        }
+        const data = qc.getQueryData<InfiniteData<Page<Twt | Conversation>>>(q.queryKey);
+        if (!data) return;
+        const merged = mergeFresh(data, fresh.items);
+        if (merged.data !== data) qc.setQueryData(q.queryKey, merged.data);
+        if (merged.added) atLeastNew(pillOf(list), merged.added);
+      }),
+  );
+}
+
+/**
+ * Pulled down to refresh: everything on screen asks the pod again, and the
+ * lists start over from their top, the new twts in them.
+ */
+export async function refreshNow(qc: QueryClient) {
+  caughtUp = Date.now();
+  for (const q of qc.getQueryCache().findAll({ queryKey: ["list"], type: "active" })) {
+    clearNew(pillOf(String(q.queryKey[1])));
+    // Only the first page again: the pages below are out of sight.
+    qc.setQueryData<InfiniteData<unknown>>(q.queryKey, (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) });
+  }
+  await qc.invalidateQueries({ predicate: (q) => !keep.has(String(q.queryKey[0])) });
+}
+
+// The pod pings every 25 seconds; a stream silent for longer than this
+// died without saying so (a network that changed under it), and is
+// opened again.
+const silence = 60_000;
+
+// Back in view after this long, the app catches up, in case the stream
+// missed something without dropping.
+const away = 30_000;
+
 export function useHold() {
   return useSyncExternalStore(subscribe, () => hold);
 }
@@ -47,60 +124,124 @@ export function setHold(h: HoldState) {
 export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
   const qc = useQueryClient();
   const followEdit = useFollowEdit();
+  // Whether a stream was open before: opening another means catching up.
+  const before = useRef(false);
   useEffect(() => {
     if (!enabled) return;
-    // The tab, so that the pod knows it's gone when the stream ends.
-    const es = new EventSource(`/api/events?tab=${TAB}`);
-    es.addEventListener("open", () => reportPresence());
-    const on = <T>(name: string, fn: (data: T) => void) =>
-      es.addEventListener(name, (e) => {
-        try {
-          fn(JSON.parse((e as MessageEvent).data) as T);
-        } catch {}
-      });
+    let es: EventSource | undefined;
+    let heard = 0; // when the stream last said anything
+    let pings = false; // older pods, and the prototype's mock, don't
+    let tries = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let hiddenAt = 0;
 
-    on<TwtsNew>("twts.new", (d) => {
-      const next = { ...pills };
-      for (const v of d.views) next[v] = (next[v] ?? 0) + d.count;
-      pills = next;
-      notify();
-      for (const id of d.feedIds) qc.invalidateQueries({ queryKey: ["feed", id] });
-    });
-    on<TwtChanged>("twt.updated", (d) => {
-      if (d.twt) {
-        patchTwtEverywhere(qc, d.hash, () => d.twt as Twt);
-        // Edited: before the refetch below, which the old hash would miss.
-        followEdit(d.hash, d.twt.hash);
+    const connect = () => {
+      clearTimeout(retry);
+      es?.close();
+      // The tab, so that the pod knows it's gone when the stream ends.
+      const s = new EventSource(`/api/events?tab=${TAB}`);
+      es = s;
+      heard = Date.now();
+      s.addEventListener("open", () => {
+        tries = 0;
+        heard = Date.now();
+        reportPresence();
+        if (before.current) void catchUp(qc);
+        before.current = true;
+      });
+      s.addEventListener("error", () => {
+        // A dropped stream the browser opens again by itself; one answered
+        // with an error (the pod restarting behind its proxy) it gives up
+        // on, so this tries again, less and less often.
+        if (s.readyState === EventSource.CLOSED) retry = setTimeout(connect, Math.min(60_000, 2_000 * 2 ** tries++));
+      });
+      listen(s);
+    };
+
+    const listen = (s: EventSource) => {
+      const on = <T>(name: string, fn: (data: T) => void) =>
+        s.addEventListener(name, (e) => {
+          heard = Date.now();
+          try {
+            fn(JSON.parse((e as MessageEvent).data) as T);
+          } catch {}
+        });
+      on("ping", () => {
+        pings = true;
+      });
+      on<TwtsNew>("twts.new", (d) => {
+        const next = { ...pills };
+        for (const v of d.views) next[v] = (next[v] ?? 0) + d.count;
+        pills = next;
+        notify();
+        for (const id of d.feedIds) qc.invalidateQueries({ queryKey: ["feed", id] });
+        // A conversation open shows its new replies.
+        qc.invalidateQueries({ queryKey: ["thread"] });
+      });
+      on<TwtChanged>("twt.updated", (d) => {
+        if (d.twt) {
+          patchTwtEverywhere(qc, d.hash, () => d.twt as Twt);
+          // Edited: before the refetch below, which the old hash would miss.
+          followEdit(d.hash, d.twt.hash);
+        }
+        qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
+      });
+      on<TwtChanged>("twt.deleted", () => {
+        qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
+        qc.invalidateQueries({ queryKey: ["list"] });
+      });
+      on<ReadChange>("read", (d) => {
+        for (const h of d.hashes) patchTwtEverywhere(qc, h, (t) => ({ ...t, state: { ...t.state, read: d.read } }));
+      });
+      on<Counts>("counts", (c) => qc.setQueryData(["counts"], c));
+      on<FollowItem>("feed.status", (f) => {
+        // A feed fetched or peeked at: what shows it is out of date.
+        for (const k of [["feed", f.feed.id], ["card", f.feed.id], ["discover"], ["following"]]) qc.invalidateQueries({ queryKey: k });
+      });
+      on<HoldState>("hold", (h) => {
+        setHold(h);
+        // None left: sent now, or the hold ended (in this tab or another).
+        if (h.pending === 0) refreshReleased(qc);
+      });
+      on<ImportProgress>("import", (p) => {
+        setImportProgress(p);
+        if (p.stage === "done" || p.stage === "failed") {
+          for (const k of ["profile", "list", "following", "counts", "feed"]) qc.invalidateQueries({ queryKey: [k] });
+        }
+      });
+      on<Twt>("mention", (t) => {
+        onMention?.(t);
+        toast(`${t.feed.nick} mentioned you`, { description: t.snippet.slice(0, 120) });
+      });
+    };
+
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      if (es?.readyState === EventSource.CLOSED) connect();
+      else if (pings && Date.now() - heard > silence) connect();
+    };
+    const visibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
       }
-      qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
-    });
-    on<TwtChanged>("twt.deleted", () => {
-      qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
-      qc.invalidateQueries({ queryKey: ["list"] });
-    });
-    on<ReadChange>("read", (d) => {
-      for (const h of d.hashes) patchTwtEverywhere(qc, h, (t) => ({ ...t, state: { ...t.state, read: d.read } }));
-    });
-    on<Counts>("counts", (c) => qc.setQueryData(["counts"], c));
-    on<FollowItem>("feed.status", (f) => {
-      // A feed fetched or peeked at: what shows it is out of date.
-      for (const k of [["feed", f.feed.id], ["card", f.feed.id], ["discover"], ["following"]]) qc.invalidateQueries({ queryKey: k });
-    });
-    on<HoldState>("hold", (h) => {
-      setHold(h);
-      // None left: sent now, or the hold ended (in this tab or another).
-      if (h.pending === 0) refreshReleased(qc);
-    });
-    on<ImportProgress>("import", (p) => {
-      setImportProgress(p);
-      if (p.stage === "done" || p.stage === "failed") {
-        for (const k of ["profile", "list", "following", "counts", "feed"]) qc.invalidateQueries({ queryKey: [k] });
-      }
-    });
-    on<Twt>("mention", (t) => {
-      onMention?.(t);
-      toast(`${t.feed.nick} mentioned you`, { description: t.snippet.slice(0, 120) });
-    });
-    return () => es.close();
+      const gone = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      check();
+      if (gone >= away) void catchUp(qc);
+    };
+    const online = () => es?.readyState === EventSource.CLOSED && connect();
+
+    connect();
+    const watch = setInterval(check, 15_000);
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("online", online);
+    return () => {
+      clearTimeout(retry);
+      clearInterval(watch);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("online", online);
+      es?.close();
+    };
   }, [qc, onMention, enabled, followEdit]);
 }

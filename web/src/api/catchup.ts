@@ -1,0 +1,41 @@
+import type { Conversation, Twt } from "./types.gen";
+
+type Item = Twt | Conversation;
+type Pages<T> = { pages: { items: T[] }[] };
+
+const keyOf = (x: Item) => ("rootHash" in x ? x.rootHash : x.hash);
+
+// A conversation is new to a list if it wasn't there, or if someone has
+// replied since: it would sort higher now.
+const moved = (was: Item, now: Item) => "activeAt" in was && "activeAt" in now && now.activeAt > was.activeAt;
+
+/**
+ * Brings a list someone may be reading up to date with a fresh first page
+ * from the pod, without moving its rows: those in both take the pod's
+ * version in place (a hold ended, a twt read elsewhere), and added counts
+ * the ones it doesn't show yet, for the "N new twts" pill.
+ */
+export function mergeFresh<T extends Item, D extends Pages<T>>(data: D, fresh: T[]): { data: D; added: number } {
+  const now = new Map(fresh.map((x) => [keyOf(x), x]));
+  const had = new Map<string, T>();
+  for (const p of data.pages) for (const x of p.items) had.set(keyOf(x), x);
+  let added = 0;
+  for (const [k, x] of now) {
+    const was = had.get(k);
+    if (!was || moved(was, x)) added++;
+  }
+  let changed = false;
+  const pages = data.pages.map((p) => {
+    let touched = false;
+    const items = p.items.map((x) => {
+      const y = now.get(keyOf(x));
+      if (!y || JSON.stringify(y) === JSON.stringify(x)) return x;
+      touched = true;
+      return y;
+    });
+    if (!touched) return p;
+    changed = true;
+    return { ...p, items };
+  });
+  return { data: changed ? { ...data, pages } : data, added };
+}
