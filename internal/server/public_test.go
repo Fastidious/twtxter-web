@@ -198,3 +198,20 @@ func TestCut(t *testing.T) {
 		}
 	}
 }
+
+// A twt's words join as written: no space before the punctuation after a
+// link, a mention or a tag.
+func TestPlainText(t *testing.T) {
+	body := []api.Block{
+		{T: "p", C: []api.Inline{
+			{T: "text", V: "See "}, {T: "link", Text: "https://twtxter.com/"}, {T: "text", V: ". Hi "},
+			{T: "mention", Nick: "lyse"}, {T: "text", V: ", about "}, {T: "tag", V: "vim"}, {T: "text", V: "!"},
+			{T: "br"}, {T: "text", V: "Next line"},
+		}},
+		{T: "ul", Items: [][]api.Inline{{{T: "text", V: "one"}}, {{T: "text", V: "two"}}}},
+		{T: "code", Text: "go run ."},
+	}
+	if got, want := plainText(body), "See https://twtxter.com/. Hi @lyse, about #vim! Next line one two go run ."; got != want {
+		t.Errorf("plainText = %q, want %q", got, want)
+	}
+}

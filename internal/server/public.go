@@ -474,23 +474,41 @@ func firstImage(blocks []api.Block) (img api.Inline, ok bool) {
 }
 
 // plainText is a twt's words, for a link unfurl: its images are the
-// unfurl's picture, not text.
+// unfurl's picture, not text. Runs of a line join as written ("a link."
+// stays so); lines, list items and blocks part with a space.
 func plainText(blocks []api.Block) string {
 	var b strings.Builder
-	inlines(own(blocks), func(in api.Inline) bool {
-		switch in.T {
-		case "text", "code":
-			b.WriteString(in.V)
-		case "tag":
-			b.WriteString("#" + in.V)
-		case "mention":
-			b.WriteString("@" + in.Nick)
-		case "link":
-			b.WriteString(in.Text)
+	run := func(ins []api.Inline) {
+		for _, in := range ins {
+			switch in.T {
+			case "text", "code":
+				b.WriteString(in.V)
+			case "tag":
+				b.WriteString("#" + in.V)
+			case "mention":
+				b.WriteString("@" + in.Nick)
+			case "link":
+				b.WriteString(in.Text)
+			default: // a line break, an image
+				b.WriteByte(' ')
+			}
 		}
 		b.WriteByte(' ')
-		return true
-	})
+	}
+	var walk func([]api.Block)
+	walk = func(bs []api.Block) {
+		for _, bl := range bs {
+			run(bl.C)
+			for _, item := range bl.Items {
+				run(item)
+			}
+			if bl.T == "code" {
+				b.WriteString(bl.Text + " ")
+			}
+			walk(bl.B)
+		}
+	}
+	walk(own(blocks))
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
