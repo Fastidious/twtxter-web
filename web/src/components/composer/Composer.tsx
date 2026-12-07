@@ -25,7 +25,7 @@ export function editableText(t: Twt): string {
   s = s.replace(/^\(#[a-z0-9]+\)\s*/i, "");
   while (/^@<[^>]+>\s*/.test(s)) s = s.replace(/^@<[^>]+>\s*/, "");
   // A quote's ", re:" is addressing too: the pod writes it back when needed.
-  s = s.replace(/^, re:[ \t]* /, "");
+  s = s.replace(/^, re:[ \t]*\u2028/, "");
   return s.replaceAll(LS, "\n");
 }
 
