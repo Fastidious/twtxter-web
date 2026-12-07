@@ -4,7 +4,7 @@ import { LogIn, PenLine, Settings } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { Toaster, toast } from "sonner";
 import { signedOutPage } from "@/api/account";
-import { useCatchUpWhenBack, useLiveEvents } from "@/api/events";
+import { useCatchUpWhenBack, useLiveEvents, usePillsFollowLists } from "@/api/events";
 import { publicPage } from "@/api/public";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { cn } from "@/lib/cn";
@@ -42,6 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const outside = signedOutPage(path) || (!me && publicPage(path) && !reader);
   useLiveEvents(undefined, !!me);
   useCatchUpWhenBack(reader);
+  usePillsFollowLists();
   useOfflineNotice();
   usePresence(!!me);
 

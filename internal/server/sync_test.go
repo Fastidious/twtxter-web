@@ -386,4 +386,26 @@ func TestReads(t *testing.T) {
 	if n := heard(); n != 0 {
 		t.Errorf("bob heard of %d new twts from a feed he muted", n)
 	}
+	// Hiding bots, a bot's twts go unannounced: his timeline won't show them.
+	bot := bob.follow(fx.feed("newsbot"))
+	p.sync()
+	heard()
+	if code, prob := bob.do("PUT", "/api/me/settings", map[string]bool{"hideBots": true}, nil); code != 200 {
+		t.Fatalf("settings: %d %v", code, prob)
+	}
+	fx.fx.AddTwt("newsbot", time.Now().Add(2*time.Second), "Hidden headline")
+	p.s.sync.FetchSoon(ctx, bot.ID)
+	p.sync()
+	if n := heard(); n != 0 {
+		t.Errorf("bob heard of %d new twts from a bot while hiding bots", n)
+	}
+	if code, prob := bob.do("PUT", "/api/me/settings", map[string]bool{"hideBots": false}, nil); code != 200 {
+		t.Fatalf("settings: %d %v", code, prob)
+	}
+	fx.fx.AddTwt("newsbot", time.Now().Add(3*time.Second), "Shown headline")
+	p.s.sync.FetchSoon(ctx, bot.ID)
+	p.sync()
+	if n := heard(); n != 1 {
+		t.Errorf("bob heard of %d new twts from a bot, want 1", n)
+	}
 }

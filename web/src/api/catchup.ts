@@ -9,11 +9,16 @@ const keyOf = (x: Item) => ("rootHash" in x ? x.rootHash : x.hash);
 // replied since: it would sort higher now.
 const moved = (was: Item, now: Item) => "activeAt" in was && "activeAt" in now && now.activeAt > was.activeAt;
 
+// The viewer's own: a twt, or a conversation whose newest twt is theirs.
+const own = (x: Item) => ("rootHash" in x ? x.latest?.state.own : x.state.own) === true;
+
 /**
  * Brings a list someone may be reading up to date with a fresh first page
  * from the pod, without moving its rows: those in both take the pod's
  * version in place (a hold ended, a twt read elsewhere), and added counts
- * the ones it doesn't show yet, for the "N new twts" pill.
+ * the ones it doesn't show yet, for the "N new twts" pill. The viewer's
+ * own twts, written in another tab or on another device, aren't news to
+ * them: the pod doesn't announce those either.
  */
 export function mergeFresh<T extends Item, D extends Pages<T>>(data: D, fresh: T[]): { data: D; added: number } {
   const now = new Map(fresh.map((x) => [keyOf(x), x]));
@@ -22,7 +27,7 @@ export function mergeFresh<T extends Item, D extends Pages<T>>(data: D, fresh: T
   let added = 0;
   for (const [k, x] of now) {
     const was = had.get(k);
-    if (!was || moved(was, x)) added++;
+    if ((!was || moved(was, x)) && !own(x)) added++;
   }
   let changed = false;
   const pages = data.pages.map((p) => {

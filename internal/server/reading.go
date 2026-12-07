@@ -266,10 +266,15 @@ func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
 
 // kept is what of some new twts reaches a person: their hide filters
 // leave some out, and those are marked read; muted conversations bring no
-// news either.
+// news either, nor a bot's feed for someone who hides bots.
 func (s *Server) kept(ctx context.Context, userID int64, feed store.Feed, twts []store.Twt) []store.Twt {
 	if feed.LocalUserID == userID {
 		return twts
+	}
+	if feed.Bot() {
+		if set, err := s.settingsOf(ctx, userID); err == nil && set.HideBots {
+			return nil
+		}
 	}
 	fs, err := view.LoadFilters(ctx, s.st, userID)
 	if err != nil {

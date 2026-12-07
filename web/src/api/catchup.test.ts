@@ -27,6 +27,16 @@ describe("mergeFresh", () => {
     expect(added).toBe(0);
   });
 
+  it("doesn't count the viewer's own twts, nor conversations they last wrote in", () => {
+    const data = { pages: [{ items: [twt("b")] }] };
+    const { added } = mergeFresh(data, [twt("a", { own: true }), twt("b")]);
+    expect(added).toBe(0);
+    const convs = { pages: [{ items: [conv("x", 10)] }] };
+    const mine: Conversation = { ...conv("x", 20), latest: twt("r", { own: true }) };
+    const theirs: Conversation = { ...conv("y", 30), latest: twt("s") };
+    expect(mergeFresh(convs, [theirs, mine]).added).toBe(1);
+  });
+
   it("counts a conversation with new replies as new", () => {
     const data = { pages: [{ items: [conv("x", 10), conv("y", 5)] }] };
     const { data: out, added } = mergeFresh(data, [conv("y", 20), conv("x", 10)]);

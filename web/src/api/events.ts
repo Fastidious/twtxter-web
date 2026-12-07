@@ -63,6 +63,36 @@ function atLeastNew(view: string, n: number) {
 // pod's its own.
 const pillOf = (list: string) => (list === "conversations" ? "timeline" : list === "pod-conversations" ? "pod" : list);
 
+// The other list a pill covers: Latest's Conversations, and back.
+const otherOf: Record<string, string> = {
+  timeline: "conversations",
+  conversations: "timeline",
+  pod: "pod-conversations",
+  "pod-conversations": "pod",
+};
+
+/**
+ * A list fetched again from its top (after posting, back in a view whose
+ * rows went stale) shows the twts its pill counted, so the pill goes; the
+ * other list it covers asks again when next shown, not to lose them.
+ */
+export function usePillsFollowLists() {
+  const qc = useQueryClient();
+  useEffect(
+    () =>
+      qc.getQueryCache().subscribe((e) => {
+        // A page further down (fetchMore) leaves the top as it was.
+        if (e.type !== "updated" || e.action.type !== "fetch" || e.action.meta?.fetchMore) return;
+        const [kind, list] = e.query.queryKey;
+        if (kind !== "list" || typeof list !== "string" || !pills[pillOf(list)]) return;
+        clearNew(pillOf(list));
+        const other = otherOf[list];
+        if (other) void qc.invalidateQueries({ queryKey: ["list", other], refetchType: "none" });
+      }),
+    [qc],
+  );
+}
+
 // Never stale: the session, @nick suggestions, a reply's prefilled text.
 const keep = new Set(["session", "nicks", "reply"]);
 
