@@ -397,10 +397,41 @@ export interface LinkPreview {
   image?: string;
 }
 /**
- * Embed is a card shown under a twt: a link preview or a quoted twt.
+ * Video is a video a twt links, shown in place of a link card and played
+ * only when the reader asks: until then the client shows its still and
+ * asks the video's site for nothing.
+ */
+export interface Video {
+  provider: string; // youtube
+  id: string;
+  /**
+   * URL is the link as the twt has it.
+   */
+  url: string;
+  /**
+   * Start is where the link starts the video, in seconds.
+   */
+  start?: number /* int */;
+  /**
+   * Vertical is a 9:16 video: a YouTube Short.
+   */
+  vertical?: boolean;
+  /**
+   * Title arrives once the pod has asked the video's site.
+   */
+  title?: string;
+  /**
+   * Thumb is the video's still, through the image proxy.
+   */
+  thumb?: string;
+}
+/**
+ * Embed is a card shown under a twt: a video, a link preview or a quoted
+ * twt.
  */
 export interface Embed {
-  kind: string; // link | twt
+  kind: string; // video | link | twt
+  video?: Video;
   link?: LinkPreview;
   twt?: Twt;
 }

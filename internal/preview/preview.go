@@ -5,6 +5,7 @@ package preview
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -68,6 +69,48 @@ func (f *Fetcher) Fetch(ctx context.Context, u string) (Card, error) {
 	}
 	// Redirects end somewhere else: relative images resolve against it.
 	return Parse(res.Request.URL, body), nil
+}
+
+// OEmbed reads the card a site's oEmbed endpoint gives for one of its
+// pages (the address names both): its title, the site's name, the author
+// as the description, and the thumbnail. A video site tells a server more
+// this way than its pages do.
+func (f *Fetcher) OEmbed(ctx context.Context, endpoint string) (Card, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return Card{}, fmt.Errorf("preview: bad oEmbed URL %q", endpoint)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return Card{}, err
+	}
+	req.Header.Set("User-Agent", f.UserAgent)
+	req.Header.Set("Accept", "application/json")
+	res, err := f.Client.Do(req)
+	if err != nil {
+		return Card{}, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return Card{}, fmt.Errorf("preview: %s answered %d", endpoint, res.StatusCode)
+	}
+	var o struct {
+		Title        string `json:"title"`
+		AuthorName   string `json:"author_name"`
+		ProviderName string `json:"provider_name"`
+		ThumbnailURL string `json:"thumbnail_url"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&o); err != nil {
+		return Card{}, fmt.Errorf("preview: %s: %w", endpoint, err)
+	}
+	c := Card{Site: clean(o.ProviderName, 80), Title: clean(o.Title, 200), Description: clean(o.AuthorName, 300)}
+	if c.Site == "" {
+		c.Site = strings.TrimPrefix(u.Hostname(), "www.")
+	}
+	if t, err := url.Parse(strings.TrimSpace(o.ThumbnailURL)); err == nil && (t.Scheme == "http" || t.Scheme == "https") && t.Host != "" {
+		c.Image = t.String()
+	}
+	return c, nil
 }
 
 // Parse reads a card from a page's head.

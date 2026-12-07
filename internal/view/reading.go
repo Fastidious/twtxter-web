@@ -13,6 +13,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/richtext"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/video"
 )
 
 // Filters.
@@ -149,9 +150,11 @@ func links(text string) []string {
 	return out
 }
 
-// embedPlan is what a twt's cards would show: the first page it links,
-// and the first twt it quotes.
+// embedPlan is what a twt's cards would show: the first video it links,
+// the first page it links that isn't a video, and the first twt it quotes.
 type embedPlan struct {
+	video       string
+	vid         video.Video
 	link, quote string
 }
 
@@ -162,6 +165,10 @@ func planEmbeds(text string) embedPlan {
 			if p.quote == "" {
 				p.quote = h
 			}
+		} else if v, ok := video.Parse(l); ok {
+			if p.video == "" {
+				p.video, p.vid = l, v
+			}
 		} else if p.link == "" && PreviewURL(l) {
 			p.link = l
 		}
@@ -169,8 +176,9 @@ func planEmbeds(text string) embedPlan {
 	return p
 }
 
-// embeds adds the cards to presented twts: a link's preview, when the pod
-// has fetched it (and asks for it otherwise), and a quoted twt the pod
+// embeds adds the cards to presented twts: a video, which shows straight
+// away and gains its title with its card; a link's preview, when the pod
+// has fetched it (and asks for it otherwise); and a quoted twt the pod
 // knows, shown without cards of its own.
 func (p *Presenter) embeds(ctx context.Context, v Viewer, ts []store.Twt, out []api.Twt) error {
 	plans := make([]embedPlan, len(ts))
@@ -178,8 +186,10 @@ func (p *Presenter) embeds(ctx context.Context, v Viewer, ts []store.Twt, out []
 	quoted := map[string]bool{}
 	for i, t := range ts {
 		plans[i] = planEmbeds(t.Text)
-		if plans[i].link != "" {
-			urls = append(urls, plans[i].link)
+		for _, u := range []string{plans[i].video, plans[i].link} {
+			if u != "" {
+				urls = append(urls, u)
+			}
 		}
 		if h := plans[i].quote; h != "" && h != t.Hash {
 			quoted[h] = true
@@ -219,6 +229,19 @@ func (p *Presenter) embeds(ctx context.Context, v Viewer, ts []store.Twt, out []
 		}
 	}
 	for i := range out {
+		if pl := plans[i]; pl.video != "" {
+			card := &api.Video{Provider: pl.vid.Provider, ID: pl.vid.ID, URL: pl.video, Start: pl.vid.Start, Vertical: pl.vid.Vertical}
+			if p.Image != nil {
+				card.Thumb = p.Image(pl.vid.Thumb())
+			}
+			// A card fetched from the page itself before videos had their
+			// own may be a cookie consent page's: only YouTube's is the
+			// video's.
+			if pv, ok := previews[pl.video]; ok && pv.Status == "ok" && pv.Site == "YouTube" {
+				card.Title = pv.Title
+			}
+			out[i].Embeds = append(out[i].Embeds, api.Embed{Kind: "video", Video: card})
+		}
 		if pv, ok := previews[plans[i].link]; ok && pv.Status == "ok" {
 			lp := &api.LinkPreview{URL: pv.URL, Site: pv.Site, Title: pv.Title, Description: pv.Description}
 			if pv.Image != "" && p.Image != nil {

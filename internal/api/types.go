@@ -61,11 +61,31 @@ type LinkPreview struct {
 	Image       string `json:"image,omitempty"`
 }
 
-// Embed is a card shown under a twt: a link preview or a quoted twt.
+// Video is a video a twt links, shown in place of a link card and played
+// only when the reader asks: until then the client shows its still and
+// asks the video's site for nothing.
+type Video struct {
+	Provider string `json:"provider"` // youtube
+	ID       string `json:"id"`
+	// URL is the link as the twt has it.
+	URL string `json:"url"`
+	// Start is where the link starts the video, in seconds.
+	Start int `json:"start,omitempty"`
+	// Vertical is a 9:16 video: a YouTube Short.
+	Vertical bool `json:"vertical,omitempty"`
+	// Title arrives once the pod has asked the video's site.
+	Title string `json:"title,omitempty"`
+	// Thumb is the video's still, through the image proxy.
+	Thumb string `json:"thumb,omitempty"`
+}
+
+// Embed is a card shown under a twt: a video, a link preview or a quoted
+// twt.
 type Embed struct {
-	Kind string       `json:"kind"` // link | twt
-	Link *LinkPreview `json:"link,omitempty"`
-	Twt  *Twt         `json:"twt,omitempty"`
+	Kind  string       `json:"kind"` // video | link | twt
+	Video *Video       `json:"video,omitempty"`
+	Link  *LinkPreview `json:"link,omitempty"`
+	Twt   *Twt         `json:"twt,omitempty"`
 }
 
 // Twt is one twt as the viewer sees it.

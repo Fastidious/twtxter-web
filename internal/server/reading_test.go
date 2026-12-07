@@ -869,3 +869,76 @@ func TestEmbeds(t *testing.T) {
 		t.Errorf("a feed link got a card: %+v", got.Embeds)
 	}
 }
+
+// A link to a YouTube video shows the video straight away, its still
+// through the image proxy; its title comes from YouTube's oEmbed endpoint,
+// not the page. The first other page linked keeps its card, after it.
+func TestVideoEmbeds(t *testing.T) {
+	asked := make(chan string, 4)
+	oembed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- r.URL.Query().Get("url")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"title":"Big Buck Bunny","author_name":"Blender","provider_name":"YouTube","thumbnail_url":"https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg"}`)
+	}))
+	t.Cleanup(oembed.Close)
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = fmt.Fprint(w, `<!doctype html><head><title>Plain text, forever</title></head>`)
+	}))
+	t.Cleanup(page.Close)
+	p, _, _, people := syncPod(t, func(c *config.Config) {})
+	p.s.previews.oEmbed = oembed.URL + "/oembed"
+	ada := people["ada"]
+
+	var mine api.Twt
+	text := "Watch https://youtu.be/aqz-KE-bpKQ?t=1m5s then read " + page.URL + "/essay and https://youtu.be/YE7VzlLtp-4"
+	if code, prob := ada.do("POST", "/api/twts", api.PostRequest{Text: text}, &mine); code != 201 {
+		t.Fatalf("post: %d %v", code, prob)
+	}
+	if len(mine.Embeds) == 0 || mine.Embeds[0].Kind != "video" {
+		t.Fatalf("embeds: %+v", mine.Embeds)
+	}
+	v := mine.Embeds[0].Video
+	if v.Provider != "youtube" || v.ID != "aqz-KE-bpKQ" || v.Start != 65 || v.Vertical || v.URL != "https://youtu.be/aqz-KE-bpKQ?t=1m5s" ||
+		!strings.HasPrefix(v.Thumb, "/img?") || v.Title != "" {
+		t.Errorf("video before its card: %+v", v)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go p.s.runPreviews(ctx)
+	var got api.Twt
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		got = api.Twt{}
+		ada.do("GET", "/api/twts/"+mine.Hash, nil, &got)
+		if len(got.Embeds) == 2 && got.Embeds[0].Video != nil && got.Embeds[0].Video.Title != "" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// One video a twt: the second YouTube link is neither a video nor a card.
+	if len(got.Embeds) != 2 || got.Embeds[0].Kind != "video" || got.Embeds[0].Video.Title != "Big Buck Bunny" ||
+		got.Embeds[1].Kind != "link" || got.Embeds[1].Link.Title != "Plain text, forever" {
+		t.Fatalf("embeds: %+v", got.Embeds)
+	}
+	if u := <-asked; u != "https://www.youtube.com/watch?v=aqz-KE-bpKQ" {
+		t.Errorf("oEmbed asked about %q", u)
+	}
+
+	// A card fetched from YouTube's page before videos had their own, in
+	// Europe its cookie consent page, gives no title.
+	consent := "https://www.youtube.com/shorts/YE7VzlLtp-4"
+	if err := p.s.st.PutPreview(context.Background(), store.Preview{URL: consent, Status: "ok", Site: "consent.youtube.com",
+		Title: "Before you continue to YouTube", FetchedAt: time.Now().UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+	var short api.Twt
+	ada.do("POST", "/api/twts", api.PostRequest{Text: consent}, &short)
+	if len(short.Embeds) != 1 || short.Embeds[0].Video == nil || !short.Embeds[0].Video.Vertical || short.Embeds[0].Video.Title != "" {
+		t.Errorf("short: %+v", short.Embeds)
+	}
+	if len(short.Body) != 1 || len(short.Body[0].C) != 1 || short.Body[0].C[0].T != "link" {
+		t.Errorf("a video's link stays in the body: %+v", short.Body)
+	}
+}

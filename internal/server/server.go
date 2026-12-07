@@ -26,6 +26,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/pod"
 	"git.mills.io/fastidious/twtxter-web/internal/preview"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/video"
 	"git.mills.io/fastidious/twtxter-web/internal/view"
 	"git.mills.io/fastidious/twtxter/imagecache"
 )
@@ -109,7 +110,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	s.images.Client = &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second}
 	s.images.Fetcher = fetcher
 	if !cfg.Fetch.NoPreviews {
-		s.previews = &previews{queue: make(chan string, 256), f: &preview.Fetcher{
+		s.previews = &previews{queue: make(chan string, 256), oEmbed: video.YouTubeOEmbed, f: &preview.Fetcher{
 			Client:    &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second},
 			UserAgent: pod.ClientName + "/" + version,
 		}}

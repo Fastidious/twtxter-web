@@ -20,6 +20,7 @@ import (
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/richtext"
+	"git.mills.io/fastidious/twtxter-web/internal/video"
 	"git.mills.io/fastidious/twtxter/avatar"
 	"git.mills.io/fastidious/twtxter/fixtures"
 	"git.mills.io/fastidious/twtxter/twtxt"
@@ -279,6 +280,12 @@ func (w *world) load() error {
 	}
 	w.images[podURL+"/media/frost.jpg"] = "img-frost.jpg"
 	w.files["img-frost.jpg"] = frostPhoto()
+	// The video's still, as YouTube serves it: the mock asks YouTube for
+	// nothing until a video plays.
+	if v, ok := video.Parse("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); ok {
+		w.images[v.Thumb()] = "img-video.jpg"
+		w.files["img-video.jpg"] = videoStill()
+	}
 
 	for _, f := range w.feeds {
 		name := fmt.Sprintf("av-%d.png", f.id)
@@ -493,6 +500,15 @@ func (w *world) dto(t *twt, sessionEnd time.Time, marks map[string]bool) mockTwt
 	}
 	for _, tok := range twtxt.ParseText(t.text).Tokens {
 		if tok.Kind != twtxt.KLink {
+			continue
+		}
+		// The first video goes first, as the pod has it; a video gets no card.
+		if v, ok := video.Parse(tok.URL); ok {
+			if len(out.Embeds) == 0 || out.Embeds[0].Kind != "video" {
+				e := api.Embed{Kind: "video", Video: &api.Video{Provider: v.Provider, ID: v.ID, URL: tok.URL, Start: v.Start,
+					Vertical: v.Vertical, Title: previews[tok.URL][1], Thumb: w.Image(v.Thumb())}}
+				out.Embeds = append([]api.Embed{e}, out.Embeds...)
+			}
 			continue
 		}
 		if p, ok := previews[tok.URL]; ok {

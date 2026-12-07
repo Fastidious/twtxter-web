@@ -5,14 +5,17 @@ import { Author } from "./Author";
 import { Avatar } from "./Avatar";
 import { RichText } from "./RichText";
 import { TimeAgo } from "./TimeAgo";
+import { VideoEmbed } from "./VideoEmbed";
 
-/** Cards under a twt: link previews and quoted twts. */
+/** Cards under a twt: a video, link previews and quoted twts. */
 export function Embeds({ embeds }: { embeds?: Embed[] }) {
   if (!embeds?.length) return null;
   return (
     <div className="mt-3 flex flex-col gap-2">
       {embeds.map((e) =>
-        e.kind === "twt" && e.twt ? (
+        e.kind === "video" && e.video ? (
+          <VideoEmbed key={`v:${e.video.url}`} video={e.video} />
+        ) : e.kind === "twt" && e.twt ? (
           <QuotedTwt key={e.twt.hash} twt={e.twt} />
         ) : e.link ? (
           <a

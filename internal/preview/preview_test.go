@@ -1,6 +1,10 @@
 package preview
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -83,5 +87,43 @@ func TestParseCuts(t *testing.T) {
 	}
 	if n := len([]rune(c.Description)); n != 300 {
 		t.Errorf("description: %d runes", n)
+	}
+}
+
+func TestOEmbed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("url") {
+		case "https://videos.example/1":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"title":"Big  Buck\nBunny","author_name":"Blender","provider_name":"YouTube",
+				"thumbnail_url":"https://i.ytimg.com/vi/x/hqdefault.jpg","html":"<iframe></iframe>"}`)
+		case "https://videos.example/2":
+			fmt.Fprint(w, `{"title":"No provider","thumbnail_url":"javascript:alert(1)"}`)
+		case "https://videos.example/3":
+			fmt.Fprint(w, `<html>not JSON</html>`)
+		default:
+			http.Error(w, "Not Found", http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	f := &Fetcher{Client: srv.Client(), UserAgent: "test"}
+	at := func(page string) string { return srv.URL + "/oembed?" + url.Values{"url": {page}}.Encode() }
+
+	c, err := f.OEmbed(context.Background(), at("https://videos.example/1"))
+	if want := (Card{Site: "YouTube", Title: "Big Buck Bunny", Description: "Blender", Image: "https://i.ytimg.com/vi/x/hqdefault.jpg"}); err != nil || c != want {
+		t.Errorf("got %+v %v\nwant %+v", c, err, want)
+	}
+	// No provider: the endpoint's host names the site. No http(s) thumbnail: none.
+	c, err = f.OEmbed(context.Background(), at("https://videos.example/2"))
+	if want := (Card{Site: "127.0.0.1", Title: "No provider"}); err != nil || c != want {
+		t.Errorf("got %+v %v\nwant %+v", c, err, want)
+	}
+	for _, page := range []string{"https://videos.example/3", "https://videos.example/gone"} {
+		if c, err := f.OEmbed(context.Background(), at(page)); err == nil {
+			t.Errorf("%s: %+v, want an error", page, c)
+		}
+	}
+	if _, err := f.OEmbed(context.Background(), "file:///etc/passwd"); err == nil {
+		t.Error("a file URL was read")
 	}
 }

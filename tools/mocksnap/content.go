@@ -59,6 +59,7 @@ var extraTwts = []extraTwt{
 	{who: "mika", ago: 3*h + 30*m, name: "qa7", text: "(#{{h:qa}}) {{m:juniper}} {{m:oskar}} {{m:tomas}} Thank you all! Very tempted to move onto the pod and retire the closet Pi. It has been through a lot."},
 	{who: "wren", ago: 2 * h, name: "qa8", text: "(#{{h:qa}}) {{m:mika}} Keep the Pi! Make it a mirror. Old hardware deserves a quiet retirement job. 🫡"},
 	{who: "wren", ago: 1*h + 10*m, name: "frost", text: "First frost on the allotment this morning. The kale doesn't mind at all. ![Frost on kale leaves](" + podURL + "/media/frost.jpg \"First frost\") #allotment"},
+	{who: "mika", ago: 2*h + 40*m, name: "film", text: "Rewatched Big Buck Bunny with the kids. Holds up beautifully, and it's free to share. https://www.youtube.com/watch?v=aqz-KE-bpKQ #film"},
 	{who: "tomas", ago: 50 * m, name: "essay", text: "Long read, but worth it: https://essays.example/plain-text-forever, on why the boring formats outlive us all. #longread"},
 	{who: "juniper", ago: 35 * m, name: "jmention", text: "{{m:me}} did the move go smoothly? Everything feels snappier from here ✨"},
 	{who: "mika", ago: 20 * m, name: "hot", text: "Hot take: the best feature of twtxt is that you can read it with `curl`."},
@@ -105,6 +106,7 @@ var bookmarked = []string{"script", "essay"}
 
 // previews are the link cards of the links twts carry.
 var previews = map[string][3]string{ // url → site, title, description
+	"https://www.youtube.com/watch?v=aqz-KE-bpKQ":                          {"YouTube", "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", "Blender"},
 	"https://essays.example/plain-text-forever":                            [3]string{"essays.example", "Plain text, forever", "Formats come and go. The ones that last are the ones you can read with nothing but your eyes."},
 	"https://go.dev/doc/devel/release":                                     {"go.dev", "Release History", "This page summarizes the changes between official stable releases of Go."},
 	"https://twtxt.dev/exts/twt-hash-v2.html":                              {"twtxt.dev", "Twt Hash v2", "A longer twt hash for everything written after the 2026-07-01 epoch."},

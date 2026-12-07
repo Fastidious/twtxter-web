@@ -10,17 +10,21 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/events"
 	"git.mills.io/fastidious/twtxter-web/internal/preview"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/video"
 )
 
 // Link previews: the pod fetches each page a twt links once, in the
 // background, a couple at a time, and the twt shows its card from then
 // on. Readers never fetch the page themselves; its image goes through the
-// image proxy.
+// image proxy. A video's card comes from its site's oEmbed endpoint
+// instead, and gives the video its title.
 
 type previews struct {
 	f       *preview.Fetcher
 	queue   chan string
 	pending sync.Map // URLs queued or being fetched
+	// oEmbed is where a video's card comes from (video.YouTubeOEmbed).
+	oEmbed string
 }
 
 // previewWorkers is how many pages the pod fetches at once for previews.
@@ -68,7 +72,13 @@ func (s *Server) runPreviews(ctx context.Context) {
 
 func (s *Server) fetchPreview(ctx context.Context, u string) {
 	fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	c, err := s.previews.f.Fetch(fctx, u)
+	var c preview.Card
+	var err error
+	if v, ok := video.Parse(u); ok {
+		c, err = s.previews.f.OEmbed(fctx, v.OEmbed(s.previews.oEmbed))
+	} else {
+		c, err = s.previews.f.Fetch(fctx, u)
+	}
 	cancel()
 	if ctx.Err() != nil {
 		return

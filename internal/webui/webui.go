@@ -25,16 +25,18 @@ func Built() bool {
 
 // CSP is the web client's content security policy: nothing inline, nothing
 // from elsewhere. Remote images come through the pod's image proxy; blob:
-// is for previews of images being attached. A <style> element needs the
-// page's nonce (Radix's scroll lock adds one while a dialog is open); an
-// empty nonce admits none.
+// is for previews of images being attached. The one exception is YouTube's
+// player, without its cookies, framed only once a reader asks a video to
+// play. A <style> element needs the page's nonce (Radix's scroll lock adds
+// one while a dialog is open); an empty nonce admits none.
 func CSP(nonce string) string {
 	style := "style-src 'self'"
 	if nonce != "" {
 		style += " 'nonce-" + nonce + "'"
 	}
 	return "default-src 'self'; script-src 'self'; " + style + "; img-src 'self' blob: data:; font-src 'self'; " +
-		"connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; " +
+		"connect-src 'self'; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com; worker-src 'self'; " +
+		"manifest-src 'self'; object-src 'none'; " +
 		"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 }
 

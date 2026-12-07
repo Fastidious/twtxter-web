@@ -313,7 +313,9 @@ func TestHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") {
+	// Frames come from YouTube's cookieless player and nowhere else.
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") ||
+		!strings.Contains(csp, "frame-src https://www.youtube-nocookie.com;") {
 		t.Errorf("page CSP = %q", csp)
 	}
 	if res.Header.Get("X-Content-Type-Options") != "nosniff" || res.Header.Get("X-Frame-Options") != "DENY" {

@@ -238,6 +238,45 @@ export const twtStates: { name: string; note: string; twt: Twt; selected?: boole
     twt: twt(feeds.movq, "This, exactly.", { ago: 6_000, embeds: [{ kind: "twt", twt: quoted }] }),
   },
   {
+    name: "Video",
+    note: "A YouTube link shows the video's still, from the pod, in a box of the video's shape. Play swaps in YouTube's cookieless player in the same box: until then the browser asks YouTube for nothing. One video plays at a time.",
+    twt: twt(feeds.mika, "Rewatched this with the kids. Holds up. https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m5s", {
+      ago: 6_100,
+      embeds: [
+        {
+          kind: "video",
+          video: {
+            provider: "youtube",
+            id: "aqz-KE-bpKQ",
+            url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m5s",
+            start: 65,
+            title: "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+            thumb: picture(480, 270, 150),
+          },
+        },
+      ],
+    }),
+  },
+  {
+    name: "",
+    note: "A Short stands 9:16. Until the pod has a video's title, the still says only where it plays from.",
+    twt: twt(feeds.lyse, "Ten seconds of calm. https://youtube.com/shorts/YE7VzlLtp-4", {
+      ago: 6_150,
+      embeds: [
+        {
+          kind: "video",
+          video: {
+            provider: "youtube",
+            id: "YE7VzlLtp-4",
+            url: "https://youtube.com/shorts/YE7VzlLtp-4",
+            vertical: true,
+            thumb: picture(270, 480, 20),
+          },
+        },
+      ],
+    }),
+  },
+  {
     name: "Bookmarked",
     note: "The bookmark fills in.",
     twt: twt(feeds.lyse, "A twtxt client in 200 lines of shell, for the curious.", { ago: 7_000, state: { bookmarked: true } }),
