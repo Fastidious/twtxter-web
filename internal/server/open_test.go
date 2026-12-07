@@ -9,8 +9,9 @@ import (
 )
 
 // With the switch on, anyone reads the pod signed out: what its people
-// write, their feeds, and any conversation the pod has by its link,
-// whole. Nothing else, and nothing held, disabled or written.
+// write and the conversations they take part in, their feeds, and any
+// conversation the pod has by its link, whole. Nothing else, and nothing
+// held, disabled or written.
 func TestOpenReading(t *testing.T) {
 	p, fx, _, people := syncPod(t)
 	ada, bob, carol := people["ada"], people["bob"], people["carol"]
@@ -54,19 +55,23 @@ func TestOpenReading(t *testing.T) {
 		t.Fatalf("on, the pod says %+v", pod)
 	}
 
-	// The pod's list: its people's twts, nothing anyone's own or unread.
+	// The pod's list: its people's twts and those of whoever they talk
+	// with, nothing anyone's own or unread.
 	var page api.Page[api.Twt]
 	code, prob = anon.do("GET", "/api/pod", nil, &page)
 	expect(t, "the pod, open", code, prob, 200, "")
 	hashes := map[string]bool{}
 	for _, tw := range page.Items {
 		hashes[tw.Hash] = true
-		if !tw.Feed.Local || tw.State.Own || !tw.State.Read || tw.State.Bookmarked {
+		if !tw.Feed.Local && tw.Root != joined.Root || tw.State.Own || !tw.State.Read || tw.State.Bookmarked {
 			t.Errorf("signed out, the pod lists %s by %s with %+v", tw.Hash, tw.Feed.Nick, tw.State)
 		}
 	}
-	if !hashes[hello.Hash] || !hashes[reply.Hash] {
-		t.Errorf("the open pod lists %v, want ada's twt and bob's reply", hashes)
+	if !hashes[hello.Hash] || !hashes[reply.Hash] || !hashes[joined.Hash] {
+		t.Errorf("the open pod lists %v, want ada's twt, bob's reply and the twt he answered", hashes)
+	}
+	if hashes[apart.Hash] {
+		t.Error("the open pod lists a twt from a conversation nobody here is in")
 	}
 	var convs api.Page[api.Conversation]
 	code, prob = anon.do("GET", "/api/pod?view=grouped", nil, &convs)
@@ -170,6 +175,11 @@ func TestOpenReading(t *testing.T) {
 	// A disabled account's twts and feed are nobody's to read.
 	solo := carol.post(api.PostRequest{Text: "Carol, alone"})
 	aside := carol.post(api.PostRequest{Text: "Carol, aside", ReplyTo: apart.Hash})
+	page = api.Page[api.Twt]{}
+	anon.do("GET", "/api/pod", nil, &page)
+	if !slices.ContainsFunc(page.Items, func(tw api.Twt) bool { return tw.Hash == apart.Hash }) {
+		t.Error("the open pod leaves out the twt carol answered")
+	}
 	carolFeed := itoa(carol.session().User.Feed.ID)
 	yes := true
 	if code, prob := ada.do("PATCH", "/api/admin/users/"+itoa(p.userID("carol")), api.AdminUserChange{Disabled: &yes}, nil); code != 200 {
@@ -180,6 +190,9 @@ func TestOpenReading(t *testing.T) {
 	for _, tw := range page.Items {
 		if tw.Feed.Nick == "carol" {
 			t.Error("the open pod lists a disabled account's twt")
+		}
+		if tw.Hash == apart.Hash {
+			t.Error("the open pod lists a twt only a disabled account answered")
 		}
 	}
 	for _, path := range []string{"/api/threads/" + solo.Hash, "/api/threads/" + aside.Hash, "/api/twts/" + aside.Hash} {

@@ -320,8 +320,9 @@ type Pod struct {
 	// pod needs a domain name for them, not an IP address.
 	Passkeys bool `json:"passkeys"`
 	// OpenReading: anyone may read the pod signed out. Its timeline is
-	// what the people here write (GET /api/pod, grouped too), and their
-	// feeds' pages too (GET /api/feeds/{id} and below). Any conversation
+	// what the people here write, and what others write in conversations
+	// they take part in (GET /api/pod, grouped too); their feeds' pages
+	// too (GET /api/feeds/{id} and below). Any conversation
 	// or twt the pod has opens by its link, whole, but for a disabled
 	// account's twts (GET /api/threads/{hash}, /api/twts/{hash}).
 	// Everything else still needs signing in.

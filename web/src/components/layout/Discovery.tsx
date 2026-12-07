@@ -27,7 +27,7 @@ function AboutPod() {
           <a href="https://twtxt.dev" target="_blank" rel="noopener noreferrer" className="text-link underline-offset-4 hover:underline">
             twtxt
           </a>{" "}
-          pod. The timeline is what the people here write; a conversation shows every reply the pod has seen.
+          pod. The timeline is the people here and whoever they talk with; a conversation shows every reply the pod has seen.
         </p>
         <Link to="/login" search={{ next }} className="mt-4 block">
           <Button variant="primary" className="w-full" tabIndex={-1}>

@@ -11,11 +11,11 @@ import (
 )
 
 // Open reading: with the switch on (the admin page's), anyone may read
-// the pod signed out. Its timeline is what the people here write; their
-// feeds' pages too. Any conversation the pod has opens by its link,
-// whole, so a twt's copied link works for anyone; but only those of the
-// people here are listed. Everything else, and every write, still needs
-// signing in.
+// the pod signed out. Its timeline is what the people here write, and
+// what others write in the conversations they take part in; their feeds'
+// pages too. Any conversation the pod has opens by its link, whole, so a
+// twt's copied link works for anyone. Everything else, and every write,
+// still needs signing in.
 
 // openReadingKey holds the switch in pod_kv: "1" is on.
 const openReadingKey = "open_reading"

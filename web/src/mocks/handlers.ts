@@ -81,7 +81,10 @@ export const handlers = [
   http.get("/api/pod", async ({ request }) => {
     await wait();
     const view = new URL(request.url).searchParams.get("view");
-    return readable(view === "grouped" ? db.conversations(before(request), undefined, "pod") : db.list("pod", before(request)));
+    const reader = !signedIn();
+    return readable(
+      view === "grouped" ? db.conversations(before(request), undefined, "pod", reader) : db.list("pod", before(request), undefined, reader),
+    );
   }),
   http.get("/api/bookmarks", async ({ request }) => {
     await wait();

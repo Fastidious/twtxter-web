@@ -87,8 +87,8 @@ const mentionIDs = `SELECT m.twt_id AS id FROM mentions m JOIN feeds own ON own.
 
 // List selects a page of twts, newest first.
 type List struct {
-	// UserID is the viewer's; 0 is anyone, signed out, who reads only
-	// the pod's open accounts.
+	// UserID is the viewer's; 0 is anyone, signed out, whose pod list
+	// is the pod's open accounts and the conversations they take part in.
 	UserID int64
 	// View is timeline, mentions, pod, bookmarks, feed or search.
 	View     string
@@ -132,7 +132,13 @@ func (l List) whereAs(t, f string) (string, []any) {
 		w = append(w, "{f}.local_user_id IS NOT :u AND {t}.id IN ("+mentionIDs+")")
 	case "pod":
 		if l.UserID == 0 {
-			w = append(w, "{f}.local_user_id IN (SELECT id FROM users WHERE disabled_at IS NULL)")
+			// Readers: the conversations the people here take part in,
+			// whoever writes in them, but for a disabled account. Their
+			// own twts are in those too. Starting from the conversations
+			// lets the root index find the twts, not a scan of them all.
+			w = append(w, `{t}.root IN (SELECT p.root FROM twts p JOIN feeds pf ON pf.id = p.feed_id
+				JOIN users pu ON pu.id = pf.local_user_id WHERE p.present = 1 AND p.held = 0 AND pu.disabled_at IS NULL)`,
+				"({f}.local_user_id IS NULL OR {f}.local_user_id IN (SELECT id FROM users WHERE disabled_at IS NULL))")
 		} else {
 			w = append(w, "{f}.local_user_id IS NOT NULL")
 		}

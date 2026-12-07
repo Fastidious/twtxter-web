@@ -6,7 +6,7 @@ import { useReader } from "@/lib/reader";
 export const Route = createFileRoute("/")({ component: Timeline });
 
 function Timeline() {
-  // A reader's timeline is the pod's: what the people here write.
+  // A reader's timeline is the pod's: the people here, and whoever they talk with.
   if (useReader()) {
     return (
       <>

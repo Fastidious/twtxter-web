@@ -218,7 +218,14 @@ export class MockDB {
     return !!parent?.state.own;
   }
 
-  private inView(view: View, t: MockTwt): boolean {
+  /** The conversations someone here takes part in: a reader's pod list shows them whole. */
+  private podRoots(): Set<string> {
+    const roots = new Set<string>();
+    for (const t of this.twts.values()) if (this.feeds.get(t.feed.id)?.local && !t.state.held) roots.add(t.root);
+    return roots;
+  }
+
+  private inView(view: View, t: MockTwt, podRoots?: Set<string>): boolean {
     if (view !== "bookmarks" && this.threadMutes.has(t.root)) return false;
     switch (view) {
       case "timeline": {
@@ -228,7 +235,7 @@ export class MockDB {
       case "mentions":
         return this.mentionsMe(t);
       case "pod":
-        return !!this.feeds.get(t.feed.id)?.local && !t.state.archived;
+        return (!!this.feeds.get(t.feed.id)?.local || !!podRoots?.has(t.root)) && !t.state.archived;
       case "bookmarks":
         return this.bookmarks.has(t.hash);
     }
@@ -251,8 +258,10 @@ export class MockDB {
     return { slice, next };
   }
 
-  list(view: View, before?: string, limit?: number): Page<Twt> {
-    const items = this.sorted((t) => this.inView(view, t));
+  /** A page of a list; a reader's pod list takes in whoever the people here talk with. */
+  list(view: View, before?: string, limit?: number, reader = false): Page<Twt> {
+    const roots = reader ? this.podRoots() : undefined;
+    const items = this.sorted((t) => this.inView(view, t, roots));
     const { slice, next } = this.paginate(items, (t) => [t.createdAt, t.hash], before, limit);
     const kids = this.kids();
     const page: Page<Twt> = { items: slice.map((t) => this.present(t, kids)), next };
@@ -265,8 +274,9 @@ export class MockDB {
     return page;
   }
 
-  conversations(before?: string, limit?: number, of: "timeline" | "pod" = "timeline"): Page<Conversation> {
-    const items = this.sorted((t) => this.inView(of, t));
+  conversations(before?: string, limit?: number, of: "timeline" | "pod" = "timeline", reader = false): Page<Conversation> {
+    const roots = reader ? this.podRoots() : undefined;
+    const items = this.sorted((t) => this.inView(of, t, roots));
     const groups = new Map<string, MockTwt[]>();
     for (const t of items) {
       const g = groups.get(t.root) ?? [];
