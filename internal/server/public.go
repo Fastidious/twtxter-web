@@ -388,21 +388,32 @@ const unfurlAvatar = 128
 // joinPath is an invitation's.
 var joinPath = regexp.MustCompile(`^/join/[^/]+/?$`)
 
-// podHead is the head of the app's other pages: the pod's name, so that a
-// link to it unfurls as the pod (an invitation as one), with no picture:
-// Messages shows the pod's icon beside it.
+// podIcon is the app's icon, the picture of the pod's own pages: the
+// maskable one, a full square, since Messages shows it across the card
+// and transparent corners would show there.
+const podIcon = "/icons/maskable-512.png"
+
+// podHead is the head of the app's other pages: the pod's name and the
+// description its admins wrote, so that a link to it unfurls as the pod
+// (an invitation as one), with its icon. The name is the title, not the
+// site's name too: a card would say it twice, where its domain does.
 func (s *Server) podHead(r *http.Request) string {
 	h := head{}
-	h.add("og:site_name", s.podName())
 	h.add("og:type", "website")
 	if joinPath.MatchString(r.URL.Path) {
+		h.add("og:site_name", s.podName())
 		h.add("og:title", "Join "+s.podName())
 		h.add("og:description", "An invitation to "+s.podName()+", a twtxt pod.")
 	} else {
 		h.add("og:title", s.podName())
+		if d := s.podDescription(); d != "" {
+			h.add("og:description", d)
+			h.name("description", d)
+		}
 	}
 	h.add("og:url", s.cfg.PublicURL+r.URL.EscapedPath())
-	h.name("twitter:card", "summary")
+	h.image(s.cfg.PublicURL+podIcon, 512, 512, false)
+	h.add("og:image:alt", s.podName())
 	return h.String()
 }
 

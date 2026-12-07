@@ -150,6 +150,14 @@ export interface OpenReadingRequest {
   open: boolean;
 }
 /**
+ * PodDescriptionRequest sets the pod's description: PUT
+ * /api/admin/description, answered with the Pod. Whitespace collapses;
+ * empty removes it. Errors: 422 too_long (over 300 characters).
+ */
+export interface PodDescriptionRequest {
+  description: string;
+}
+/**
  * AdminStats count what the pod holds.
  */
 export interface AdminStats {
@@ -776,6 +784,12 @@ export interface Pod {
    * Everything else still needs signing in.
    */
   openReading: boolean;
+  /**
+   * Description is a line about the pod its admins write (PUT
+   * /api/admin/description, PodDescriptionRequest), "" for none: the
+   * pod's own pages unfurl with it.
+   */
+  description: string;
 }
 /**
  * Session is what the client learns on load.

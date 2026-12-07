@@ -33,6 +33,7 @@ export const verifyDomain = (host: string) => api<AdminDomain>(`/api/admin/domai
 export const removeDomain = (host: string) => api<void>(`/api/admin/domains/${encodeURIComponent(host)}`, { method: "DELETE" });
 export const addPodDomain = (host: string) => api<AdminDomain>("/api/admin/domains", { method: "POST", json: { host } });
 export const setOpenReading = (open: boolean) => api<Pod>("/api/admin/reading", { method: "PUT", json: { open } });
+export const setPodDescription = (description: string) => api<Pod>("/api/admin/description", { method: "PUT", json: { description } });
 
 export const resetInfo = (token: string) => api<ResetInfo>("/api/reset/check", { method: "POST", json: { token } });
 export const resetPassword = (token: string, password: string) => api<Session>("/api/reset", { method: "POST", json: { token, password } });

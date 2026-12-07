@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/binary"
 	"html"
 	"image/png"
@@ -123,9 +124,11 @@ func TestPublicPages(t *testing.T) {
 		t.Errorf("conversation page: %d %v", code, m)
 	}
 
-	// The app's other pages unfurl as the pod, keeping the app's title.
+	// The app's other pages unfurl as the pod, with its icon, keeping
+	// the app's title; with no description, none.
 	code, _, body = p.get("/")
-	if m := meta(body); code != 200 || m["og:title"] != "twtxter" || m["og:url"] != "http://pod.test/" || m["og:image"] != "" ||
+	if m := meta(body); code != 200 || m["og:title"] != "twtxter" || m["og:url"] != "http://pod.test/" ||
+		m["og:image"] != "http://pod.test/icons/maskable-512.png" || m["og:image:width"] != "512" || m["og:description"] != "" || m["og:site_name"] != "" ||
 		strings.Contains(body, "<title>") {
 		t.Errorf("home page: %d %v", code, m)
 	}
@@ -213,5 +216,42 @@ func TestPlainText(t *testing.T) {
 	}
 	if got, want := plainText(body), "See https://twtxter.com/. Hi @lyse, about #vim! Next line one two go run ."; got != want {
 		t.Errorf("plainText = %q, want %q", got, want)
+	}
+}
+
+// The pod's description: an admin writes it, everyone's session carries
+// it, and the pod's own pages unfurl with it.
+func TestPodDescription(t *testing.T) {
+	p, _, _, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	anon := p.browser()
+
+	code, prob := bob.do("PUT", "/api/admin/description", api.PodDescriptionRequest{Description: "Mine"}, nil)
+	expect(t, "bob setting it", code, prob, 403, "not_admin")
+	code, prob = ada.do("PUT", "/api/admin/description", api.PodDescriptionRequest{Description: strings.Repeat("a", 301)}, nil)
+	expect(t, "too long", code, prob, 422, "too_long")
+
+	var pod api.Pod
+	code, prob = ada.do("PUT", "/api/admin/description", api.PodDescriptionRequest{Description: "  Short notes,\n in plain   text. "}, &pod)
+	expect(t, "ada setting it", code, prob, 200, "")
+	if pod.Description != "Short notes, in plain text." || anon.session().Pod.Description != pod.Description {
+		t.Errorf("description: %q, signed out %q", pod.Description, anon.session().Pod.Description)
+	}
+	if m := meta(func() string { _, _, b := p.get("/"); return b }()); m["og:description"] != "Short notes, in plain text." || m["description"] != m["og:description"] {
+		t.Errorf("home page: %v", m)
+	}
+	// An invitation keeps its own words.
+	if m := meta(func() string { _, _, b := p.get("/join/abc123"); return b }()); m["og:description"] != "An invitation to twtxter, a twtxt pod." {
+		t.Errorf("invitation: %v", m)
+	}
+	// It's kept: a restarted pod loads it.
+	p.s.description.Store(nil)
+	if err := p.s.loadPodDescription(context.Background()); err != nil || p.s.podDescription() != "Short notes, in plain text." {
+		t.Errorf("reloaded: %q %v", p.s.podDescription(), err)
+	}
+	// Empty removes it.
+	ada.do("PUT", "/api/admin/description", api.PodDescriptionRequest{Description: " "}, &pod)
+	if pod.Description != "" || meta(func() string { _, _, b := p.get("/"); return b }())["og:description"] != "" {
+		t.Errorf("removed: %q", pod.Description)
 	}
 }

@@ -34,6 +34,8 @@ let state: State =
       ? "setup"
       : ((sessionStorage.getItem(KEY) as State | null) ?? "in");
 let openReading = scenario === "reader" || (scenario !== "signedout" && sessionStorage.getItem(OPEN) === "1");
+const DESCRIPTION = "mock.podDescription";
+let description = sessionStorage.getItem(DESCRIPTION) ?? "";
 
 function become(s: State) {
   state = s;
@@ -53,8 +55,16 @@ export function setOpen(on: boolean) {
   } catch {}
 }
 
+/** The pod's description, which an admin writes (internal/server/description.go). */
+export function setDescription(d: string) {
+  description = d;
+  try {
+    sessionStorage.setItem(DESCRIPTION, d);
+  } catch {}
+}
+
 // The prototype shows passkeys, but can't make or check them.
-export const pod = () => ({ ...db.snap.pod, passkeys: true, openReading });
+export const pod = () => ({ ...db.snap.pod, passkeys: true, openReading, description });
 
 const session = (): Session =>
   state === "in"

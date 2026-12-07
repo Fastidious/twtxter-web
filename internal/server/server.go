@@ -39,8 +39,9 @@ type Server struct {
 	version     string
 	web         http.Handler
 	limits      *limiter
-	readLimits  *limiter    // signed-out readers'
-	openReading atomic.Bool // anyone may read the pod signed out
+	readLimits  *limiter               // signed-out readers'
+	openReading atomic.Bool            // anyone may read the pod signed out
+	description atomic.Pointer[string] // the pod's, which its admins write
 	uploadLimit uploadLimits
 	importing   sync.Map       // user id: an import is running
 	imports     sync.WaitGroup // running imports
@@ -130,6 +131,9 @@ func (s *Server) Prepare(ctx context.Context) error {
 		return err
 	}
 	if err := s.loadOpenReading(ctx); err != nil {
+		return err
+	}
+	if err := s.loadPodDescription(ctx); err != nil {
 		return err
 	}
 	users, err := s.st.Users(ctx)

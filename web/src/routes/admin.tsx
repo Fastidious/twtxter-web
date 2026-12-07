@@ -1,7 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { sessionQuery } from "@/api/queries";
-import { Domains, FailingFeeds, Hook, OpenReading, People, PodInvites, PodOverview, WaitingCerts } from "@/components/admin/Admin";
+import {
+  Domains,
+  FailingFeeds,
+  Hook,
+  OpenReading,
+  People,
+  PodDescription,
+  PodInvites,
+  PodOverview,
+  WaitingCerts,
+} from "@/components/admin/Admin";
 import { Empty, PageHeader } from "@/components/layout/PageHeader";
 import { Section } from "@/components/settings/Field";
 
@@ -24,6 +34,7 @@ function AdminPage() {
       <div className="px-(--gutter) pb-16">
         <Section title="Pod">
           <PodOverview />
+          <PodDescription />
         </Section>
         <Section title="Readers">
           <OpenReading />

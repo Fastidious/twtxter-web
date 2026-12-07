@@ -1,7 +1,7 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Ban, Check, Ellipsis, KeyRound, RotateCcw, Shield, ShieldOff, Ticket, Trash2, X } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { formErrors } from "@/api/account";
 import {
@@ -18,6 +18,7 @@ import {
   makeResetLink,
   removeDomain,
   setOpenReading,
+  setPodDescription,
   verifyDomain,
   withdrawAnyInvite,
 } from "@/api/admin";
@@ -176,6 +177,62 @@ export function PodOverview() {
         </Fragment>
       ))}
     </dl>
+  );
+}
+
+/** The pod's description, which links to its pages unfurl with. */
+export function PodDescription() {
+  const qc = useQueryClient();
+  const id = useId();
+  const saved = useQuery(sessionQuery()).data?.pod.description ?? "";
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const m = useMutation({
+    mutationFn: () => setPodDescription(text),
+    onSuccess: (p) => {
+      qc.setQueryData<Session>(["session"], (s) => (s ? { ...s, pod: p } : s));
+      toast(p.description ? "Description saved" : "Description removed");
+    },
+  });
+  const { message, fields } = formErrors(m.error);
+  const error = fields.description ?? message;
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        m.mutate();
+      }}
+      className="flex flex-col gap-2"
+    >
+      <label htmlFor={id} className="font-medium text-fg">
+        Description
+      </label>
+      <p id={`${id}-hint`} className="-mt-1.5 text-small text-muted">
+        A line about the pod. A link to its home page shows it in chat apps and link cards.
+      </p>
+      <textarea
+        id={id}
+        value={text}
+        maxLength={300}
+        rows={2}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Who it's for, and what people write here"
+        aria-describedby={`${id}-hint`}
+        aria-invalid={error ? true : undefined}
+        className={cn(
+          "w-full resize-none rounded-[10px] border bg-surface px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70",
+          error ? "border-error" : "border-line-strong",
+        )}
+      />
+      <FormError>{error}</FormError>
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" disabled={text.trim() === saved || m.isPending}>
+          {m.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+          Save description
+        </Button>
+      </div>
+    </form>
   );
 }
 

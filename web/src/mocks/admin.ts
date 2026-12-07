@@ -9,10 +9,11 @@ import type {
   FailingFeed,
   Invite,
   OpenReadingRequest,
+  PodDescriptionRequest,
   Problem,
   ResetRequest,
 } from "@/api/types.gen";
-import { myInvites, pod, setOpen, withdrawMine } from "./account";
+import { myInvites, pod, setDescription, setOpen, withdrawMine } from "./account";
 import { db } from "./db";
 import { droppedPodDomain, podDomains, usesPodDomain } from "./feed";
 
@@ -178,6 +179,24 @@ const allInvites = (): Invite[] => [...myInvites().map((i) => ({ ...i, by: "ada"
 export const adminHandlers = [
   http.put("/api/admin/reading", async ({ request }) => {
     setOpen(((await request.json()) as OpenReadingRequest).open);
+    return HttpResponse.json(pod());
+  }),
+  http.put("/api/admin/description", async ({ request }) => {
+    const d = ((await request.json()) as PodDescriptionRequest).description.split(/\s+/).filter(Boolean).join(" ");
+    if ([...d].length > 300) {
+      return HttpResponse.json(
+        {
+          type: "about:blank",
+          title: "Too long",
+          status: 422,
+          code: "too_long",
+          detail: "A description up to 300 characters.",
+          fields: { description: "Up to 300 characters." },
+        },
+        { status: 422 },
+      );
+    }
+    setDescription(d);
     return HttpResponse.json(pod());
   }),
   http.get("/api/admin/stats", () => {

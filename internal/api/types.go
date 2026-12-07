@@ -347,6 +347,10 @@ type Pod struct {
 	// account's twts (GET /api/threads/{hash}, /api/twts/{hash}).
 	// Everything else still needs signing in.
 	OpenReading bool `json:"openReading"`
+	// Description is a line about the pod its admins write (PUT
+	// /api/admin/description, PodDescriptionRequest), "" for none: the
+	// pod's own pages unfurl with it.
+	Description string `json:"description"`
 }
 
 // Session is what the client learns on load.

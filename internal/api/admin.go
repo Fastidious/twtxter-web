@@ -106,6 +106,13 @@ type OpenReadingRequest struct {
 	Open bool `json:"open"`
 }
 
+// PodDescriptionRequest sets the pod's description: PUT
+// /api/admin/description, answered with the Pod. Whitespace collapses;
+// empty removes it. Errors: 422 too_long (over 300 characters).
+type PodDescriptionRequest struct {
+	Description string `json:"description"`
+}
+
 // AdminStats count what the pod holds.
 type AdminStats struct {
 	Version   string `json:"version"`
