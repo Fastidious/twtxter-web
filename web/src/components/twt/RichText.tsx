@@ -203,7 +203,7 @@ function Tile({ img, i, n, more, tall, onOpen }: { img: Img; i: number; n: numbe
         onOpen();
       }}
       className={cn(
-        "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line bg-surface-2 text-left",
+        "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line-card bg-surface-2 bg-clip-padding text-left",
         tall && "row-span-2",
         n === 1 && !(img.width && img.height) && "aspect-[16/10] w-full",
       )}

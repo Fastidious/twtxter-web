@@ -64,7 +64,7 @@ export function VideoEmbed({ video }: { video: Video }) {
   return (
     <div
       className={cn(
-        "@container relative overflow-hidden rounded-[10px] border border-line bg-black",
+        "@container relative overflow-hidden rounded-[10px] border border-line-card bg-black bg-clip-padding",
         video.vertical ? "aspect-9/16 w-[min(100%,15rem)]" : "aspect-video w-full",
       )}
     >

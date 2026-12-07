@@ -225,3 +225,21 @@
   --tx-on-accent: #fbf1c7;
   --tx-shadow: 0 12px 32px -16px rgb(60 56 54 / 0.25);
 }
+
+/*
+ * The border of a card inside a twt (a link preview, a quoted twt, a video,
+ * an image): the text color, see-through, so it parts as clearly from a
+ * selected row or a hovered card as from the page. The borders above
+ * barely do from the selection (gruvbox's dark one is the selection's
+ * color). Dark looks get it stronger; light ones look as before.
+ */
+:root,
+[data-mode="dark"] {
+  --tx-border-card: color-mix(in oklab, var(--tx-text) 18%, transparent);
+  --tx-border-card-strong: color-mix(in oklab, var(--tx-text) 30%, transparent);
+}
+
+[data-mode="light"] {
+  --tx-border-card: color-mix(in oklab, var(--tx-text) 12%, transparent);
+  --tx-border-card-strong: color-mix(in oklab, var(--tx-text) 22%, transparent);
+}
