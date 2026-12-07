@@ -2,6 +2,7 @@ package server
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,6 +45,10 @@ func TestOpenReading(t *testing.T) {
 	}
 	code, prob := anon.do("GET", "/api/pod", nil, nil)
 	expect(t, "the pod, closed", code, prob, 401, "signed_out")
+	// Nor does a link to an outside twt unfurl with its words.
+	if _, _, body := p.get("/t/" + joined.Hash); meta(body)["og:title"] != "twtxter" {
+		t.Errorf("an outside twt's page, closed: %v", meta(body))
+	}
 
 	// Only an admin turns it on.
 	code, prob = bob.do("PUT", "/api/admin/reading", api.OpenReadingRequest{Open: true}, nil)
@@ -53,6 +58,11 @@ func TestOpenReading(t *testing.T) {
 	expect(t, "ada turning it on", code, prob, 200, "")
 	if !pod.OpenReading || !anon.session().Pod.OpenReading {
 		t.Fatalf("on, the pod says %+v", pod)
+	}
+	// Now it does; its author has no page here.
+	if m := meta(func() string { _, _, b := p.get("/t/" + joined.Hash); return b }()); !strings.HasPrefix(m["og:title"], joined.Feed.Nick+": “") ||
+		m["og:url"] != "http://pod.test/t/"+joined.Hash || m["article:author"] != "" {
+		t.Errorf("an outside twt's page, open: %v", m)
 	}
 
 	// The pod's list: its people's twts and those of whoever they talk

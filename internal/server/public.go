@@ -2,11 +2,13 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"html"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"net/http"
 	"os"
@@ -21,6 +23,7 @@ import (
 	xdraw "golang.org/x/image/draw"
 
 	"git.mills.io/fastidious/twtxter/avatar"
+	"git.mills.io/fastidious/twtxter/imagecache"
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/pod"
@@ -163,7 +166,8 @@ func (s *Server) publicTwt(w http.ResponseWriter, r *http.Request) {
 
 // publicAvatar serves a person's avatar to anyone, for their public page,
 // link unfurls and notifications: the one they uploaded, else the one
-// twtxter would draw for their feed.
+// twtxter would draw for their feed. ?s= asks for it at most that many
+// pixels a side, 16 to 256: a twt's unfurl wants it small.
 func (s *Server) publicAvatar(w http.ResponseWriter, r *http.Request) bool {
 	m := publicAvatarPath.FindStringSubmatch(r.URL.Path)
 	if m == nil {
@@ -178,26 +182,67 @@ func (s *Server) publicAvatar(w http.ResponseWriter, r *http.Request) bool {
 		s.fail(w, r, err)
 		return true
 	}
+	side, _ := strconv.Atoi(r.URL.Query().Get("s"))
+	if side < 16 || side > 256 {
+		side = 0
+	}
 	dir := s.sync.FeedDir(f.LocalUserID)
 	for _, name := range pod.AvatarFiles {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			s.serveFile(w, r, filepath.Join(dir, name))
-			return true
+		file := filepath.Join(dir, name)
+		if _, err := os.Stat(file); err != nil {
+			continue
 		}
+		if side == 0 {
+			s.serveFile(w, r, file)
+		} else {
+			s.serveSmaller(w, r, file, side)
+		}
+		return true
 	}
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	_, _ = w.Write(drawnAvatar(f.URL))
+	_, _ = w.Write(drawnAvatar(f.URL, cmp.Or(side, 256)))
 	return true
 }
 
-// drawnAvatar is twtxter's avatar for a feed without one, at 256 pixels,
-// in the twtxter theme's color for it.
-func drawnAvatar(feedURL string) []byte {
+// serveSmaller serves an uploaded avatar at most side pixels across.
+func (s *Server) serveSmaller(w http.ResponseWriter, r *http.Request, file string, side int) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	img, err := imagecache.Decode(b, 0)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var out bytes.Buffer
+	kind := "image/png"
+	if filepath.Ext(file) == ".jpg" {
+		kind = "image/jpeg"
+		err = jpeg.Encode(&out, squareTo(img, side), &jpeg.Options{Quality: 85})
+	} else {
+		err = png.Encode(&out, squareTo(img, side))
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", kind)
+	h.Set("Cache-Control", "public, max-age=3600")
+	h.Set("Content-Security-Policy", "sandbox")
+	_, _ = w.Write(out.Bytes())
+}
+
+// drawnAvatar is twtxter's avatar for a feed without one, side pixels
+// across, in the twtxter theme's color for it.
+func drawnAvatar(feedURL string, side int) []byte {
 	seed := avatar.Seed(feedURL)
 	base := colorful.OkLch(0.74, 0.13, float64(seed%3600)/10).Clamped()
 	small := avatar.DefaultAvatar(feedURL, base)
-	big := image.NewRGBA(image.Rect(0, 0, 256, 256))
+	big := image.NewRGBA(image.Rect(0, 0, side, side))
 	xdraw.NearestNeighbor.Scale(big, big.Bounds(), small, small.Bounds(), xdraw.Src, nil)
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, big)
@@ -218,15 +263,15 @@ func (s *Server) publicHead(r *http.Request) (string, int, bool) {
 		return "<title>Not found · " + html.EscapeString(s.podName()) + "</title>", http.StatusNotFound, true
 	}
 	nick := m[1]
-	handle := "@" + nick + "@" + view.HostOf(f.URL)
-	h := head{}
-	h.add("og:site_name", s.podName())
-	h.link("alternate", "text/plain", f.URL) // the feed, for twtxt clients
 	if m[2] == "" {
+		handle := "@" + nick + "@" + view.HostOf(f.URL)
 		desc := f.Description
 		if desc == "" {
 			desc = nick + "'s twtxt feed on " + s.podName()
 		}
+		h := head{}
+		h.add("og:site_name", s.podName())
+		h.link("alternate", "text/plain", f.URL) // the feed, for twtxt clients
 		h.title = nick + " (" + handle + ")"
 		h.add("og:type", "profile")
 		h.add("og:title", h.title)
@@ -241,35 +286,124 @@ func (s *Server) publicHead(r *http.Request) (string, int, bool) {
 	if err != nil {
 		return "<title>Not found · " + html.EscapeString(s.podName()) + "</title>", http.StatusNotFound, true
 	}
+	h, ok := s.twtHead(ctx, t, f, nick, s.cfg.PublicURL+"/~"+nick+"/"+t.Hash)
+	if !ok {
+		return "", 0, false
+	}
+	return h, http.StatusOK, true
+}
+
+// convPath is a conversation's path, opened at one of its twts.
+var convPath = regexp.MustCompile(`^/t/([a-z2-7]{7,12})/?$`)
+
+// convHead is a conversation page's head: its twt's tags, if anyone
+// signed out may read it. A twt by someone here always; one from
+// elsewhere only while the pod is open to readers. Else, the pod's.
+func (s *Server) convHead(r *http.Request) (string, bool) {
+	m := convPath.FindStringSubmatch(r.URL.Path)
+	if m == nil {
+		return "", false
+	}
+	ctx := r.Context()
+	t, err := s.st.TwtByHash(ctx, m[1])
+	// Held isn't out yet; neither present nor archived is deleted.
+	if err != nil || t.Held || !(t.Present || t.Archived) {
+		return "", false
+	}
+	f, err := s.st.FeedByID(ctx, t.FeedID)
+	if err != nil {
+		return "", false
+	}
+	nick := ""
+	if f.LocalUserID != 0 {
+		u, err := s.st.UserByID(ctx, f.LocalUserID)
+		if err != nil || u.Disabled {
+			return "", false
+		}
+		nick = u.Nick
+	} else if !s.openReading.Load() {
+		return "", false
+	}
+	return s.twtHead(ctx, t, f, nick, s.cfg.PublicURL+"/t/"+t.Hash)
+}
+
+// twtHead is the head of a page that shows one twt, at pageURL. nick is
+// its author's on the pod, "" for a feed from elsewhere.
+//
+// Messages shows a link's title alone, never its description, so the
+// title carries the twt's words. It also shows any picture of 150 pixels
+// or more across the whole card: a twt without one names its author's
+// avatar at 128, which other apps show as a thumbnail beside the text.
+func (s *Server) twtHead(ctx context.Context, t store.Twt, f store.Feed, nick, pageURL string) (string, bool) {
 	v, err := s.anyone(ctx)
 	if err != nil {
-		return "", 0, false
+		return "", false
 	}
 	tw, err := s.view.Twt(ctx, v, t)
 	if err != nil {
-		return "", 0, false
+		return "", false
 	}
+	local := nick != ""
+	if !local {
+		nick = tw.Feed.Nick
+	}
+	h := head{}
+	h.add("og:site_name", s.podName())
+	h.link("alternate", "text/plain", f.URL) // the feed, for twtxt clients
 	text := plainText(tw.Body)
-	if text == "" {
-		text = "A twt by " + nick
+	if text != "" {
+		h.title = nick + ": “" + cut(text, 100) + "”"
+	} else {
+		h.title = nick + " (@" + nick + "@" + view.HostOf(f.URL) + ")"
 	}
-	h.title = nick + ": “" + cut(text, 80) + "”"
 	h.add("og:type", "article")
-	h.add("og:title", nick+" ("+handle+")")
-	h.add("og:description", cut(text, 300))
-	h.add("og:url", s.cfg.PublicURL+"/~"+nick+"/"+t.Hash)
+	h.add("og:title", h.title)
+	if text != "" {
+		h.add("og:description", cut(text, 300))
+		h.name("description", cut(text, 300))
+	}
+	h.add("og:url", pageURL)
 	h.add("article:published_time", time.UnixMilli(t.Created).UTC().Format(time.RFC3339))
-	h.add("article:author", s.cfg.PublicURL+"/~"+nick)
-	h.name("description", cut(text, 300))
-	if img, ok := firstImage(tw.Body); ok {
+	if local {
+		h.add("article:author", s.cfg.PublicURL+"/~"+nick)
+	}
+	switch img, ok := firstImage(tw.Body); {
+	case ok:
 		h.image(s.absolute(img.Src), img.Width, img.Height, true)
 		if img.Alt != "" {
 			h.add("og:image:alt", cut(img.Alt, 400))
 		}
-	} else {
-		h.image(s.cfg.PublicURL+"/~"+nick+"/avatar", 256, 256, false)
+	case local:
+		h.image(s.cfg.PublicURL+"/~"+nick+"/avatar?s="+strconv.Itoa(unfurlAvatar), unfurlAvatar, unfurlAvatar, false)
+	default:
+		h.name("twitter:card", "summary")
 	}
-	return h.String(), http.StatusOK, true
+	return h.String(), true
+}
+
+// unfurlAvatar is the side of the avatar a twt's unfurl shows: under the
+// 150 pixels from which Messages spreads a picture across the card.
+const unfurlAvatar = 128
+
+// joinPath is an invitation's.
+var joinPath = regexp.MustCompile(`^/join/[^/]+/?$`)
+
+// podHead is the head of the app's other pages: the pod's name, so that a
+// link to it unfurls as the pod (an invitation as one), with no picture:
+// Messages shows the pod's icon beside it.
+func (s *Server) podHead(r *http.Request) string {
+	h := head{}
+	h.add("og:site_name", s.podName())
+	h.add("og:type", "website")
+	if joinPath.MatchString(r.URL.Path) {
+		h.add("og:title", "Join "+s.podName())
+		h.add("og:description", "An invitation to "+s.podName()+", a twtxt pod.")
+	} else {
+		h.add("og:title", s.podName())
+	}
+	h.add("og:url", s.cfg.PublicURL+r.URL.EscapedPath())
+	h.name("twitter:card", "summary")
+	return h.String()
 }
 
 func (s *Server) podName() string {
@@ -313,8 +447,24 @@ func inlines(blocks []api.Block, fn func(api.Inline) bool) bool {
 	return true
 }
 
+// own is a twt's own blocks, without the lines it quotes ("> "), unless
+// it's nothing but quotes: a reply quoting its parent is about its own
+// words, as its cards are (internal/view's links).
+func own(blocks []api.Block) []api.Block {
+	var out []api.Block
+	for _, b := range blocks {
+		if b.T != "quote" {
+			out = append(out, b)
+		}
+	}
+	if len(out) == 0 {
+		return blocks
+	}
+	return out
+}
+
 func firstImage(blocks []api.Block) (img api.Inline, ok bool) {
-	inlines(blocks, func(in api.Inline) bool {
+	inlines(own(blocks), func(in api.Inline) bool {
 		if in.T == "img" {
 			img, ok = in, true
 		}
@@ -327,7 +477,7 @@ func firstImage(blocks []api.Block) (img api.Inline, ok bool) {
 // unfurl's picture, not text.
 func plainText(blocks []api.Block) string {
 	var b strings.Builder
-	inlines(blocks, func(in api.Inline) bool {
+	inlines(own(blocks), func(in api.Inline) bool {
 		switch in.T {
 		case "text", "code":
 			b.WriteString(in.V)
@@ -344,14 +494,21 @@ func plainText(blocks []api.Block) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
-// cut shortens text to at most n runes, with an ellipsis.
+// cut shortens text to at most n runes, with an ellipsis, between words
+// when a space is near the end.
 func cut(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
-	r := []rune(s)
-	return strings.TrimSpace(string(r[:n-1])) + "…"
+	r := []rune(s)[:n]
+	end := n - 1
+	if i := strings.LastIndex(string(r), " "); i >= 0 {
+		if at := utf8.RuneCountInString(string(r)[:i]); at >= n-20 {
+			end = at
+		}
+	}
+	return strings.TrimSpace(string(r[:end])) + "…"
 }
 
 // head collects a page's head tags, escaped.
@@ -388,13 +545,20 @@ func (h *head) image(src string, w, hgt int, large bool) {
 }
 
 func (h *head) String() string {
+	if h.title == "" {
+		return h.b.String() // the app's own title stays
+	}
 	return "<title>" + html.EscapeString(h.title) + "</title>" + h.b.String()
 }
 
-// withPublicHead gives the web client's page the head of a public page.
+// withPublicHead gives the web client's page its head: a public page's,
+// a conversation's, else the pod's.
 func (s *Server) withPublicHead(r *http.Request) *http.Request {
 	if h, status, ok := s.publicHead(r); ok {
 		return webui.WithHead(r, h, status)
 	}
-	return r
+	if h, ok := s.convHead(r); ok {
+		return webui.WithHead(r, h, http.StatusOK)
+	}
+	return webui.WithHead(r, s.podHead(r), http.StatusOK)
 }

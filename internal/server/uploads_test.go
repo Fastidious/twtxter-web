@@ -176,6 +176,11 @@ func TestAvatarUpload(t *testing.T) {
 	if code != 200 || hdr.Get("Content-Type") != "image/jpeg" || err != nil || img.Bounds().Dx() != 400 || img.Bounds().Dy() != 400 {
 		t.Fatalf("GET /~ada/avatar.jpg: %d %v %v", code, hdr.Get("Content-Type"), err)
 	}
+	// Smaller, for a twt's unfurl.
+	code, hdr, body = p.get("/~ada/avatar?s=128")
+	if img, err := jpeg.Decode(strings.NewReader(body)); code != 200 || hdr.Get("Content-Type") != "image/jpeg" || err != nil || img.Bounds().Dx() != 128 || img.Bounds().Dy() != 128 {
+		t.Errorf("GET /~ada/avatar?s=128: %d %v %v", code, hdr.Get("Content-Type"), err)
+	}
 	if s := ada.session(); s.User.Feed.Avatar != pr.Avatar {
 		t.Errorf("session avatar %q, profile %q", s.User.Feed.Avatar, pr.Avatar)
 	}

@@ -118,11 +118,14 @@ func (s *Server) avatar(w http.ResponseWriter, r *http.Request) {
 }
 
 // square crops an image to its middle square, at most avatarSide wide.
-func square(img image.Image) image.Image {
+func square(img image.Image) image.Image { return squareTo(img, avatarSide) }
+
+// squareTo crops an image to its middle square, no wider than most.
+func squareTo(img image.Image, most int) image.Image {
 	b := img.Bounds()
 	side := min(b.Dx(), b.Dy())
 	crop := image.Rect(0, 0, side, side).Add(b.Min).Add(image.Pt((b.Dx()-side)/2, (b.Dy()-side)/2))
-	out := min(side, avatarSide)
+	out := min(side, most)
 	dst := image.NewRGBA(image.Rect(0, 0, out, out))
 	scaler := draw.Interpolator(draw.CatmullRom)
 	if out == side {
