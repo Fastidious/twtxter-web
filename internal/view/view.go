@@ -27,8 +27,12 @@ type Presenter struct {
 	// Image returns the URL an image in a twt is shown from (the pod's
 	// image proxy).
 	Image func(src string) string
-	// WantPreview asks for a link's preview the pod hasn't fetched yet.
+	// WantPreview asks for a link's preview the pod hasn't fetched yet,
+	// or fetched long enough ago that Stale says it's time again.
 	WantPreview func(url string)
+	// Stale tells whether a link's preview, fetched at fetchedAt (Unix
+	// milliseconds), should be fetched again. Nil: never.
+	Stale func(url string, fetchedAt int64) bool
 	// Media is where the pod's uploads are, <public_url>/media/: images
 	// there get their size.
 	Media string

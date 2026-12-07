@@ -951,3 +951,91 @@ func TestVideoEmbeds(t *testing.T) {
 		t.Errorf("a video's link stays in the body: %+v", short.Body)
 	}
 }
+
+// A card lasts a week: read after that, its page is fetched again, and a
+// changed card replaces it. A page that fails then keeps the card it had.
+func TestPreviewRefresh(t *testing.T) {
+	var mu sync.Mutex
+	title, status := "First title", 200
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if status != 200 {
+			http.Error(w, "down", status)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = fmt.Fprintf(w, `<head><meta property="og:title" content="%s"></head>`, title)
+	}))
+	t.Cleanup(page.Close)
+	set := func(t string, s int) { mu.Lock(); title, status = t, s; mu.Unlock() }
+	p, _, clk, people := syncPod(t)
+	ada := people["ada"]
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go p.s.runPreviews(ctx)
+
+	link := page.URL + "/post"
+	var mine api.Twt
+	ada.do("POST", "/api/twts", api.PostRequest{Text: "Read " + link}, &mine)
+	card := func(want string) {
+		t.Helper()
+		var got api.Twt
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			got = api.Twt{}
+			ada.do("GET", "/api/twts/"+mine.Hash, nil, &got)
+			if len(got.Embeds) == 1 && got.Embeds[0].Link != nil && got.Embeds[0].Link.Title == want {
+				return
+			}
+		}
+		t.Fatalf("card: %+v, want %q", got.Embeds, want)
+	}
+	fetchedAt := func() int64 {
+		pv, _ := p.s.st.Previews(ctx, []string{link})
+		return pv[link].FetchedAt
+	}
+	card("First title")
+
+	// Within the week, a changed page isn't fetched again.
+	set("Second title", 200)
+	clk.add(6 * 24 * time.Hour)
+	first := fetchedAt()
+	card("First title")
+	time.Sleep(100 * time.Millisecond)
+	if fetchedAt() != first {
+		t.Error("fetched again within the week")
+	}
+
+	// After it, it is, and the new card shows.
+	clk.add(2 * 24 * time.Hour)
+	card("Second title")
+
+	// A failure keeps the card, as fetched now.
+	set("", 503)
+	clk.add(8 * 24 * time.Hour)
+	before := fetchedAt()
+	for deadline := time.Now().Add(5 * time.Second); fetchedAt() == before && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		ada.do("GET", "/api/twts/"+mine.Hash, nil, nil)
+	}
+	if fetchedAt() == before {
+		t.Fatal("not fetched again after a week")
+	}
+	card("Second title")
+}
+
+// The pod's own pages last an hour: they change with its admin page.
+func TestPreviewStale(t *testing.T) {
+	p, _, clk, _ := syncPod(t)
+	now := clk.now().UnixMilli()
+	clk.add(2 * time.Hour)
+	if !p.s.previewStale("http://pod.test/", now) || !p.s.previewStale("http://POD.test/~ada", now) {
+		t.Error("the pod's own page, two hours on, should be stale")
+	}
+	if p.s.previewStale("https://example.com/", now) {
+		t.Error("another site's page, two hours on, shouldn't be")
+	}
+	clk.add(7 * 24 * time.Hour)
+	if !p.s.previewStale("https://example.com/", now) {
+		t.Error("another site's page, a week on, should be")
+	}
+}

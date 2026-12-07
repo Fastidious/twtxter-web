@@ -213,8 +213,9 @@ func (p *Presenter) embeds(ctx context.Context, v Viewer, ts []store.Twt, out []
 		return err
 	}
 	for _, u := range urls {
-		if _, ok := previews[u]; !ok && p.WantPreview != nil {
-			p.WantPreview(u)
+		pv, ok := previews[u]
+		if p.WantPreview != nil && (!ok || p.Stale != nil && p.Stale(u, pv.FetchedAt)) {
+			p.WantPreview(u) // the card it has shows meanwhile
 		}
 	}
 	quotes := map[string]api.Twt{}

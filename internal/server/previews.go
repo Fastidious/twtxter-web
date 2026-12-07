@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"errors"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,11 +15,12 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/video"
 )
 
-// Link previews: the pod fetches each page a twt links once, in the
-// background, a couple at a time, and the twt shows its card from then
-// on. Readers never fetch the page themselves; its image goes through the
-// image proxy. A video's card comes from its site's oEmbed endpoint
-// instead, and gives the video its title.
+// Link previews: the pod fetches each page a twt links in the background,
+// a couple at a time, and the twt shows its card from then on; a week
+// later, read again, the page is fetched again (previewStale). Readers
+// never fetch the page themselves; its image goes through the image
+// proxy. A video's card comes from its site's oEmbed endpoint instead,
+// and gives the video its title.
 
 type previews struct {
 	f       *preview.Fetcher
@@ -29,6 +32,24 @@ type previews struct {
 
 // previewWorkers is how many pages the pod fetches at once for previews.
 const previewWorkers = 2
+
+// How long a card lasts before a read of its link fetches the page again:
+// a week for pages elsewhere, an hour for the pod's own, which change
+// with its admin page and its people's profiles.
+const (
+	previewLasts    = 7 * 24 * time.Hour
+	ownPreviewLasts = time.Hour
+)
+
+// previewStale tells whether a link's card, fetched at fetchedAt, is due
+// for fetching again.
+func (s *Server) previewStale(link string, fetchedAt int64) bool {
+	lasts := previewLasts
+	if u, err := url.Parse(link); err == nil && strings.EqualFold(u.Host, s.cfg.Public.Host) {
+		lasts = ownPreviewLasts
+	}
+	return s.now().Sub(time.UnixMilli(fetchedAt)) > lasts
+}
 
 // wantPreview queues a link for its preview, unless it's queued already
 // or the queue is full (it's asked for again next time the twt is read).
@@ -89,13 +110,31 @@ func (s *Server) fetchPreview(ctx context.Context, u string) {
 	} else if err != nil && !errors.Is(err, preview.ErrNotPage) {
 		s.log.Debug("preview", "url", u, "err", err)
 	}
+	had, err := s.st.Previews(ctx, []string{u})
+	if err != nil {
+		s.log.Warn("preview", "err", err)
+		return
+	}
+	old, ok := had[u]
+	if p.Status != "ok" && ok && old.Status == "ok" {
+		// A page that had a card and fails now keeps it till next time:
+		// it may be down for a moment.
+		old.FetchedAt = p.FetchedAt
+		p = old
+	}
 	if err := s.st.PutPreview(ctx, p); err != nil {
 		s.log.Warn("preview", "err", err)
 		return
 	}
-	if p.Status == "ok" {
+	if p.Status == "ok" && (!ok || !sameCard(old, p)) {
 		s.previewArrived(ctx, u)
 	}
+}
+
+// sameCard tells whether two fetches of a page found the same card.
+func sameCard(a, b store.Preview) bool {
+	a.FetchedAt, b.FetchedAt = 0, 0
+	return a == b
 }
 
 // previewArrived shows a new card to those reading now: the twts linking
