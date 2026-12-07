@@ -72,10 +72,10 @@ check("grouped timeline lists conversations", (await articles()) >= 10, `${await
 await b.go(`/search?q=${encodeURIComponent("Deep threads are fun")}`, dark);
 const opened = await click(`${articleWith("Deep threads are fun")}?.querySelector("p")`);
 // The thread opens zoomed into the twt's branch, its size above it.
-const summary = `document.querySelector("main")?.innerText.match(/(\\d+) replies from (\\d+) people/)`;
+const summary = `document.querySelector("main")?.innerText.match(/(\\d+) repl(?:y|ies) · (\\d+) (?:person|people)/)`;
 const inThread = opened && (await until(`location.pathname.startsWith("/t/") && !!${summary}`));
 const sizes = await evaluate(`${summary}?.slice(1).map(Number) ?? []`);
-check("a deep thread opens in the center column", inThread && sizes[0] >= 5 && sizes[1] >= 3, `${sizes[0]} replies from ${sizes[1]} people`);
+check("a deep thread opens in the center column", inThread && sizes[0] >= 5 && sizes[1] >= 3, `${sizes[0]} replies · ${sizes[1]} people`);
 const branch = await evaluate(`["Ah, that explains why my old threads still work", "Deep threads are fun"].every((w) => document.querySelector("main").innerText.includes(w))`);
 check("it shows the branch the twt is on", branch);
 await b.key("Escape");
