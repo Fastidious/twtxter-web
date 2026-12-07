@@ -350,7 +350,12 @@ func (p *Pod) Edit(ctx context.Context, userID int64, hash, body string, hold ti
 	if old, err = p.ownTwt(ctx, o.feed.ID, hash); err != nil {
 		return old, edited, err
 	}
-	text := replyPrefix.FindString(old.Text) + body
+	// The body goes after the addressing as a new reply's does: a quote on
+	// a line of its own, after ", re:" when a mention comes before it.
+	text := body
+	if addr := strings.TrimRight(replyPrefix.FindString(old.Text), " \t"); addr != "" {
+		text = twtxt.JoinAddressing(addr+" ", body)
+	}
 	if old.Held {
 		ff, _, err := p.load(ctx, o)
 		if err != nil {

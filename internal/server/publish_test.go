@@ -310,6 +310,71 @@ func TestPublish(t *testing.T) {
 	}
 }
 
+// A reply mid-conversation quotes what it answers: after ", re:" when it
+// names that twt's author, on the next line alone when the twt is one's own.
+// An edit lays the body out the same way, whether it keeps the quote or not,
+// and so mends a reply that has ", re:" with no mention before it.
+func TestQuotedReply(t *testing.T) {
+	p, _, _, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	adaURL := "http://pod.test/~ada/twtxt.txt"
+	bob.follow(adaURL)
+	ls := string(twtxt.LineSeparator)
+	edit := func(who *browser, hash, text string) api.Twt {
+		t.Helper()
+		var tw api.Twt
+		if code, prob := who.do("PATCH", "/api/twts/"+hash, api.EditRequest{Text: text}, &tw); code != 200 {
+			t.Fatalf("edit %q: %d %v", text, code, prob)
+		}
+		return tw
+	}
+	check := func(what string, got api.Twt, want, snippet string) {
+		t.Helper()
+		if got.Raw != want {
+			t.Errorf("%s reads\n%q, want\n%q", what, got.Raw, want)
+		}
+		quoted := strings.Contains(want, string(twtxt.LineSeparator)+"> ")
+		if (len(got.Body) == 2 && got.Body[0].T == "quote") != quoted || got.Snippet != snippet {
+			t.Errorf("%s shows %+v, snippet %q", what, got.Body, got.Snippet)
+		}
+	}
+
+	root := ada.post(api.PostRequest{Text: "Lunch?"})
+	more := ada.post(api.PostRequest{Text: "Pizza, I think", ReplyTo: root.Hash})
+	for _, c := range []struct {
+		who  *browser
+		addr string // before the body, when it doesn't start with a quote
+		re   string // before the quote
+	}{
+		{bob, "(#" + root.Hash + ") @<ada " + adaURL + "> ", "(#" + root.Hash + ") @<ada " + adaURL + ">, re:" + ls},
+		{ada, "(#" + root.Hash + ") ", "(#" + root.Hash + ")" + ls},
+	} {
+		var pre api.ReplyPrefill
+		c.who.do("GET", "/api/twts/"+more.Hash+"/reply", nil, &pre)
+		if pre.Quote == "" {
+			t.Fatalf("no quote in %+v", pre)
+		}
+		got := c.who.post(api.PostRequest{Text: "Yes!", ReplyTo: more.Hash, Quote: pre.Quote})
+		check("reply", got, c.re+"> Pizza, I think"+ls+ls+"Yes!", "Yes!")
+		// The composer edits the body alone, without the addressing.
+		got = edit(c.who, got.Hash, "> Pizza, I think\n\nYes, pizza!")
+		check("edit keeping the quote", got, c.re+"> Pizza, I think"+ls+ls+"Yes, pizza!", "Yes, pizza!")
+		got = edit(c.who, got.Hash, "Pizza it is")
+		check("edit dropping the quote", got, c.addr+"Pizza it is", "Pizza it is")
+		got = edit(c.who, got.Hash, "> Pizza, I think\n\nYes!")
+		check("edit quoting again", got, c.re+"> Pizza, I think"+ls+ls+"Yes!", "Yes!")
+	}
+
+	// Written before the pod knew better.
+	adaUser, _ := p.st.UserByNick(context.Background(), "ada")
+	old, err := p.s.sync.Post(context.Background(), adaUser.ID, "(#"+root.Hash+"), re:"+ls+"> Pizza, I think"+ls+ls+"Mine", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := edit(ada, old.Hash, "> Pizza, I think\n\nMine")
+	check("mended reply", got, "(#"+root.Hash+")"+ls+"> Pizza, I think"+ls+ls+"Mine", "Mine")
+}
+
 // The admin's publish hook runs after a change, and a timeout kills it
 // whole, with everything it started.
 func TestPublishHook(t *testing.T) {

@@ -494,7 +494,9 @@ export class MockDB {
     const text = [typed, ...(Array.isArray(images) ? images : [])].filter(Boolean).join(LS);
     const quote = (req.quote ?? "").trim().replace(/\r?\n/g, LS);
     const body = quote ? `${quote}${LS}${LS}${text}` : text;
-    const raw = quote ? `${prefix.trimEnd()}, re:${LS}${body}` : `${prefix}${text}`;
+    const head = prefix.trimEnd();
+    // ", re:" only after a mention: a reply to one's own twt has none.
+    const raw = quote ? `${head}${head.endsWith(">") ? ", re:" : ""}${LS}${body}` : `${prefix}${text}`;
     const t = this.write(raw, body, { parent, root, to });
     if (this.settings.holdSeconds > 0) {
       this.holdUntil = Date.now() + this.settings.holdSeconds * 1000;

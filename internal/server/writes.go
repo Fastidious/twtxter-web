@@ -88,7 +88,8 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 		}
 		quote := strings.TrimSpace(strings.ReplaceAll(req.Quote, "\n", lineSep))
 		if quote != "" {
-			text = strings.TrimRight(pre.Prefix, " ") + ", re:" + lineSep + quote + lineSep + lineSep + text
+			// ", re:" only after a mention: a reply to one's own twt has none.
+			text = twtxt.JoinAddressing(pre.Prefix, quote+lineSep+lineSep+text)
 		} else {
 			text = pre.Prefix + text
 		}
