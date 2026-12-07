@@ -259,17 +259,6 @@ func (s *Store) Thread(ctx context.Context, root string, userID int64) ([]Twt, e
 		ORDER BY t.created, t.id`, sql.Named("r", root), sql.Named("u", userID))
 }
 
-// PodTakesPart tells whether someone on the pod, their account open, has
-// a published twt in a conversation: what makes it anyone's to read when
-// the pod is open to readers.
-func (s *Store) PodTakesPart(ctx context.Context, root string) (bool, error) {
-	var ok bool
-	err := s.r.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM twts t JOIN feeds f ON f.id = t.feed_id
-		JOIN users u ON u.id = f.local_user_id
-		WHERE (t.root = :r OR t.hash = :r) AND t.present = 1 AND t.held = 0 AND u.disabled_at IS NULL)`, sql.Named("r", root)).Scan(&ok)
-	return ok, err
-}
-
 // ReplyCounts counts the replies under each twt, all the way down.
 func (s *Store) ReplyCounts(ctx context.Context, hashes []string) (map[string]int, error) {
 	out := map[string]int{}

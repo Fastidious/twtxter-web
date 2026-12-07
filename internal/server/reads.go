@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,8 +17,8 @@ import (
 )
 
 // Those readable are for anyone too when the pod is open to readers
-// (open.go): the pod's own list, the conversations its people take part
-// in, and their feeds.
+// (open.go): the pod's own list, any conversation and twt by its link,
+// and its people's feeds.
 func (s *Server) reads(mux *http.ServeMux) {
 	for _, v := range []string{"timeline", "mentions", "bookmarks"} {
 		mux.HandleFunc("GET /api/"+v, s.authed(s.list(v)))
@@ -288,12 +289,8 @@ func (s *Server) twtOr404(w http.ResponseWriter, r *http.Request, hash string) (
 		}
 	}
 	if err == nil {
-		root := t.Root
-		if root == "" {
-			root = t.Hash
-		}
 		var ok bool
-		if ok, err = s.anyoneMayRead(r, root); err == nil && !ok {
+		if ok, err = s.anyoneMayReadTwt(r, t); err == nil && !ok {
 			err = store.ErrNotFound
 		}
 	}
@@ -354,23 +351,26 @@ func (s *Server) thread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	root := r.PathValue("hash")
-	if t, err := s.st.TwtByHash(ctx, root); err == nil {
+	asked := r.PathValue("hash")
+	root, known := asked, true
+	if t, err := s.st.TwtByHash(ctx, asked); err == nil {
 		root = t.Root
-	} else if !errors.Is(err, store.ErrNotFound) {
+	} else if errors.Is(err, store.ErrNotFound) {
+		known = false
+	} else {
 		s.fail(w, r, err)
-		return
-	}
-	if ok, err := s.anyoneMayRead(r, root); err != nil {
-		s.fail(w, r, err)
-		return
-	} else if !ok {
-		s.problem(w, http.StatusNotFound, "not_found", "No such conversation", "")
 		return
 	}
 	ts, err := s.st.Thread(ctx, root, v.UserID)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	// Signed out, the twt asked for has to be one a reader may see (the
+	// store leaves out the rest); a start the pod hasn't seen opens only
+	// for replies they may.
+	if viewer(r) == nil && !slices.ContainsFunc(ts, func(t store.Twt) bool { return t.Hash == asked }) && (known || len(ts) == 0) {
+		s.problem(w, http.StatusNotFound, "not_found", "No such conversation", "")
 		return
 	}
 	presented, err := s.view.Twts(ctx, v, ts)

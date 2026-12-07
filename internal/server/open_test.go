@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -8,8 +9,8 @@ import (
 )
 
 // With the switch on, anyone reads the pod signed out: what its people
-// write, the conversations they take part in, whole, and their feeds.
-// Nothing else, and nothing held, disabled or written.
+// write, their feeds, and any conversation the pod has by its link,
+// whole. Nothing else, and nothing held, disabled or written.
 func TestOpenReading(t *testing.T) {
 	p, fx, _, people := syncPod(t)
 	ada, bob, carol := people["ada"], people["bob"], people["carol"]
@@ -86,8 +87,7 @@ func TestOpenReading(t *testing.T) {
 		t.Errorf("the pod's conversations leave out the one bob joined")
 	}
 
-	// A conversation someone here takes part in is whole; one nobody here
-	// does isn't the pod's to show.
+	// A conversation someone here takes part in is whole.
 	var th api.Thread
 	code, prob = anon.do("GET", "/api/threads/"+reply.Hash, nil, &th)
 	expect(t, "bob's conversation", code, prob, 200, "")
@@ -103,9 +103,19 @@ func TestOpenReading(t *testing.T) {
 	var one api.Twt
 	code, prob = anon.do("GET", "/api/twts/"+joined.Hash, nil, &one)
 	expect(t, "the remote twt bob answered", code, prob, 200, "")
-	for _, path := range []string{"/api/threads/" + apart.Hash, "/api/twts/" + apart.Hash} {
+	// One nobody here is in opens by its link too, though the pod's list
+	// leaves it out (above); a hash the pod hasn't seen doesn't.
+	th = api.Thread{}
+	code, prob = anon.do("GET", "/api/threads/"+apart.Hash, nil, &th)
+	expect(t, "a conversation nobody here is in", code, prob, 200, "")
+	if !slices.ContainsFunc(th.Nodes, func(n api.ThreadNode) bool { return n.Twt != nil && n.Twt.Hash == apart.Hash }) {
+		t.Errorf("a conversation nobody here is in, signed out, holds %+v", th.Nodes)
+	}
+	code, prob = anon.do("GET", "/api/twts/"+apart.Hash, nil, nil)
+	expect(t, "a twt nobody here answered", code, prob, 200, "")
+	for _, path := range []string{"/api/threads/zzzzzzz", "/api/twts/zzzzzzz"} {
 		code, prob = anon.do("GET", path, nil, nil)
-		expect(t, "a conversation nobody here is in, at "+path, code, prob, 404, "not_found")
+		expect(t, "a hash the pod hasn't seen, at "+path, code, prob, 404, "not_found")
 	}
 
 	// The feeds of the people here; not the ones fetched.
@@ -159,6 +169,7 @@ func TestOpenReading(t *testing.T) {
 
 	// A disabled account's twts and feed are nobody's to read.
 	solo := carol.post(api.PostRequest{Text: "Carol, alone"})
+	aside := carol.post(api.PostRequest{Text: "Carol, aside", ReplyTo: apart.Hash})
 	carolFeed := itoa(carol.session().User.Feed.ID)
 	yes := true
 	if code, prob := ada.do("PATCH", "/api/admin/users/"+itoa(p.userID("carol")), api.AdminUserChange{Disabled: &yes}, nil); code != 200 {
@@ -171,8 +182,15 @@ func TestOpenReading(t *testing.T) {
 			t.Error("the open pod lists a disabled account's twt")
 		}
 	}
-	code, prob = anon.do("GET", "/api/threads/"+solo.Hash, nil, nil)
-	expect(t, "a disabled account's conversation", code, prob, 404, "not_found")
+	for _, path := range []string{"/api/threads/" + solo.Hash, "/api/threads/" + aside.Hash, "/api/twts/" + aside.Hash} {
+		code, prob = anon.do("GET", path, nil, nil)
+		expect(t, "a disabled account's twt at "+path, code, prob, 404, "not_found")
+	}
+	th = api.Thread{}
+	anon.do("GET", "/api/threads/"+apart.Hash, nil, &th)
+	if slices.ContainsFunc(th.Nodes, func(n api.ThreadNode) bool { return n.Twt != nil && n.Twt.Hash == aside.Hash }) {
+		t.Error("a conversation, signed out, shows a disabled account's reply")
+	}
 	code, prob = anon.do("GET", "/api/feeds/"+carolFeed, nil, nil)
 	expect(t, "a disabled account's feed", code, prob, 404, "not_found")
 

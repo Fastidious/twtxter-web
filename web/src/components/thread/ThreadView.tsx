@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Bell, BellOff, ChevronRight, CornerDownRight, Ellipsis, FoldVertical, ListTree, Rows3, ZoomIn } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useTwtState } from "@/api/actions";
+import { ApiError } from "@/api/client";
 import { sessionQuery, threadQuery } from "@/api/queries";
 import { useMuteThread } from "@/api/reading";
 import type { Thread, ThreadNode, Twt } from "@/api/types.gen";
@@ -47,6 +48,20 @@ export function ThreadView({ hash }: { hash: string }) {
     return (
       <div className="flex h-64 items-center justify-center">
         <Spinner />
+      </div>
+    );
+  }
+  if (q.error instanceof ApiError && q.error.problem.status === 404) {
+    // Signed out, a hash the pod hasn't seen, or a twt it doesn't show
+    // readers; trying again won't change that.
+    return (
+      <div className="px-6 py-16 text-center text-muted">
+        <p>
+          The pod has no twt <span className="font-mono text-meta text-faint">#{hash}</span> to show.
+        </p>
+        <Link to="/" className="mt-2 inline-block font-medium text-accent underline-offset-4 hover:underline">
+          Go to the timeline
+        </Link>
       </div>
     );
   }

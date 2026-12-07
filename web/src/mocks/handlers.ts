@@ -108,7 +108,9 @@ export const handlers = [
   }),
   http.get("/api/threads/:hash", async ({ params }) => {
     await wait();
-    return readable(db.thread(String(params.hash)));
+    const th = db.thread(String(params.hash));
+    // Signed out, as the pod: a hash it hasn't seen, with no replies, isn't there.
+    return !signedIn() && isOpen() && th.size === 0 ? problem(404, "not_found", "No such conversation") : readable(th);
   }),
   http.post("/api/twts", async ({ request }) => {
     await wait();

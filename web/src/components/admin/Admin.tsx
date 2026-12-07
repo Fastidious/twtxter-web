@@ -192,7 +192,7 @@ export function OpenReading() {
   return (
     <Field
       label="Anyone can read"
-      hint="Signed out, people can read what everyone here writes, the conversations you take part in (with every reply the pod has seen) and your profiles. They can't write, and see nothing else. Search engines are asked to skip all of it but the profiles and twt pages."
+      hint="Signed out, people can read what everyone here writes and your profiles, and open any conversation by its link (with every reply the pod has seen). They can't write, and see nothing else. Search engines are asked to skip all of it but the profiles and twt pages."
     >
       <Switch checked={on} disabled={!pod || m.isPending} onChange={(v) => m.mutate(v)} label="Anyone can read the pod signed out" />
     </Field>

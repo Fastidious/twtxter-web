@@ -7,8 +7,8 @@ import type { Session } from "@/api/types.gen";
 /**
  * A reader: signed out, on a pod open to readers (the admin page's
  * switch). The app is theirs to read, in the same frame, without its
- * actions: the pod's timeline, the conversations its people take part
- * in, and the pages of the people here.
+ * actions: the pod's timeline, any conversation by its link, and the
+ * pages of the people here.
  */
 export const isReader = (s: Session | undefined) => !!s && !s.user && !!s.pod.openReading;
 

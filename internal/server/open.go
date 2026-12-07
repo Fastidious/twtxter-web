@@ -11,10 +11,11 @@ import (
 )
 
 // Open reading: with the switch on (the admin page's), anyone may read
-// the pod signed out. Its timeline is what the people here write; the
-// conversations they take part in are whole, replies from elsewhere
-// included; their feeds' pages too. Everything else, and every write,
-// still needs signing in.
+// the pod signed out. Its timeline is what the people here write; their
+// feeds' pages too. Any conversation the pod has opens by its link,
+// whole, so a twt's copied link works for anyone; but only those of the
+// people here are listed. Everything else, and every write, still needs
+// signing in.
 
 // openReadingKey holds the switch in pod_kv: "1" is on.
 const openReadingKey = "open_reading"
@@ -49,13 +50,21 @@ func (s *Server) readable(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// anyoneMayRead tells whether a signed-out reader may see a conversation:
-// someone on the pod takes part in it. Signed in, they may.
-func (s *Server) anyoneMayRead(r *http.Request, root string) (bool, error) {
+// anyoneMayReadTwt tells whether a signed-out reader may see a twt the
+// pod has, alone or in its conversation: any but a disabled account's.
+// Signed in, they may.
+func (s *Server) anyoneMayReadTwt(r *http.Request, t store.Twt) (bool, error) {
 	if viewer(r) != nil {
 		return true, nil
 	}
-	return s.st.PodTakesPart(r.Context(), root)
+	f, err := s.st.FeedByID(r.Context(), t.FeedID)
+	if err != nil {
+		return false, err
+	}
+	if f.LocalUserID == 0 {
+		return true, nil
+	}
+	return s.anyoneMaySee(r, f)
 }
 
 // anyoneMaySee tells whether a signed-out reader may see a feed's page:
