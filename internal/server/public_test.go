@@ -75,10 +75,10 @@ func TestPublicPages(t *testing.T) {
 	if code != 200 || m["og:type"] != "article" || m["og:title"] != "ada (@ada@pod.test)" {
 		t.Fatalf("twt page: %d %v\n%s", code, m, body)
 	}
-	if want := `Dawn at the "lake" <3 & more`; m["og:description"] != want {
+	if want := `Dawn at the “lake” <3 & more`; m["og:description"] != want {
 		t.Errorf("og:description %q", m["og:description"])
 	}
-	if strings.Contains(body, `"lake" <3`) {
+	if strings.Contains(body, `<3 & more`) {
 		t.Error("the twt's text is in the page unescaped")
 	}
 	name := strings.TrimPrefix(up.URL, "http://pod.test/media/")

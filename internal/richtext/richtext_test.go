@@ -72,10 +72,10 @@ func TestReplyThatIsAnAside(t *testing.T) {
 		"(#g7lub3ym4e2p) @<lyse https://lyse.example/twtxt.txt> (I've been a bit quiet lately. 😅)",
 	} {
 		body := Body(raw, testResolver{})
-		if len(body) != 1 || len(body[0].C) != 1 || body[0].C[0].V != "(I've been a bit quiet lately. 😅)" {
+		if len(body) != 1 || len(body[0].C) != 1 || body[0].C[0].V != "(I’ve been a bit quiet lately. 😅)" {
 			t.Errorf("%q: body = %s", raw, js(t, body))
 		}
-		if s := Snippet(raw, nil); s != "(I've been a bit quiet lately. 😅)" {
+		if s := Snippet(raw, nil); s != "(I’ve been a bit quiet lately. 😅)" {
 			t.Errorf("%q: snippet = %q", raw, s)
 		}
 	}

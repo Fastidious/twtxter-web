@@ -23,10 +23,11 @@ type Resolver interface {
 	Image(src string) string
 }
 
-// Build turns tokens into blocks. It never returns nil: the client maps
+// Build turns tokens into blocks, their words set in typographic
+// punctuation (see smarten). It never returns nil: the client maps
 // over a twt's body, and JSON has null for a nil slice.
 func Build(toks []twtxt.Token, r Resolver) []api.Block {
-	if b := blocks(splitLines(toks), r); b != nil {
+	if b := blocks(splitLines(smarten(toks)), r); b != nil {
 		return b
 	}
 	return []api.Block{}
@@ -57,7 +58,7 @@ func Snippet(raw string, nickFor func(twtxt.Mention) string) string {
 			keep = append(keep, t)
 		}
 	}
-	return twtxt.PlainText(keep, nickFor)
+	return twtxt.PlainText(smarten(keep), nickFor)
 }
 
 // shield goes in front of a body that ParseText would otherwise search for a
