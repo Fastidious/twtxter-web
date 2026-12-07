@@ -139,11 +139,13 @@ func PreviewURL(link string) bool {
 }
 
 // links are the links of a twt's text, mentions and images left out, bare
-// links to images too: those show as the image.
+// links to images too: those show as the image. Links on quoted lines are
+// left out as well: a reply quoting its parent would otherwise show the
+// parent's card in place of its own.
 func links(text string) []string {
 	var out []string
 	for _, tok := range twtxt.ParseText(text).Tokens {
-		if tok.Kind == twtxt.KLink && tok.URL != "" && !richtext.BareImage(tok) {
+		if tok.Kind == twtxt.KLink && tok.URL != "" && !tok.Quote && !richtext.BareImage(tok) {
 			out = append(out, tok.URL)
 		}
 	}
