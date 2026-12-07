@@ -860,6 +860,15 @@ func TestEmbeds(t *testing.T) {
 	if len(got.Embeds) != 1 || got.Embeds[0].Kind != "twt" || got.Embeds[0].Twt.Hash != mine.Hash || len(got.Embeds[0].Twt.Embeds) != 0 {
 		t.Errorf("quote embeds: %+v", got.Embeds)
 	}
+	// Or by its conversation's link here, what Copy link gives for a twt
+	// from elsewhere.
+	var byConv api.Twt
+	bob.do("POST", "/api/twts", api.PostRequest{Text: "Same → http://pod.test/t/" + mine.Hash}, &byConv)
+	got = api.Twt{}
+	ada.do("GET", "/api/twts/"+byConv.Hash, nil, &got)
+	if len(got.Embeds) != 1 || got.Embeds[0].Kind != "twt" || got.Embeds[0].Twt.Hash != mine.Hash {
+		t.Errorf("conversation-link quote embeds: %+v", got.Embeds)
+	}
 	// A feed link, or a page without a card, gets none.
 	var plain api.Twt
 	ada.do("POST", "/api/twts", api.PostRequest{Text: "Follow " + page.URL + "/twtxt.txt"}, &plain)

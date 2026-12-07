@@ -90,6 +90,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	}
 	s.view = view.New(st, s.imageURL)
 	s.view.Media = cfg.PublicURL + "/media/"
+	s.view.Host = cfg.Public.Host
 	s.view.WantPreview = s.wantPreview
 
 	// Every outgoing connection, to feeds and images alike, stays on the

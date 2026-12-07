@@ -116,8 +116,14 @@ func (v Viewer) dim(t store.Twt) bool {
 // /twt/<hash>.
 var permalinkPath = regexp.MustCompile(`^/(?:~[^/]+|twt)/([a-z2-7]{7}|[a-z2-7]{12})/?$`)
 
+// convPath is a conversation here, opened at one of its twts: the link
+// Copy link gives for a twt from elsewhere.
+var convPath = regexp.MustCompile(`^/t/([a-z2-7]{7}|[a-z2-7]{12})/?$`)
+
 // QuotedHash is the hash a link to a twt's permalink names, if it is one.
-func QuotedHash(link string) string {
+// host is the pod's own: its /t/<hash> links count, while on another site
+// such a path may be anything (a forum's topic, say).
+func QuotedHash(link, host string) string {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return ""
@@ -125,17 +131,22 @@ func QuotedHash(link string) string {
 	if m := permalinkPath.FindStringSubmatch(u.Path); m != nil {
 		return m[1]
 	}
+	if host != "" && strings.EqualFold(u.Host, host) {
+		if m := convPath.FindStringSubmatch(u.Path); m != nil {
+			return m[1]
+		}
+	}
 	return ""
 }
 
 // PreviewURL says whether a link gets a preview card: http(s) links to
-// pages, not to twts and not to feeds.
-func PreviewURL(link string) bool {
+// pages, not to twts and not to feeds. host is the pod's own.
+func PreviewURL(link, host string) bool {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return false
 	}
-	return QuotedHash(link) == "" && !strings.HasSuffix(strings.ToLower(u.Path), ".txt")
+	return QuotedHash(link, host) == "" && !strings.HasSuffix(strings.ToLower(u.Path), ".txt")
 }
 
 // links are the links of a twt's text, mentions and images left out, bare
@@ -160,10 +171,10 @@ type embedPlan struct {
 	link, quote string
 }
 
-func planEmbeds(text string) embedPlan {
+func planEmbeds(text, host string) embedPlan {
 	var p embedPlan
 	for _, l := range links(text) {
-		if h := QuotedHash(l); h != "" {
+		if h := QuotedHash(l, host); h != "" {
 			if p.quote == "" {
 				p.quote = h
 			}
@@ -171,7 +182,7 @@ func planEmbeds(text string) embedPlan {
 			if p.video == "" {
 				p.video, p.vid = l, v
 			}
-		} else if p.link == "" && PreviewURL(l) {
+		} else if p.link == "" && PreviewURL(l, host) {
 			p.link = l
 		}
 	}
@@ -187,7 +198,7 @@ func (p *Presenter) embeds(ctx context.Context, v Viewer, ts []store.Twt, out []
 	var urls []string
 	quoted := map[string]bool{}
 	for i, t := range ts {
-		plans[i] = planEmbeds(t.Text)
+		plans[i] = planEmbeds(t.Text, p.Host)
 		for _, u := range []string{plans[i].video, plans[i].link} {
 			if u != "" {
 				urls = append(urls, u)

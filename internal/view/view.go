@@ -32,6 +32,9 @@ type Presenter struct {
 	// Media is where the pod's uploads are, <public_url>/media/: images
 	// there get their size.
 	Media string
+	// Host is the pod's own, its public URL's: a link to one of its
+	// conversations (/t/<hash>) quotes that twt.
+	Host string
 
 	mu    sync.Mutex
 	names *names
