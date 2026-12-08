@@ -13,6 +13,8 @@ import (
 	"image/png"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -259,4 +261,61 @@ func (ms *misses) put(key string, m miss, now time.Time) {
 		}
 	}
 	ms.m[key] = m
+}
+
+// imageKeep is how long a cached image stays without being asked for. The
+// cache dates a file when it fetches the image and when, a day or more
+// later, its server says it hasn't changed, so an image people still see
+// keeps a recent date.
+const imageKeep = 60 * 24 * time.Hour
+
+// pruneImages deletes, every day, the cached images older than imageKeep.
+func (s *Server) pruneImages(ctx context.Context) {
+	t := time.NewTicker(24 * time.Hour)
+	defer t.Stop()
+	for {
+		s.pruneImagesOnce()
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (s *Server) pruneImagesOnce() {
+	entries, err := os.ReadDir(s.images.Dir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			s.log.Warn("image cache", "err", err)
+		}
+		return
+	}
+	cutoff := s.now().Add(-imageKeep)
+	pruned := 0
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || info.ModTime().After(cutoff) {
+			continue
+		}
+		path := filepath.Join(s.images.Dir, e.Name())
+		if base, ok := strings.CutSuffix(path, ".v"); ok {
+			// An image's validators go with it; they keep their old date
+			// when its server says it hasn't changed.
+			if _, err := os.Stat(base); !errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+		}
+		if err := os.Remove(path); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				s.log.Warn("image cache", "err", err)
+			}
+			continue
+		}
+		_ = os.Remove(path + ".v")
+		pruned++
+	}
+	if pruned > 0 {
+		s.log.Info("image cache pruned", "files", pruned)
+	}
 }

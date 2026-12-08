@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -121,5 +124,46 @@ func TestMissesBounded(t *testing.T) {
 	}
 	if _, ok := ms.get("k0", now); ok {
 		t.Error("an expired miss was still answered")
+	}
+}
+
+// Cached images nobody asked for in 60 days are deleted with their
+// validators; recent ones stay, and so do the validators of an image its
+// server lately said was unchanged, which keep their first date.
+func TestPruneImages(t *testing.T) {
+	p := newPod(t, t.TempDir())
+	clk := &clock{t: time.Now().Truncate(time.Second)}
+	p.s.now = clk.now
+	dir := p.s.images.Dir
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, age time.Duration) {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		when := clk.now().Add(-age)
+		if err := os.Chtimes(path, when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const day = 24 * time.Hour
+	write("old", 61*day)
+	write("old.v", 61*day)
+	write("seen", 3*day)
+	write("seen.v", 90*day)
+	write("orphan.v", 61*day)
+	write(".tmp-123", 61*day)
+	write("young", 59*day)
+
+	p.s.pruneImagesOnce()
+	var left []string
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if got, want := strings.Join(left, " "), "seen seen.v young"; got != want {
+		t.Errorf("left %q, want %q", got, want)
 	}
 }

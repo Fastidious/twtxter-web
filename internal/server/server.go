@@ -159,6 +159,7 @@ func (s *Server) Prepare(ctx context.Context) error {
 func (s *Server) Run(ctx context.Context) {
 	go s.runPreviews(ctx)
 	go s.sweepUploads(ctx)
+	go s.pruneImages(ctx)
 	s.sync.Run(ctx)
 }
 
