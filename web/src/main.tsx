@@ -51,6 +51,17 @@ const queryClient = new QueryClient({
 
 const router = createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", scrollRestoration: true });
 
+// The pod titles a twt's or a person's page for link previews, in place of
+// index.html's title. That title is the page's the app first settles on
+// (after a redirect such as /~nick/hash to /t/hash, when signed in): going
+// elsewhere, the tab says the app's name again, and coming back, the page's.
+const appTitle = "twtxter"; // index.html's
+let first: { path: string; title: string } | undefined;
+router.subscribe("onResolved", ({ toLocation }) => {
+  first ??= { path: toLocation.pathname, title: document.title };
+  document.title = toLocation.pathname === first.path ? first.title : appTitle;
+});
+
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
