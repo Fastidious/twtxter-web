@@ -27,8 +27,9 @@ import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } fr
 // Geometry, in px. The rail for level k runs through the center of the
 // avatars at depth k.
 // Tree geometry. The gutter (--pad, the column's --gutter), the indent
-// per level (--ind) and the rails' width (--rail) are CSS variables; the
-// indent is smaller on phones so four levels still fit in 320px.
+// per level (--ind) and the rails' width (--rail, set for the screen by
+// lib/rails.ts) are CSS variables; the indent is smaller on phones so four
+// levels still fit in 320px.
 const AV = 32;
 const TOP = 12;
 const CY = TOP + AV / 2;
@@ -202,7 +203,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   return (
     <div
       className={cn(
-        "flex min-h-full flex-1 flex-col [--ind:24px] [--pad:var(--gutter)] [--rail:1.5px] md:[--ind:28px]",
+        "flex min-h-full flex-1 flex-col [--ind:24px] [--pad:var(--gutter)] md:[--ind:28px]",
         // How much is pinned above the replies, so a reply scrolled to clears it.
         crumbs.length > 0 && !flat ? "[--pinned:100px]" : "[--pinned:56px]",
       )}

@@ -63,6 +63,8 @@
     -webkit-text-size-adjust: 100%;
     /* The scrollbar's room is always kept, so pages never shift sideways. */
     scrollbar-gutter: stable;
+    /* A conversation's rails: lib/rails.ts sets them in whole device pixels. */
+    --rail: 1.5px;
     /* Touch screens: no bounce past the top or the bottom, nor the
        browser's own pull to refresh; the app's (PullToRefresh) replaces it. */
     @media (pointer: coarse) {
@@ -218,9 +220,10 @@
     transform-origin: top;
     transition: background-color 160ms;
   }
-  /* The bend into a reply. A border's width is rounded (in Chrome, to
-     whole pixels), so the bend is drawn at twice the size with twice the
-     border, then halved: any width in half pixels comes out exact. */
+  /* The bend into a reply. --rail is whole device pixels, so its border
+     comes out as wide as a straight rail. A border's width is rounded down
+     to device pixels: the hair more keeps 2/1.5 × 1.5 from landing at
+     1.999 and losing a pixel. */
   .rail-elbow {
     position: absolute;
     z-index: 1;
@@ -234,13 +237,11 @@
     position: absolute;
     top: 0;
     left: 0;
-    width: 200%;
-    height: 200%;
-    border-left: calc(2 * var(--rail)) solid;
-    border-bottom: calc(2 * var(--rail)) solid;
-    border-bottom-left-radius: 24px;
-    transform: scale(0.5);
-    transform-origin: 0 0;
+    width: 100%;
+    height: 100%;
+    border-left: calc(var(--rail) + 0.01px) solid;
+    border-bottom: calc(var(--rail) + 0.01px) solid;
+    border-bottom-left-radius: 12px;
   }
   .branch-hot .rail,
   .branch-hot.rail {

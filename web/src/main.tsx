@@ -7,6 +7,7 @@ import { signedOut } from "./api/account";
 import { ApiError } from "./api/client";
 import type { Session } from "./api/types.gen";
 import { bootLook } from "./lib/prefs";
+import { trackRailWidth } from "./lib/rails";
 import { startWorker } from "./lib/worker";
 import { routeTree } from "./routeTree.gen";
 import "sonner/dist/styles.css";
@@ -62,6 +63,7 @@ async function start() {
   const nonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content;
   if (nonce) setNonce(nonce);
   bootLook();
+  trackRailWidth();
   if (import.meta.env.VITE_MOCK === "1") {
     const { startMocks } = await import("./mocks/start");
     await startMocks();
