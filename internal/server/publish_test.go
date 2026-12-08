@@ -190,12 +190,14 @@ func TestPublish(t *testing.T) {
 	}
 
 	// Edits keep the reply's addressing, and change the hash: readers hear
-	// the old one is gone.
+	// the old one is gone. The composer shows mentions as @nick and sends
+	// their feeds back as picked, as when posting.
 	var edited api.Twt
-	if code, prob := bob.do("PATCH", "/api/twts/"+reply.Hash, api.EditRequest{Text: "Hi ada, welcome!"}, &edited); code != 200 {
+	zed := api.EditRequest{Text: "Hi ada, welcome! Ask @zed too.", Picked: map[string]string{"zed": "https://zed.example/twtxt.txt"}}
+	if code, prob := bob.do("PATCH", "/api/twts/"+reply.Hash, zed, &edited); code != 200 {
 		t.Fatalf("edit: %d %v", code, prob)
 	}
-	if edited.Hash == reply.Hash || edited.Parent != hello.Hash || !strings.HasSuffix(edited.Raw, "Hi ada, welcome!") {
+	if edited.Hash == reply.Hash || edited.Parent != hello.Hash || !strings.HasSuffix(edited.Raw, "Hi ada, welcome! Ask @<zed https://zed.example/twtxt.txt> too.") {
 		t.Errorf("edited: %+v", edited)
 	}
 	if _, ok := waitFor(adaEvents, time.Second, func(e events.Event) bool {

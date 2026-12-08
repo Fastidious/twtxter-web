@@ -510,10 +510,10 @@ export class MockDB {
     return this.present(t);
   }
 
-  edit(hash: string, text: string): Twt | undefined {
+  edit(hash: string, text: string, picked?: Record<string, string>): Twt | undefined {
     const t = this.twts.get(hash);
     if (!t?.state.own) return undefined;
-    const body = this.expandMentions(text).replace(/\r?\n/g, LS);
+    const body = this.expandMentions(text, picked).replace(/\r?\n/g, LS);
     const prefix = t.raw.slice(0, t.raw.length - (t.raw.split(") ").at(-1)?.length ?? 0));
     t.raw = t.parent ? prefix + body : body;
     t.body = this.sized(toBlocks(body, this.resolve));

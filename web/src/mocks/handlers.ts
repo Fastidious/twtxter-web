@@ -138,8 +138,8 @@ export const handlers = [
     return new HttpResponse(u.blob, { headers: { "Content-Type": u.blob.type, "Cache-Control": "public, max-age=31536000, immutable" } });
   }),
   http.patch("/api/twts/:hash", async ({ params, request }) => {
-    const { text } = (await request.json()) as EditRequest;
-    const t = db.edit(String(params.hash), text);
+    const { text, picked } = (await request.json()) as EditRequest;
+    const t = db.edit(String(params.hash), text, picked);
     return t ? HttpResponse.json(t) : notFound();
   }),
   http.delete("/api/twts/:hash", ({ params }) => (db.remove(String(params.hash)) ? new HttpResponse(null, { status: 204 }) : notFound())),

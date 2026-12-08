@@ -974,6 +974,11 @@ export const MaxImageAltRunes = 1000;
  */
 export interface EditRequest {
   text: string;
+  /**
+   * Picked is as in PostRequest. The composer shows the twt's mentions as
+   * @nick and sends their feed URLs here, so each comes back as it was.
+   */
+  picked?: { [key: string]: string};
 }
 /**
  * FollowRequest follows a feed by URL.

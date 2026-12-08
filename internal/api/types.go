@@ -492,6 +492,9 @@ const (
 // EditRequest replaces the text of one of the viewer's twts.
 type EditRequest struct {
 	Text string `json:"text"`
+	// Picked is as in PostRequest. The composer shows the twt's mentions as
+	// @nick and sends their feed URLs here, so each comes back as it was.
+	Picked map[string]string `json:"picked,omitempty"`
 }
 
 // FollowRequest follows a feed by URL.

@@ -8,6 +8,7 @@ import type { FeedRef, Twt } from "@/api/types.gen";
 import { IMAGE_TYPES, MaxImagesPerTwt } from "@/lib/attach";
 import { cn } from "@/lib/cn";
 import { loadEmoji, type Match, searchEmoji } from "@/lib/emoji/search";
+import { collapseMentions } from "@/lib/mentions";
 import { usePrefs } from "@/lib/prefs";
 import { type ComposeTarget, useFullScreenDialogs, useUI, useVisibleViewport } from "@/lib/ui";
 import { Author } from "../twt/Author";
@@ -19,14 +20,17 @@ import { AttachmentList, imageFiles, useAttachments, useFileDrag } from "./Attac
 
 const LS = "\u2028";
 
-/** The text of a twt as its author wrote it, without the reply addressing. */
-export function editableText(t: Twt): string {
+/**
+ * The text of a twt as its author wrote it, without the reply addressing,
+ * and its mentions as @nick, with their feeds to send back as picked.
+ */
+export function editableText(t: Twt): { text: string; picked: Record<string, string> } {
   let s = t.raw;
   s = s.replace(/^\(#[a-z0-9]+\)\s*/i, "");
   while (/^@<[^>]+>\s*/.test(s)) s = s.replace(/^@<[^>]+>\s*/, "");
   // A quote's ", re:" is addressing too: the pod writes it back when needed.
   s = s.replace(/^, re:[ \t]*\u2028/, "");
-  return s.replaceAll(LS, "\n");
+  return collapseMentions(s.replaceAll(LS, "\n"));
 }
 
 /** The composer, in a dialog: new twts, replies (r), sub-threads (R) and edits. */
@@ -69,12 +73,12 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
   const prefill = useQuery({ ...replyPrefillQuery(replyTo?.hash ?? "", branch), enabled: !!replyTo });
 
   const draftKey = `twtxter.draft.${key(target)}`;
-  const [text, setText] = useState(() => {
-    if (target.kind === "edit") return editableText(target.twt);
-    return sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? (target.text ?? "") : "");
-  });
+  const [editing] = useState(() => (target.kind === "edit" ? editableText(target.twt) : undefined));
+  const [text, setText] = useState(
+    () => editing?.text ?? sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? (target.text ?? "") : ""),
+  );
   const [keepQuote, setKeepQuote] = useState(true);
-  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<Record<string, string>>(() => editing?.picked ?? {});
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   // Escape closes the suggestions, not the composer. The dialog listens on
   // the document while capturing, so this listens on the window, before it.
@@ -167,7 +171,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
     if (blocked) return;
     if (target.kind === "edit") {
       edit.mutate(
-        { hash: target.twt.hash, text },
+        { hash: target.twt.hash, text, picked },
         {
           onSuccess: () => {
             toast("Saved");

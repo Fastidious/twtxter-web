@@ -143,7 +143,7 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	body, err := s.view.ExpandMentions(ctx, v, req.Text, nil)
+	body, err := s.view.ExpandMentions(ctx, v, req.Text, req.Picked)
 	if err != nil {
 		s.fail(w, r, err)
 		return

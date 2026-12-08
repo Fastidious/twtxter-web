@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useFollowEdit } from "@/lib/ui";
 import { ApiError, api } from "./client";
 import { type ListView, patchTwtEverywhere, refreshReleased } from "./queries";
-import type { Counts, FeedRef, FollowRequest, PostRequest, Twt } from "./types.gen";
+import type { Counts, EditRequest, FeedRef, FollowRequest, PostRequest, Twt } from "./types.gen";
 
 const failed = (what: string) => (err: unknown) => {
   toast.error(err instanceof ApiError ? err.message : `Couldn't ${what}. Check your connection and try again.`);
@@ -67,7 +67,7 @@ export function useEditTwt() {
   const qc = useQueryClient();
   const followEdit = useFollowEdit();
   return useMutation({
-    mutationFn: ({ hash, text }: { hash: string; text: string }) => api<Twt>(`/api/twts/${hash}`, { method: "PATCH", json: { text } }),
+    mutationFn: ({ hash, ...req }: EditRequest & { hash: string }) => api<Twt>(`/api/twts/${hash}`, { method: "PATCH", json: req }),
     // The edited twt has a new hash: it takes the old one's place.
     onSuccess: (t, { hash }) => {
       patchTwtEverywhere(qc, hash, () => t);
