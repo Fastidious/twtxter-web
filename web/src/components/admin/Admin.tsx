@@ -71,7 +71,7 @@ function List({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <p className="max-w-[64ch] text-small text-muted">{children}</p>;
+  return <p className="text-small text-muted">{children}</p>;
 }
 
 /** Loading, or failed to: the same height as a line of the list. */
@@ -249,7 +249,7 @@ export function OpenReading() {
   return (
     <Field
       label="Anyone can read"
-      hint="Signed out, people can read what everyone here writes, the conversations you take part in (with every reply the pod has seen) and your profiles, and open any other conversation by its link. They can't write, and see nothing else. Search engines are asked to skip all of it but the profiles and twt pages."
+      hint="Signed out, people can read the pod's twts, conversations and profiles. Search engines are asked to index only profiles and twt pages."
     >
       <Switch checked={on} disabled={!pod || m.isPending} onChange={(v) => m.mutate(v)} label="Anyone can read the pod signed out" />
     </Field>
