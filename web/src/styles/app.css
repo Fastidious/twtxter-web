@@ -65,6 +65,9 @@
     scrollbar-gutter: stable;
     /* A conversation's rails: lib/rails.ts sets them in whole device pixels. */
     --rail: 1.5px;
+    /* What to keep clear of at the screen's foot (a home indicator, a
+       button bar); lib/safeArea.ts makes it none on Firefox for Android. */
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
     /* Touch screens: no bounce past the top or the bottom, nor the
        browser's own pull to refresh; the app's (PullToRefresh) replaces it. */
     @media (pointer: coarse) {

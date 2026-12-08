@@ -340,7 +340,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
         className={cn(
           "flex shrink-0 items-center gap-3 border-t border-line px-4 py-3",
           // Clear of the home indicator, unless the keyboard covers it.
-          !keyboard && "max-sm:pb-[max(12px,env(safe-area-inset-bottom))]",
+          !keyboard && "max-sm:pb-[max(12px,var(--safe-bottom))]",
         )}
       >
         {canAttach && (

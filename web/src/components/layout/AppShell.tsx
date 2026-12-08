@@ -88,7 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <main
               id="content"
               tabIndex={-1}
-              className="relative w-full outline-none min-w-0 border-line pb-[calc(5rem+env(safe-area-inset-bottom))] [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
+              className="relative w-full outline-none min-w-0 border-line pb-[calc(5rem+var(--safe-bottom))] [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
             >
               {mobile && !page && <MobileHeader />}
               {children}
@@ -160,14 +160,14 @@ function BottomTabs() {
           type="button"
           aria-label="New twt"
           onClick={() => ui.openCompose({ kind: "new" })}
-          className="fixed right-4 bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center rounded-[16px] bg-accent text-on-accent shadow-pop active:brightness-95"
+          className="fixed right-4 bottom-[calc(72px+var(--safe-bottom))] z-30 flex size-14 items-center justify-center rounded-[16px] bg-accent text-on-accent shadow-pop active:brightness-95"
         >
           <PenLine className="size-6" strokeWidth={2} />
         </button>
       )}
       <nav
         aria-label="Views"
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-[color-mix(in_oklab,var(--tx-canvas)_92%,transparent)] pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-[color-mix(in_oklab,var(--tx-canvas)_92%,transparent)] pb-[var(--safe-bottom)] backdrop-blur-md"
       >
         {tabs.map((t) => {
           const on = t.to === "/" ? path === "/" : path.startsWith(t.to);

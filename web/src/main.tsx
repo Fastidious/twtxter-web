@@ -8,6 +8,7 @@ import { ApiError } from "./api/client";
 import type { Session } from "./api/types.gen";
 import { bootLook } from "./lib/prefs";
 import { trackRailWidth } from "./lib/rails";
+import { bootSafeArea } from "./lib/safeArea";
 import { startWorker } from "./lib/worker";
 import { routeTree } from "./routeTree.gen";
 import "sonner/dist/styles.css";
@@ -75,6 +76,7 @@ async function start() {
   if (nonce) setNonce(nonce);
   bootLook();
   trackRailWidth();
+  bootSafeArea();
   if (import.meta.env.VITE_MOCK === "1") {
     const { startMocks } = await import("./mocks/start");
     await startMocks();

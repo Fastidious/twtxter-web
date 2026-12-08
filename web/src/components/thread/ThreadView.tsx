@@ -291,7 +291,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
             // Phones: docked on the tabs. Fixed like them, because iOS Safari
             // places sticky and fixed against different viewports while its
             // toolbar floats, leaving a gap between the two.
-            "max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(57px+env(safe-area-inset-bottom))] max-md:z-30",
+            "max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(57px+var(--safe-bottom))] max-md:z-30",
           )}
         >
           <button

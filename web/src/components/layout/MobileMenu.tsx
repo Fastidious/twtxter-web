@@ -40,7 +40,7 @@ export function MobileMenu() {
         <D.Overlay className="sheet-overlay fixed inset-0 z-40 bg-[color-mix(in_oklab,var(--tx-canvas)_70%,transparent)] backdrop-blur-[2px]" />
         <D.Content
           aria-describedby={undefined}
-          className="sheet fixed inset-y-0 left-0 z-50 flex w-[min(300px,84vw)] flex-col overflow-y-auto overscroll-contain border-r border-line-strong bg-surface pt-[env(safe-area-inset-top)] pb-[max(12px,env(safe-area-inset-bottom))] shadow-pop outline-none"
+          className="sheet fixed inset-y-0 left-0 z-50 flex w-[min(300px,84vw)] flex-col overflow-y-auto overscroll-contain border-r border-line-strong bg-surface pt-[env(safe-area-inset-top)] pb-[max(12px,var(--safe-bottom))] shadow-pop outline-none"
         >
           <D.Title className="sr-only">Menu</D.Title>
           {me && (
