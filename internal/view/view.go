@@ -411,7 +411,7 @@ func (p *Presenter) Prefill(ctx context.Context, v Viewer, t store.Twt, branch b
 		out.Prefix += "@<" + p.ref(n, v, f).Nick + " " + f.URL + "> "
 	}
 	if !branch && subj != nil && subj.Hash != "" && subj.Hash != t.Hash {
-		if lines := twtxt.QuoteLines(t.Text, 2, 120); len(lines) > 0 {
+		if lines := richtext.QuoteLines(t.Text, 2, 120); len(lines) > 0 {
 			out.Quote = "> " + strings.Join(lines, "\n> ") + "\n\n"
 		}
 	}

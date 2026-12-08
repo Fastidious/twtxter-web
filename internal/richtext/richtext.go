@@ -51,14 +51,59 @@ func Body(raw string, r Resolver) []api.Block {
 
 // Snippet is one line of plain text for lists: the twt without its
 // addressing and without quoted lines, so a reply shows its own words.
+// A bare link to an image reads as an image, as the twt shows it.
 func Snippet(raw string, nickFor func(twtxt.Mention) string) string {
 	var keep []twtxt.Token
 	for _, t := range bodyTokens(raw) {
-		if !t.Quote {
-			keep = append(keep, t)
+		if t.Quote {
+			continue
 		}
+		if BareImage(t) {
+			t = twtxt.Token{Kind: twtxt.KImage, URL: t.URL}
+		}
+		keep = append(keep, t)
 	}
 	return twtxt.PlainText(smarten(keep), nickFor)
+}
+
+// QuoteLines is twtxt.QuoteLines as the pod shows twts: a bare link to an
+// image is quoted as the image it shows as, "[image]", not as its URL.
+func QuoteLines(raw string, maxLines, maxChars int) []string {
+	return twtxt.QuoteLines(imagesWritten(raw), maxLines, maxChars)
+}
+
+// imagesWritten writes each bare link to an image in raw (outside quoted
+// lines) as ![](url). Tokens don't say where in raw they came from, so
+// each place the URL is written, with or without <>, is tried in turn
+// and kept only if raw then parses as before but for that link, now an
+// image: the URL of a [text](url) link, a mention, a code span or a
+// longer URL is left as it is.
+func imagesWritten(raw string) string {
+	toks := twtxt.ParseText(raw).Tokens
+	for i, t := range toks {
+		if t.Quote || !BareImage(t) {
+			continue
+		}
+		want := slices.Clone(toks)
+		want[i] = twtxt.Token{Kind: twtxt.KImage, URL: t.URL}
+		for at := 0; ; {
+			j := strings.Index(raw[at:], t.URL)
+			if j < 0 {
+				break
+			}
+			from, to := at+j, at+j+len(t.URL)
+			if from > 0 && raw[from-1] == '<' && to < len(raw) && raw[to] == '>' {
+				from, to = from-1, to+1
+			}
+			next := raw[:from] + "![](" + t.URL + ")" + raw[to:]
+			if slices.Equal(twtxt.ParseText(next).Tokens, want) {
+				raw, toks = next, want
+				break
+			}
+			at += j + 1
+		}
+	}
+	return raw
 }
 
 // shield goes in front of a body that ParseText would otherwise search for a

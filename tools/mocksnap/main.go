@@ -542,7 +542,7 @@ func (w *world) prefill(t *twt, branch bool) api.ReplyPrefill {
 		p.Prefix += "@<" + w.nickOf(t.f) + " " + t.f.url + "> "
 	}
 	if !branch && t.subject != nil && t.subject.Hash != "" && t.subject.Hash != t.hash {
-		if lines := twtxt.QuoteLines(t.text, 2, 120); len(lines) > 0 {
+		if lines := richtext.QuoteLines(t.text, 2, 120); len(lines) > 0 {
 			p.Quote = "> " + strings.Join(lines, "\n> ") + "\n\n"
 		}
 	}

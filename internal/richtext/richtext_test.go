@@ -124,6 +124,42 @@ func TestNoNulls(t *testing.T) {
 	}
 }
 
+// A bare link to an image shows as the image, so its snippet says so too;
+// a link to anything else, or one with words of its own, stays a link.
+func TestSnippetBareImage(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://lyse.example/tmp/vimtshirt.jpg Note the reflection!":       "▣ image Note the reflection!",
+		"![a cat](https://x.example/cat.png) and <https://x.example/b.PNG>": "▣ a cat and ▣ image",
+		"See https://x.example/page.html":                                   "See https://x.example/page.html",
+		"[shirt](https://x.example/shirt.jpg)":                              "shirt",
+	} {
+		if s := Snippet(raw, nil); s != want {
+			t.Errorf("%q: snippet = %q, want %q", raw, s, want)
+		}
+	}
+}
+
+// A reply quotes a bare link to an image as the image, wherever else
+// its URL is written.
+func TestQuoteLinesBareImage(t *testing.T) {
+	const lyse = "@<lyse https://lyse.example/twtxt.txt>"
+	const jpg = "https://lyse.example/tmp/vimtshirt.jpg"
+	for _, tt := range []struct{ raw, want string }{
+		{"(#abc) " + lyse + " " + jpg + " Note the reflection!", "[image] Note the reflection!"},
+		{"(#abc) look <" + jpg + ">!", "look [image]!"},
+		{"(#abc) [shirt](" + jpg + ") or " + jpg, "[shirt](" + jpg + ") or [image]"},
+		{"(#abc) `" + jpg + "` is " + jpg, "`" + jpg + "` is [image]"},
+		{"(#abc) " + jpg + ".html, " + jpg, jpg + ".html, [image]"},
+		{"(#abc) " + jpg + " " + jpg, "[image] [image]"},
+		{"(#abc) see https://lyse.example/page.html", "see https://lyse.example/page.html"},
+		{"(#abc) > " + jpg + ls + ls + "Mine", "Mine"},
+	} {
+		if got := strings.Join(QuoteLines(tt.raw, 2, 120), "|"); got != tt.want {
+			t.Errorf("%q: quote = %q, want %q", tt.raw, got, tt.want)
+		}
+	}
+}
+
 func TestQuoteReplySnippet(t *testing.T) {
 	raw := "(#abcdefghijkl) @<lyse https://lyse.example/twtxt.txt>, re:" + ls + "> Deep threads are fun" + ls + ls + "They are!"
 	if s := Snippet(raw, nil); s != "They are!" {
