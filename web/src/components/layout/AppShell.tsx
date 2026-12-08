@@ -88,7 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <main
               id="content"
               tabIndex={-1}
-              className="relative w-full outline-none min-w-0 border-line pb-20 [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
+              className="relative w-full outline-none min-w-0 border-line pb-[calc(5rem+env(safe-area-inset-bottom))] [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
             >
               {mobile && !page && <MobileHeader />}
               {children}
