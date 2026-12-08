@@ -76,22 +76,40 @@ func (s *Server) visitClose(userID int64) {
 
 // divider is "N new since you left" on the timeline's first page:
 // twtxter's NewSince from the end of the viewer's last visit, above the
-// first twt after the oldest new one.
+// first twt after the oldest new one. What the viewer's filters hide
+// isn't counted: they couldn't read it.
 func (s *Server) divider(ctx context.Context, v view.Viewer, l store.List) (*api.Divider, error) {
 	since, err := s.st.VisitSince(ctx, v.UserID)
 	if err != nil || since == 0 {
 		return nil, err
 	}
-	n, last, err := s.st.NewSince(ctx, l, since)
-	if err != nil || n == 0 {
+	all, err := s.st.NewSince(ctx, l, since)
+	if err != nil {
 		return nil, err
 	}
-	l.Before, l.Limit = last, 10
+	var hashes []string
+	var oldest store.Twt
+	n := 0
+	for _, t := range all {
+		if v.Hidden(t) {
+			continue
+		}
+		if n < api.DividerHashes {
+			hashes = append(hashes, t.Hash)
+		}
+		oldest = t
+		n++
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	l.Before = store.Cursor{At: oldest.Created, Key: strconv.FormatInt(oldest.ID, 10)}
+	l.Limit = 10
 	after, _, err := s.listPage(ctx, v, l)
 	if err != nil || len(after) == 0 {
 		return nil, err // the new twts reach the end of the list
 	}
-	return &api.Divider{AfterHash: after[0].Hash, Count: n}, nil
+	return &api.Divider{AfterHash: after[0].Hash, Count: n, Hashes: hashes}, nil
 }
 
 // listPage reads a page of a list as the viewer sees it: what their

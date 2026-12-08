@@ -6,7 +6,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useMarkViewRead, useTwtState } from "@/api/actions";
 import { clearNew, useNewCount } from "@/api/events";
 import { conversationsQuery, feedTwtsQuery, type ListView, listQuery } from "@/api/queries";
-import type { Conversation, Page, Twt } from "@/api/types.gen";
+import type { Conversation, Divider as DividerData, Page, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
@@ -64,7 +64,7 @@ function ListBody({
   view?: ListView;
   listKey: string;
   items: Item[];
-  divider?: { afterHash: string; count: number };
+  divider?: DividerData;
   q: {
     isPending: boolean;
     isError: boolean;
@@ -104,6 +104,15 @@ function ListBody({
     restoreFocus.current = false;
     el.focus({ preventScroll: true });
   }, [selected, items]);
+
+  // "N new since you left" counts down as the new twts are read, here or
+  // on another device, and goes with the last, as in twtxter. One the list
+  // hasn't loaded yet is still unread.
+  const left = useMemo(() => {
+    if (!divider) return 0;
+    const read = new Set(items.flatMap((it) => (it.twt?.state.read ? [it.twt.hash] : [])));
+    return divider.count - divider.hashes.filter((h) => read.has(h)).length;
+  }, [divider, items]);
 
   const index = items.findIndex((i) => i.key === selected || i.twt?.hash === selected);
   const current = index >= 0 ? items[index] : undefined;
@@ -189,7 +198,7 @@ function ListBody({
       <div className="divide-y divide-line">
         {items.map((it, i) => (
           <div key={it.key}>
-            {divider && it.twt?.hash === divider.afterHash && <Divider count={divider.count} />}
+            {left > 0 && it.twt?.hash === divider?.afterHash && <Divider count={left} />}
             {it.conv ? (
               <ConversationRow
                 ref={(el) => {

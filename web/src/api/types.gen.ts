@@ -512,7 +512,17 @@ export interface Divider {
    */
   afterHash: string;
   count: number /* int */;
+  /**
+   * Hashes are the new twts Count counts, newest first, at most
+   * DividerHashes of them: the list counts down as they're read and
+   * drops the divider with the last.
+   */
+  hashes: string[];
 }
+/**
+ * DividerHashes is the most new twts a divider names.
+ */
+export const DividerHashes = 1000;
 /**
  * Page is a page of a list. Next pages back in time, Prev forward.
  */

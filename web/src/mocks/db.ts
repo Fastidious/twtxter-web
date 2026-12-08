@@ -267,9 +267,9 @@ export class MockDB {
     const page: Page<Twt> = { items: slice.map((t) => this.present(t, kids)), next };
     // As in twtxter, only the timeline says what's new since you left.
     if (!before && view === "timeline") {
-      const fresh = items.filter((t) => t.createdAt > this.sessionEnd && !this.read.has(t.hash)).length;
+      const fresh = items.filter((t) => t.createdAt > this.sessionEnd && !this.read.has(t.hash));
       const after = items.find((t) => t.createdAt <= this.sessionEnd);
-      if (fresh > 0 && after) page.divider = { afterHash: after.hash, count: fresh };
+      if (fresh.length > 0 && after) page.divider = { afterHash: after.hash, count: fresh.length, hashes: fresh.map((t) => t.hash) };
     }
     return page;
   }

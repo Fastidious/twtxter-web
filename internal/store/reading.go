@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -53,20 +52,15 @@ func (s *Store) VisitSince(ctx context.Context, userID int64) (int64, error) {
 }
 
 // NewSince is twtxter's core.NewSince for a list: the unread twts in it
-// first seen after since (Unix milliseconds), and the oldest of them in
-// the list's order, the last one above the divider.
-func (s *Store) NewSince(ctx context.Context, l List, since int64) (n int, last Cursor, err error) {
+// by others first seen after since (Unix milliseconds), in the list's
+// order, newest first. The last of them is the last one above the
+// divider.
+func (s *Store) NewSince(ctx context.Context, l List, since int64) ([]Twt, error) {
 	where, args := l.where()
 	args = append(args, sql.Named("since", since))
-	q := `FROM unread x JOIN twts t ON t.id = x.twt_id JOIN feeds f ON f.id = t.feed_id
-		WHERE x.user_id = :u AND ` + where + ` AND f.local_user_id IS NOT :u AND t.first_seen > :since`
-	if err = s.r.QueryRowContext(ctx, "SELECT count(*) "+q, args...).Scan(&n); err != nil || n == 0 {
-		return n, last, err
-	}
-	var id int64
-	err = s.r.QueryRowContext(ctx, "SELECT t.created, t.id "+q+" ORDER BY t.created, t.id LIMIT 1", args...).Scan(&last.At, &id)
-	last.Key = strconv.FormatInt(id, 10)
-	return n, last, err
+	return s.twts(ctx, `SELECT `+twtCols+` FROM unread x JOIN twts t ON t.id = x.twt_id JOIN feeds f ON f.id = t.feed_id
+		WHERE x.user_id = :u AND `+where+` AND f.local_user_id IS NOT :u AND t.first_seen > :since
+		ORDER BY t.created DESC, t.id DESC`, args...)
 }
 
 // Filters.

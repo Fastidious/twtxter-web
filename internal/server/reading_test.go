@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -188,7 +190,7 @@ func TestDivider(t *testing.T) {
 	clk.add(30 * time.Second)
 	closeStream = stream()
 	_, again := ada.all("/api/timeline")
-	if again.Divider == nil || *again.Divider != *page.Divider {
+	if again.Divider == nil || !reflect.DeepEqual(*again.Divider, *page.Divider) {
 		t.Errorf("after a reload: %+v, want %+v", again.Divider, page.Divider)
 	}
 	// Only the timeline has one, as in twtxter.
@@ -196,6 +198,34 @@ func TestDivider(t *testing.T) {
 	ada.do("GET", "/api/mentions", nil, &mentions)
 	if mentions.Divider != nil {
 		t.Errorf("mentions divider: %+v", mentions.Divider)
+	}
+
+	// The divider names the twts it counts, in the list's order, for the
+	// list to count down as she reads them.
+	var fresh []string
+	for i, tw := range items {
+		if !tl[i].Read && tl[i].FirstSeen.After(time.UnixMilli(since)) {
+			fresh = append(fresh, tw.Hash)
+		}
+	}
+	if !slices.Equal(page.Divider.Hashes, fresh) {
+		t.Errorf("divider names %v, want the new twts %v", page.Divider.Hashes, fresh)
+	}
+
+	// What her filters hide isn't counted: she couldn't read it down.
+	var f api.Filter
+	ada.do("POST", "/api/me/filters", api.FilterRequest{Kind: "keyword", Value: "Twt 5 while", Action: "hide"}, &f)
+	_, filtered := ada.all("/api/timeline")
+	if filtered.Divider == nil || filtered.Divider.Count != want-1 || len(filtered.Divider.Hashes) != want-1 {
+		t.Errorf("with a filter hiding one: %+v, want %d", filtered.Divider, want-1)
+	}
+
+	// Once she's read them all, it's gone.
+	for _, h := range filtered.Divider.Hashes {
+		ada.do("PUT", "/api/twts/"+h+"/read", nil, nil)
+	}
+	if _, done := ada.all("/api/timeline"); done.Divider != nil {
+		t.Errorf("all read, the divider stays: %+v", done.Divider)
 	}
 }
 

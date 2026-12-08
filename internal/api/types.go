@@ -133,7 +133,14 @@ type Divider struct {
 	// AfterHash is the newest twt the viewer had seen.
 	AfterHash string `json:"afterHash"`
 	Count     int    `json:"count"`
+	// Hashes are the new twts Count counts, newest first, at most
+	// DividerHashes of them: the list counts down as they're read and
+	// drops the divider with the last.
+	Hashes []string `json:"hashes"`
 }
+
+// DividerHashes is the most new twts a divider names.
+const DividerHashes = 1000
 
 // Page is a page of a list. Next pages back in time, Prev forward.
 type Page[T any] struct {
