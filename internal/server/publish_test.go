@@ -363,6 +363,9 @@ func TestQuotedReply(t *testing.T) {
 		check("edit dropping the quote", got, c.addr+"Pizza it is", "Pizza it is")
 		got = edit(c.who, got.Hash, "> Pizza, I think\n\nYes!")
 		check("edit quoting again", got, c.re+"> Pizza, I think"+ls+ls+"Yes!", "Yes!")
+		// A quote typed by hand, without the composer's, is laid out alike.
+		got = c.who.post(api.PostRequest{Text: "> Pizza, I think\n\nSure", ReplyTo: more.Hash})
+		check("reply quoting by hand", got, c.re+"> Pizza, I think"+ls+ls+"Sure", "Sure")
 	}
 
 	// Written before the pod knew better.

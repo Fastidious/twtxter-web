@@ -495,8 +495,9 @@ export class MockDB {
     const quote = (req.quote ?? "").trim().replace(/\r?\n/g, LS);
     const body = quote ? `${quote}${LS}${LS}${text}` : text;
     const head = prefix.trimEnd();
-    // ", re:" only after a mention: a reply to one's own twt has none.
-    const raw = quote ? `${head}${head.endsWith(">") ? ", re:" : ""}${LS}${body}` : `${prefix}${text}`;
+    // A body that starts with a quote, kept or typed, goes on the next line,
+    // after ", re:" when a mention comes before it.
+    const raw = prefix && body.startsWith(">") ? `${head}${head.endsWith(">") ? ", re:" : ""}${LS}${body}` : `${prefix}${body}`;
     const t = this.write(raw, body, { parent, root, to });
     if (this.settings.holdSeconds > 0) {
       this.holdUntil = Date.now() + this.settings.holdSeconds * 1000;

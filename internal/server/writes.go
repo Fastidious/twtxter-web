@@ -86,13 +86,12 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		quote := strings.TrimSpace(strings.ReplaceAll(req.Quote, "\n", lineSep))
-		if quote != "" {
-			// ", re:" only after a mention: a reply to one's own twt has none.
-			text = twtxt.JoinAddressing(pre.Prefix, quote+lineSep+lineSep+text)
-		} else {
-			text = pre.Prefix + text
+		if quote := strings.TrimSpace(strings.ReplaceAll(req.Quote, "\n", lineSep)); quote != "" {
+			text = quote + lineSep + lineSep + text
 		}
+		// A body that starts with a quote, kept or typed, goes on the next
+		// line, after ", re:" when a mention comes before it.
+		text = twtxt.JoinAddressing(pre.Prefix, text)
 	}
 	t, err := s.sync.Post(ctx, v.UserID, text, s.holdFor(ctx, v.UserID))
 	if errors.Is(err, pod.ErrEmpty) {
