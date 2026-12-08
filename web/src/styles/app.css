@@ -173,6 +173,13 @@
     overflow-x: auto;
     white-space: pre;
   }
+  /* A block's code takes the block's look, not inline code's: its padding,
+     on a box that wraps every line, indented only the first. */
+  .twt-text pre code {
+    padding: 0;
+    background: none;
+    border-radius: 0;
+  }
   .twt-text blockquote {
     border-left: 2px solid var(--tx-border-strong);
     padding-left: 12px;
