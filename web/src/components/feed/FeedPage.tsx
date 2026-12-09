@@ -15,7 +15,7 @@ import { useReader } from "@/lib/reader";
 
 const problems: Record<string, string> = {
   error: "The last fetch of this feed failed. Its twts below may be out of date.",
-  gone: "This feed is gone: its server answers 410. No new twts will arrive.",
+  gone: "This feed is gone: its server says it isn't there. No new twts will arrive.",
   cert_changed: "This Gemini feed presented a new certificate. Fetching is paused until an admin reviews it.",
 };
 
