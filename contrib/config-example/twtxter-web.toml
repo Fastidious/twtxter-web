@@ -1,0 +1,72 @@
+# twtxter-web's configuration, for the systemd unit in
+# contrib/systemd/twtxter-web.service. Install it as
+# /etc/twtxter-web/twtxter-web.toml, owned by root and readable by the
+# pod's group only (mode 640): it holds the publish hook, a command the pod
+# runs.
+#
+# Unknown keys are refused, so a typo never leaves a default in place
+# quietly. A commented setting shows its default. The -config, -data,
+# -listen and -public-url flags of every command override the file.
+
+# Where people reach the pod, as the proxy serves it: just the scheme and
+# host. Feed URLs, and so twt hashes, are built on it: set it before anyone
+# posts, and don't change it afterwards.
+public_url = "https://pod.example.com"
+
+# The pod speaks plain HTTP, on loopback, and leaves TLS to the proxy.
+listen = "127.0.0.1:8080"
+
+# The database (pod.db), people's feeds, uploads, cached images and the
+# backups taken before each schema change. The unit lets the pod write
+# here and nowhere else.
+data_dir = "/var/lib/twtxter-web"
+
+# What the pod calls itself in its pages and their link previews. Unset,
+# it's public_url's host.
+# name = "twtxter"
+
+# Whose X-Forwarded-For to believe, as addresses or CIDR prefixes: the
+# proxy's. The pod then sees each reader's own address, for its rate
+# limits and its log. These may also ask /_caddy/ask which domains to get
+# certificates for.
+trusted_proxies = ["127.0.0.1", "::1"]
+
+[sync]
+# How often each followed feed is fetched, however many people here follow
+# it; at least 10s. A feed's own "# refresh" can only make it longer.
+# interval = "5m"
+
+# How a feed's owner reaches whoever runs the pod, an email address or a
+# URL, in the User-Agent once several people here follow the feed.
+# public_url by default.
+# contact = "https://pod.example.com"
+
+[fetch]
+# Private and loopback addresses, which the pod otherwise refuses to fetch
+# from, DNS rebinding included. List prefixes here only to follow feeds on
+# your own network.
+# allow_private = ["192.168.1.0/24"]
+
+# true: never fetch the pages twts link to, so no link previews.
+# no_previews = false
+
+[publish]
+# A shell command run after a person's feed changes, to mirror it
+# elsewhere. It runs in the feed's folder with TWTXTER_USER,
+# TWTXTER_FEED_FILE, TWTXTER_FEED_DIR, TWTXTER_CHANGED_FILES,
+# TWTXTER_ACTION and TWTXTER_TWT_HASH set, and otherwise only PATH, HOME,
+# LANG and the variables in env. TWTXTER_ACTION is post, edit, delete,
+# release, follow, unfollow, metadata or import; or remove, once an admin
+# deleted the account, run in the folder above the feed's, which is gone
+# by then. Empty, the default, runs nothing.
+#
+# This one pushes each feed's folder, a git repository with a remote,
+# after every change. Under the systemd unit, HOME is /var/lib/twtxter-web,
+# so the pod's SSH key and known_hosts go in /var/lib/twtxter-web/.ssh.
+# hook = "git -C \"$TWTXTER_FEED_DIR\" add -A && git -C \"$TWTXTER_FEED_DIR\" commit -qm \"$TWTXTER_ACTION\" && git -C \"$TWTXTER_FEED_DIR\" push -q"
+
+# How long a run may take before it's stopped.
+# timeout = "60s"
+
+# Variables the hook gets besides those above.
+# env = { GIT_SSH_COMMAND = "ssh -i /var/lib/twtxter-web/.ssh/mirror" }

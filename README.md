@@ -89,6 +89,14 @@ server and Caddy takes care of the rest.
 `deploy/smoke.sh` (`make smoke`) runs that setup locally, with Caddy's own
 CA, and checks that only those names get certificates.
 
+### systemd
+
+[contrib/systemd/twtxter-web.service](contrib/systemd/twtxter-web.service)
+runs the pod as its own user, with its data in `/var/lib/twtxter-web` and
+the rest of the system closed to it. Its comments walk through the setup.
+[contrib/config-example/twtxter-web.toml](contrib/config-example/twtxter-web.toml)
+is the configuration to go with it, every setting explained.
+
 ### Docker
 
 ```sh

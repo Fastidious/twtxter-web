@@ -1,0 +1,76 @@
+# twtxter-web as a systemd service, behind a reverse proxy such as Caddy
+# (deploy/Caddyfile). Set it up as root:
+#
+#   useradd --system --user-group --home-dir /var/lib/twtxter-web \
+#       --shell /usr/sbin/nologin twtxter-web
+#   install -m 755 bin/twtxter-web /usr/local/bin/
+#   install -d -m 750 -g twtxter-web /etc/twtxter-web
+#   install -m 640 -g twtxter-web contrib/config-example/twtxter-web.toml \
+#       /etc/twtxter-web/
+#   $EDITOR /etc/twtxter-web/twtxter-web.toml     # public_url, at least
+#   install -m 644 contrib/systemd/twtxter-web.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now twtxter-web
+#
+# The configuration stays root's and only readable by the pod, since the
+# publish hook is in it. Its data_dir is the folder systemd makes for the
+# pod and lets it write to.
+#
+# The first start logs the link that creates the pod's admin:
+#
+#   journalctl -u twtxter-web
+#
+# Run the other commands as the pod's user, so the files they write stay
+# its own:
+#
+#   sudo -u twtxter-web twtxter-web admin invite -config /etc/twtxter-web/twtxter-web.toml
+
+[Unit]
+Description=twtxter-web, a twtxt pod
+Documentation=https://git.mills.io/fastidious/twtxter-web
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=twtxter-web
+Group=twtxter-web
+ExecStart=/usr/local/bin/twtxter-web serve -config /etc/twtxter-web/twtxter-web.toml
+Restart=on-failure
+RestartSec=5s
+
+# /var/lib/twtxter-web, owned by the pod and closed to everyone else.
+StateDirectory=twtxter-web
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/twtxter-web
+UMask=0027
+
+# The pod only reads and writes its data folder, and reaches the network.
+# A publish hook runs under these limits too: for one that writes outside
+# that folder, add ReadWritePaths=; for one that runs a JIT (node, java),
+# drop MemoryDenyWriteExecute=.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
