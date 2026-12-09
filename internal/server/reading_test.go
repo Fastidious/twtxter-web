@@ -815,7 +815,21 @@ func TestMuteThread(t *testing.T) {
 	if len(m.Feeds) != 1 || m.Feeds[0].ID != deep.Feed.ID {
 		t.Errorf("muted feeds: %+v", m.Feeds)
 	}
+	// Its page, and its twts there (the one place they still show), say
+	// it's muted.
+	mutedAs := func() (page, twts bool) {
+		var f api.Feed
+		ada.do("GET", "/api/feeds/"+itoa(deep.Feed.ID), nil, &f)
+		items, _ := ada.all("/api/feeds/" + itoa(deep.Feed.ID) + "/twts")
+		return f.Muted, len(items) > 0 && items[0].Feed.Muted
+	}
+	if page, twts := mutedAs(); !page || !twts {
+		t.Errorf("muted, the feed's page says muted %v, its twts %v", page, twts)
+	}
 	ada.do("DELETE", "/api/mutes/"+itoa(deep.Feed.ID), nil, nil)
+	if page, twts := mutedAs(); page || twts {
+		t.Errorf("unmuted, the feed's page says muted %v, its twts %v", page, twts)
+	}
 	ada.do("DELETE", "/api/threads/"+deep.Hash+"/mute", nil, nil)
 	tl, _ = ada.all("/api/timeline")
 	if inThread(tl) < 4 {

@@ -362,6 +362,10 @@ export interface FeedRef {
    * Bot marks feeds whose metadata says type = bot or bridge.
    */
   bot?: boolean;
+  /**
+   * Muted is true when the viewer muted the feed.
+   */
+  muted?: boolean;
 }
 /**
  * Subject is what a reply answers: the hash of the twt it threads under. A

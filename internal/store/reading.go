@@ -133,6 +133,16 @@ func (s *Store) UnreadTexts(ctx context.Context, userID int64) (map[string]strin
 
 // Mutes.
 
+// MutedIDs are the ids of the feeds a person muted.
+func (s *Store) MutedIDs(ctx context.Context, userID int64) (map[int64]bool, error) {
+	ids, err := s.ids(ctx, "SELECT feed_id FROM mutes WHERE user_id = ?", userID)
+	out := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
+}
+
 // Muted lists the feeds a person muted.
 func (s *Store) Muted(ctx context.Context, userID int64) ([]Feed, error) {
 	rows, err := s.r.QueryContext(ctx, "SELECT "+feedCols+" FROM mutes m JOIN feeds f ON f.id = m.feed_id WHERE m.user_id = ? ORDER BY lower(f.nick)", userID)

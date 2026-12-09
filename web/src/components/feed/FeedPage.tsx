@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Copy, Ellipsis, FileText, Link2, TriangleAlert, VolumeX } from "lucide-react";
+import { Copy, Ellipsis, FileText, Link2, TriangleAlert, Volume2, VolumeX } from "lucide-react";
 import { useState } from "react";
 import { useFollow, useMute } from "@/api/actions";
 import { feedQuery, sessionQuery } from "@/api/queries";
@@ -108,6 +108,7 @@ function Header({ feed: f }: { feed: Feed }) {
               </Button>
             )}
             {f.followsYou && <span className="rounded-[6px] bg-surface-2 px-2 py-1 text-meta text-muted">Follows you</span>}
+            {f.muted && <span className="rounded-[6px] bg-surface-2 px-2 py-1 text-meta text-muted">Muted</span>}
             {f.local && <span className="rounded-[6px] bg-accent-soft px-2 py-1 text-meta font-medium text-accent">On this pod</span>}
             <Menu>
               <MenuTrigger asChild>
@@ -129,8 +130,8 @@ function Header({ feed: f }: { feed: Feed }) {
                 {f.sub !== "own" && !reader && (
                   <>
                     <MenuSeparator />
-                    <MenuItem icon={<VolumeX />} onSelect={() => mute.mutate({ feed: f, on: true })}>
-                      Mute {f.nick}
+                    <MenuItem icon={f.muted ? <Volume2 /> : <VolumeX />} onSelect={() => mute.mutate({ feed: f, on: !f.muted })}>
+                      {f.muted ? "Unmute" : "Mute"} {f.nick}
                     </MenuItem>
                   </>
                 )}

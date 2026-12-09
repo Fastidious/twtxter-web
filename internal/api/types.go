@@ -26,6 +26,8 @@ type FeedRef struct {
 	Local bool `json:"local"`
 	// Bot marks feeds whose metadata says type = bot or bridge.
 	Bot bool `json:"bot,omitempty"`
+	// Muted is true when the viewer muted the feed.
+	Muted bool `json:"muted,omitempty"`
 }
 
 // Subject is what a reply answers: the hash of the twt it threads under. A

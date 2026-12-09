@@ -108,6 +108,7 @@ type Viewer struct {
 	UserID   int64
 	Own      store.Feed
 	Subs     map[int64]store.Sub
+	Muted    map[int64]bool
 	HideBots bool
 	Filters  []Filter
 }
@@ -124,6 +125,9 @@ func (p *Presenter) Viewer(ctx context.Context, userID int64, hideBots bool) (Vi
 		return v, err
 	}
 	if v.Subs, err = p.st.Subscriptions(ctx, userID); err != nil {
+		return v, err
+	}
+	if v.Muted, err = p.st.MutedIDs(ctx, userID); err != nil {
 		return v, err
 	}
 	v.Filters, err = LoadFilters(ctx, p.st, userID)
@@ -181,7 +185,7 @@ func (p *Presenter) ref(n *names, v Viewer, f store.Feed) api.FeedRef {
 		ID: f.ID, URL: f.URL, Nick: nick, Handle: n.handle(f.ID, f.URL, nick),
 		Ambiguous: len(n.byNick[strings.ToLower(nick)]) > 1,
 		ColorSeed: avatar.Seed(f.URL), Sub: v.Subs[f.ID].Kind,
-		Local: f.LocalUserID != 0, Bot: f.Bot(),
+		Local: f.LocalUserID != 0, Bot: f.Bot(), Muted: v.Muted[f.ID],
 	}
 	if f.Avatar != "" {
 		r.Avatar = AvatarPath(f)
@@ -205,7 +209,7 @@ func (p *Presenter) mentionRef(n *names, v Viewer, m twtxt.Mention, feeds map[in
 		}
 		nick := n.nickOf[fn.ID]
 		return api.FeedRef{ID: fn.ID, URL: fn.URL, Nick: nick, Handle: n.handle(fn.ID, fn.URL, nick),
-			Ambiguous: len(n.byNick[strings.ToLower(nick)]) > 1, ColorSeed: avatar.Seed(fn.URL), Sub: v.Subs[fn.ID].Kind, Local: fn.Local}
+			Ambiguous: len(n.byNick[strings.ToLower(nick)]) > 1, ColorSeed: avatar.Seed(fn.URL), Sub: v.Subs[fn.ID].Kind, Local: fn.Local, Muted: v.Muted[fn.ID]}
 	}
 	nick := m.Nick
 	if nick == "" {

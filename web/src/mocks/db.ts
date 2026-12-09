@@ -145,7 +145,19 @@ export class MockDB {
 
   ref(f: Feed | FeedRef): FeedRef {
     const { id, url, nick, handle, ambiguous, avatar, colorSeed, local, bot } = f;
-    return { id, url, nick, handle, ambiguous, avatar, colorSeed, local, bot, sub: this.subs.get(id) || undefined };
+    return {
+      id,
+      url,
+      nick,
+      handle,
+      ambiguous,
+      avatar,
+      colorSeed,
+      local,
+      bot,
+      sub: this.subs.get(id) || undefined,
+      muted: this.mutes.has(id) || undefined,
+    };
   }
 
   private kids(): Map<string, MockTwt[]> {

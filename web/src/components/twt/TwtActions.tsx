@@ -14,6 +14,7 @@ import {
   Trash2,
   UserMinus,
   UserPlus,
+  Volume2,
   VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -175,8 +176,12 @@ export function TwtMenu({ twt }: { twt: Twt }) {
                 Follow {twt.feed.nick}
               </MenuItem>
             )}
-            <MenuItem icon={<VolumeX />} keys="m" onSelect={() => mute.mutate({ feed: twt.feed, on: true })}>
-              Mute {twt.feed.nick}
+            <MenuItem
+              icon={twt.feed.muted ? <Volume2 /> : <VolumeX />}
+              keys="m"
+              onSelect={() => mute.mutate({ feed: twt.feed, on: !twt.feed.muted })}
+            >
+              {twt.feed.muted ? "Unmute" : "Mute"} {twt.feed.nick}
             </MenuItem>
           </>
         )}
