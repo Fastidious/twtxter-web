@@ -185,6 +185,22 @@
     background: none;
     border-radius: 0;
   }
+  /* A code block with a copy button: the box is the wrapper's, and the
+     code scrolls in its own part, left of the button's column, so a long
+     line is cut off before the button instead of running under it. */
+  .twt-text .code-copy {
+    display: flex;
+    align-items: flex-start;
+    background: var(--tx-code-bg);
+    border-radius: 8px;
+  }
+  .twt-text .code-copy pre {
+    flex: 1;
+    min-width: 0;
+    background: none;
+    padding-right: 4px;
+    border-radius: 8px 0 0 8px;
+  }
   .twt-text blockquote {
     border-left: 2px solid var(--tx-border-strong);
     padding-left: 12px;

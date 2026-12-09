@@ -1,23 +1,26 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Block, type Inline, StyleBold, StyleItalic, StyleStrike } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { useReader } from "@/lib/reader";
 import { Picture, Unavailable, useBroken } from "../ui/Picture";
-import { Dialog } from "../ui/primitives";
+import { Dialog, IconButton } from "../ui/primitives";
 import { Mention } from "./Author";
+import { copy } from "./TwtActions";
 
 /**
  * A twt's rich text, rendered from the server's block tree into elements.
  * Never HTML strings: every link is an <a> we build, with a scheme the
- * server already allowed.
+ * server already allowed. Code blocks get a copy button, but not in a
+ * preview cut to a few lines (copyCode false), which would copy what it
+ * doesn't show.
  */
-export function RichText({ blocks, className }: { blocks: Block[]; className?: string }) {
-  return <div className={cn("twt-text", className)}>{blocks.map((b, i) => renderBlock(b, i))}</div>;
+export function RichText({ blocks, className, copyCode = true }: { blocks: Block[]; className?: string; copyCode?: boolean }) {
+  return <div className={cn("twt-text", className)}>{blocks.map((b, i) => renderBlock(b, i, copyCode))}</div>;
 }
 
-function renderBlock(b: Block, key: number): ReactNode {
+function renderBlock(b: Block, key: number, copyCode: boolean): ReactNode {
   switch (b.t) {
     case "p": {
       const images = b.c.filter((i): i is Img => i.t === "img");
@@ -30,7 +33,7 @@ function renderBlock(b: Block, key: number): ReactNode {
       );
     }
     case "quote":
-      return <blockquote key={key}>{b.b.map((x, i) => renderBlock(x, i))}</blockquote>;
+      return <blockquote key={key}>{b.b.map((x, i) => renderBlock(x, i, copyCode))}</blockquote>;
     case "ul":
       return (
         <ul key={key}>
@@ -41,12 +44,49 @@ function renderBlock(b: Block, key: number): ReactNode {
         </ul>
       );
     case "code":
-      return (
-        <pre key={key}>
-          <code>{b.text}</code>
-        </pre>
-      );
+      return <CodeBlock key={key} text={b.text} copyable={copyCode} />;
   }
+}
+
+// Browsers only hand out the clipboard over https or on localhost.
+const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard;
+
+/**
+ * A fenced code block. Its copy button has the box's top-right corner to
+ * itself, beside the part that scrolls sideways. It copies the text as the
+ * pod sent it: as written, without the fence's language tag.
+ */
+function CodeBlock({ text, copyable }: { text: string; copyable: boolean }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const code = (
+    <pre>
+      <code>{text}</code>
+    </pre>
+  );
+  if (!copyable || !canCopy) return code;
+  return (
+    <div className="code-copy">
+      {code}
+      <IconButton
+        label="Copy code"
+        // The row behind opens its conversation on a click, and the
+        // window's keys would act on Enter or Space.
+        onClick={(e) => {
+          e.stopPropagation();
+          copy(text, "code").then((ok) => ok && setCopied(true));
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="m-1 select-none hover:bg-fg/10"
+      >
+        {copied ? <Check className="size-[15px]" strokeWidth={2} /> : <Copy className="size-[15px]" strokeWidth={1.75} />}
+      </IconButton>
+    </div>
+  );
 }
 
 const blank = (i: Inline | undefined) => i?.t === "br" || (i?.t === "text" && !i.v.trim());

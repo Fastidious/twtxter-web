@@ -33,10 +33,19 @@ export function permalink(t: Twt) {
   return t.feed.local ? `${location.origin}/~${t.feed.nick}/${t.hash}` : `${location.origin}/t/${t.hash}`;
 }
 
-export function copy(text: string, what: string) {
-  navigator.clipboard?.writeText(text).then(
-    () => toast(`Copied ${what}`),
-    () => toast.error(`Couldn't copy the ${what}`),
+/** Copies text and says so; resolves to whether it worked. */
+export function copy(text: string, what: string): Promise<boolean> {
+  return (
+    navigator.clipboard?.writeText(text).then(
+      () => {
+        toast(`Copied ${what}`);
+        return true;
+      },
+      () => {
+        toast.error(`Couldn't copy the ${what}`);
+        return false;
+      },
+    ) ?? Promise.resolve(false)
   );
 }
 

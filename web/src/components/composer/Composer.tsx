@@ -409,7 +409,7 @@ function Parent({ twt, branch }: { twt: Twt; branch: boolean }) {
       <Avatar feed={twt.feed} size={40} />
       <div className="min-w-0 flex-1 pb-1">
         <Author feed={twt.feed} card={false} />
-        <RichText blocks={twt.body} className="mt-0.5 line-clamp-4 text-small text-muted" />
+        <RichText blocks={twt.body} copyCode={false} className="mt-0.5 line-clamp-4 text-small text-muted" />
         {branch && (
           <p className="mt-2 text-small text-faint">
             Your reply opens a sub-thread under this twt, instead of joining the main conversation.

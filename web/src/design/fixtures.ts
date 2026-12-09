@@ -168,6 +168,15 @@ export const twtStates: { name: string; note: string; twt: Twt; selected?: boole
     ),
   },
   {
+    name: "Code",
+    note: "A long line scrolls, cut off before the copy button, which stays at the top.",
+    twt: twt(
+      feeds.movq,
+      "Yesterday's last note, straight into my feed:\n```sh\n# the newest note, without its bullet\ntail -n1 ~/notes/reading.md | sed 's/^- //' | twt --feed ~/public_html/twtxt.txt --hold 3m\n```",
+      { ago: 4_500 },
+    ),
+  },
+  {
     name: "One image",
     note: "At most 420px tall.",
     twt: twt(feeds.lyse, `Low tide this evening.\n${img("The bay at low tide, the sun just above the water", 1600, 1000, 210)}`, {

@@ -75,7 +75,7 @@ function QuotedTwt({ twt }: { twt: Twt }) {
         <Author feed={twt.feed} card={false} />
         <TimeAgo ms={twt.createdAt} className="ml-auto" />
       </div>
-      <RichText blocks={twt.body} className="mt-1.5 line-clamp-6 text-small text-fg/90" />
+      <RichText blocks={twt.body} copyCode={false} className="mt-1.5 line-clamp-6 text-small text-fg/90" />
     </div>
   );
 }
