@@ -240,10 +240,10 @@ await putSettings({ holdSeconds: 60 });
 await b.go("/", { ...dark, extra: { holdSeconds: 60 } });
 await b.key("n");
 await compose(`A held twt ${stamp}`);
-const held = await until(`${articleWith(`A held twt ${stamp}`)}?.innerText.includes("Not published yet")`);
+const held = await until(`${articleWith(`A held twt ${stamp}`)}?.innerText.includes("Posts in")`);
 check("a held twt waits, with a countdown", held && (await evaluate(toastSays("/goes out when the hold ends/"))));
-await click(`[...(${articleWith(`A held twt ${stamp}`)})?.querySelectorAll("button") ?? []].find((x) => x.textContent.trim() === "Send now")`);
-check("Send now publishes it", await until(`${articleWith(`A held twt ${stamp}`)} && !${articleWith(`A held twt ${stamp}`)}.innerText.includes("Not published yet")`));
+await click(`[...(${articleWith(`A held twt ${stamp}`)})?.querySelectorAll("button") ?? []].find((x) => x.textContent.trim() === "Post now")`);
+check("Post now publishes it", await until(`${articleWith(`A held twt ${stamp}`)} && !${articleWith(`A held twt ${stamp}`)}.innerText.includes("Posts in")`));
 await putSettings({ holdSeconds: 0 });
 
 await b.go(`/search?q=${encodeURIComponent("Deep threads are fun")}`, { ...dark, extra: { holdSeconds: 0 } });

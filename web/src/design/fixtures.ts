@@ -152,7 +152,7 @@ export const twtStates: { name: string; note: string; twt: Twt; selected?: boole
   },
   {
     name: "Yours, held",
-    note: "Not published until the hold ends, or Send now.",
+    note: "Posts when the hold ends, or at once with Post now.",
     twt: twt(feeds.ada, `Thinking of starting a twtxt reading group: one essay a week, replies in a thread. Who's in? ${m(feeds.mika)}`, {
       ago: 30,
       state: { own: true, held: { releaseAt: now + 150_000 } },

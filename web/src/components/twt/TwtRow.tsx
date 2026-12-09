@@ -32,28 +32,27 @@ export function ReplyContext({ to }: { to?: FeedRef[] }) {
   );
 }
 
-/** A held twt says when it goes out, and lets you send it now. */
+/** A held twt says when it goes out, and lets you post it now. */
 export function HeldNote({ until }: { until: number }) {
   useNow();
   const release = useReleaseHolds();
   // Where the line runs out (a reply deep in a conversation, on a phone),
-  // it breaks between phrases, and Send now goes under the text, whole.
+  // Post now goes under the countdown, whole.
   return (
     <div className="mt-1 flex items-start gap-2 text-small" onClick={(e) => e.stopPropagation()} onKeyDown={() => {}}>
       <span className="flex h-[1lh] shrink-0 items-center">
         <Clock className="size-3.5 text-accent" strokeWidth={2} />
       </span>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-[0.3em] text-muted">
-        <span className="whitespace-nowrap">Not published yet.</span>
         <span className="mr-2 whitespace-nowrap">
-          Sends in <span className="font-mono tabular-nums text-accent">{countdown(until)}</span>
+          Posts in <span className="font-mono tabular-nums text-accent">{countdown(until)}</span>
         </span>
         <button
           type="button"
           onClick={() => release.mutate()}
           className="tap whitespace-nowrap font-medium text-accent hover:underline underline-offset-4"
         >
-          Send now
+          Post now
         </button>
       </div>
     </div>

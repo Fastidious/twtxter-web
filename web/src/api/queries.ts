@@ -97,7 +97,7 @@ export const nicksQuery = (q: string) =>
 
 /**
  * After held twts go out, refetches everything that can show one with its
- * "Send now": lists, conversations, feed pages, a twt alone. The pod sends
+ * "Post now": lists, conversations, feed pages, a twt alone. The pod sends
  * the author no event for each twt ("twts.new" is for everyone else).
  */
 export function refreshReleased(qc: QueryClient) {
