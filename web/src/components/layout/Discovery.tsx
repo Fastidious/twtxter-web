@@ -37,11 +37,7 @@ function AboutPod() {
         <p className="mt-3 text-small text-faint">No account? Ask someone here for an invite.</p>
       </section>
       <footer className="mt-auto flex flex-col gap-2 text-small text-faint">
-        {pod && (
-          <p className="font-mono text-meta">
-            {pod.name} runs twtxter-web {pod.version}
-          </p>
-        )}
+        {pod && <PodVersion name={pod.name} version={pod.version} />}
       </footer>
     </div>
   );
@@ -107,12 +103,26 @@ function Suggestions() {
         <p className="keyhint">
           <Kbd>?</Kbd> shortcuts · <Kbd>⌘K</Kbd> commands
         </p>
-        {session && (
-          <p className="font-mono text-meta">
-            {session.pod.name} runs twtxter-web {session.pod.version}
-          </p>
-        )}
+        {session && <PodVersion name={session.pod.name} version={session.pod.version} />}
       </footer>
     </div>
+  );
+}
+
+/** The footer line naming the pod and the twtxter-web it runs, linked to the source. */
+function PodVersion({ name, version }: { name: string; version: string }) {
+  return (
+    <p className="font-mono text-meta">
+      {name} runs{" "}
+      <a
+        href="https://git.mills.io/fastidious/twtxter-web"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline underline-offset-4 transition-colors hover:text-fg"
+      >
+        twtxter-web
+      </a>{" "}
+      {version}
+    </p>
   );
 }
