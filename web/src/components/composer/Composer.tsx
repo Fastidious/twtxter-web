@@ -7,8 +7,8 @@ import { nicksQuery, replyPrefillQuery, sessionQuery } from "@/api/queries";
 import type { FeedRef, Twt } from "@/api/types.gen";
 import { IMAGE_TYPES, MaxImagesPerTwt } from "@/lib/attach";
 import { cn } from "@/lib/cn";
+import { editableText } from "@/lib/editable";
 import { loadEmoji, type Match, searchEmoji } from "@/lib/emoji/search";
-import { collapseMentions } from "@/lib/mentions";
 import { usePrefs } from "@/lib/prefs";
 import { type ComposeTarget, useFullScreenDialogs, useUI, useVisibleViewport } from "@/lib/ui";
 import { Author } from "../twt/Author";
@@ -17,21 +17,6 @@ import { useInk } from "../twt/ink";
 import { RichText } from "../twt/RichText";
 import { Button, Dialog, IconButton, Kbd } from "../ui/primitives";
 import { AttachmentList, imageFiles, useAttachments, useFileDrag } from "./Attachments";
-
-const LS = "\u2028";
-
-/**
- * The text of a twt as its author wrote it, without the reply addressing,
- * and its mentions as @nick, with their feeds to send back as picked.
- */
-export function editableText(t: Twt): { text: string; picked: Record<string, string> } {
-  let s = t.raw;
-  s = s.replace(/^\(#[a-z0-9]+\)\s*/i, "");
-  while (/^@<[^>]+>\s*/.test(s)) s = s.replace(/^@<[^>]+>\s*/, "");
-  // A quote's ", re:" is addressing too: the pod writes it back when needed.
-  s = s.replace(/^, re:[ \t]*\u2028/, "");
-  return collapseMentions(s.replaceAll(LS, "\n"));
-}
 
 /** The composer, in a dialog: new twts, replies (r), sub-threads (R) and edits. */
 export function ComposerDialog() {
@@ -73,7 +58,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
   const prefill = useQuery({ ...replyPrefillQuery(replyTo?.hash ?? "", branch), enabled: !!replyTo });
 
   const draftKey = `twtxter.draft.${key(target)}`;
-  const [editing] = useState(() => (target.kind === "edit" ? editableText(target.twt) : undefined));
+  const [editing] = useState(() => (target.kind === "edit" ? editableText(target.twt.raw) : undefined));
   const [text, setText] = useState(
     () => editing?.text ?? sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? (target.text ?? "") : ""),
   );
@@ -171,7 +156,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
     if (blocked) return;
     if (target.kind === "edit") {
       edit.mutate(
-        { hash: target.twt.hash, text, picked },
+        { hash: target.twt.hash, text, picked, whole: true },
         {
           onSuccess: () => {
             toast("Saved");

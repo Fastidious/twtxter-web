@@ -497,6 +497,11 @@ type EditRequest struct {
 	// Picked is as in PostRequest. The composer shows the twt's mentions as
 	// @nick and sends their feed URLs here, so each comes back as it was.
 	Picked map[string]string `json:"picked,omitempty"`
+	// Whole says Text is all of the twt but the "(#hash)" it answers: the
+	// composer shows a reply's mentions too, and the edit makes those it
+	// starts with its addressing again. Pages from before it leave it out
+	// and send the text after the mentions, which the edit then keeps.
+	Whole bool `json:"whole,omitempty"`
 }
 
 // FollowRequest follows a feed by URL.

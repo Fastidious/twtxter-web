@@ -189,15 +189,16 @@ func TestPublish(t *testing.T) {
 		t.Errorf("second twt at %d, first at %d", again.CreatedAt, reply.CreatedAt)
 	}
 
-	// Edits keep the reply's addressing, and change the hash: readers hear
-	// the old one is gone. The composer shows mentions as @nick and sends
-	// their feeds back as picked, as when posting.
+	// Edits keep what the reply answers, and change the hash: readers hear
+	// the old one is gone. The composer shows the rest, the mention that
+	// addresses it too, as @nick, and sends the feeds back as picked, as
+	// when posting.
 	var edited api.Twt
-	zed := api.EditRequest{Text: "Hi ada, welcome! Ask @zed too.", Picked: map[string]string{"zed": "https://zed.example/twtxt.txt"}}
+	zed := api.EditRequest{Text: "@ada Hi ada, welcome! Ask @zed too.", Picked: map[string]string{"zed": "https://zed.example/twtxt.txt"}, Whole: true}
 	if code, prob := bob.do("PATCH", "/api/twts/"+reply.Hash, zed, &edited); code != 200 {
 		t.Fatalf("edit: %d %v", code, prob)
 	}
-	if edited.Hash == reply.Hash || edited.Parent != hello.Hash || !strings.HasSuffix(edited.Raw, "Hi ada, welcome! Ask @<zed https://zed.example/twtxt.txt> too.") {
+	if edited.Hash == reply.Hash || edited.Parent != hello.Hash || edited.Raw != "(#"+hello.Hash+") @<ada "+adaURL+"> Hi ada, welcome! Ask @<zed https://zed.example/twtxt.txt> too." {
 		t.Errorf("edited: %+v", edited)
 	}
 	if _, ok := waitFor(adaEvents, time.Second, func(e events.Event) bool {
@@ -325,7 +326,7 @@ func TestQuotedReply(t *testing.T) {
 	edit := func(who *browser, hash, text string) api.Twt {
 		t.Helper()
 		var tw api.Twt
-		if code, prob := who.do("PATCH", "/api/twts/"+hash, api.EditRequest{Text: text}, &tw); code != 200 {
+		if code, prob := who.do("PATCH", "/api/twts/"+hash, api.EditRequest{Text: text, Whole: true}, &tw); code != 200 {
 			t.Fatalf("edit %q: %d %v", text, code, prob)
 		}
 		return tw
@@ -347,10 +348,17 @@ func TestQuotedReply(t *testing.T) {
 		who  *browser
 		addr string // before the body, when it doesn't start with a quote
 		re   string // before the quote
+		box  string // what the edit box shows of the addressing
 	}{
-		{bob, "(#" + root.Hash + ") @<ada " + adaURL + "> ", "(#" + root.Hash + ") @<ada " + adaURL + ">, re:" + ls},
-		{ada, "(#" + root.Hash + ") ", "(#" + root.Hash + ")" + ls},
+		{bob, "(#" + root.Hash + ") @<ada " + adaURL + "> ", "(#" + root.Hash + ") @<ada " + adaURL + ">, re:" + ls, "@ada"},
+		{ada, "(#" + root.Hash + ") ", "(#" + root.Hash + ")" + ls, ""},
 	} {
+		lead := func(sep, body string) string {
+			if c.box == "" {
+				return body
+			}
+			return c.box + sep + body
+		}
 		var pre api.ReplyPrefill
 		c.who.do("GET", "/api/twts/"+more.Hash+"/reply", nil, &pre)
 		if pre.Quote == "" {
@@ -358,13 +366,22 @@ func TestQuotedReply(t *testing.T) {
 		}
 		got := c.who.post(api.PostRequest{Text: "Yes!", ReplyTo: more.Hash, Quote: pre.Quote})
 		check("reply", got, c.re+"> Pizza, I think"+ls+ls+"Yes!", "Yes!")
-		// The composer edits the body alone, without the addressing.
-		got = edit(c.who, got.Hash, "> Pizza, I think\n\nYes, pizza!")
+		// The edit box shows all but the subject: the mention on its own
+		// line before the quote, without ", re:".
+		got = edit(c.who, got.Hash, lead("\n", "> Pizza, I think\n\nYes, pizza!"))
 		check("edit keeping the quote", got, c.re+"> Pizza, I think"+ls+ls+"Yes, pizza!", "Yes, pizza!")
-		got = edit(c.who, got.Hash, "Pizza it is")
+		got = edit(c.who, got.Hash, lead(" ", "Pizza it is"))
 		check("edit dropping the quote", got, c.addr+"Pizza it is", "Pizza it is")
-		got = edit(c.who, got.Hash, "> Pizza, I think\n\nYes!")
+		got = edit(c.who, got.Hash, lead("\n", "> Pizza, I think\n\nYes!"))
 		check("edit quoting again", got, c.re+"> Pizza, I think"+ls+ls+"Yes!", "Yes!")
+		// A page from before whole edits sends the text after the mentions,
+		// which stay.
+		var older api.Twt
+		if code, prob := c.who.do("PATCH", "/api/twts/"+got.Hash, api.EditRequest{Text: "Pizza it is"}, &older); code != 200 {
+			t.Fatalf("older page's edit: %d %v", code, prob)
+		}
+		check("older page's edit", older, c.addr+"Pizza it is", "Pizza it is")
+		got = older
 		// A quote typed by hand, without the composer's, is laid out alike.
 		got = c.who.post(api.PostRequest{Text: "> Pizza, I think\n\nSure", ReplyTo: more.Hash})
 		check("reply quoting by hand", got, c.re+"> Pizza, I think"+ls+ls+"Sure", "Sure")
@@ -378,6 +395,56 @@ func TestQuotedReply(t *testing.T) {
 	}
 	got := edit(ada, old.Hash, "> Pizza, I think\n\nMine")
 	check("mended reply", got, "(#"+root.Hash+")"+ls+"> Pizza, I think"+ls+ls+"Mine", "Mine")
+}
+
+// A reply may start with a mention that's part of its first sentence,
+// "@bob, can you…": written onto what follows it, it isn't addressing, so
+// it shows in the text, not as whom the reply is to. One followed by a
+// space addresses the reply. The edit box shows both as written.
+func TestReplyStartingWithMention(t *testing.T) {
+	_, _, _, people := syncPod(t)
+	ada := people["ada"]
+	bobURL := "http://pod.test/~bob/twtxt.txt"
+	bob := map[string]string{"bob": bobURL}
+	root := ada.post(api.PostRequest{Text: "Lunch?"})
+	subject := "(#" + root.Hash + ") "
+	shows := func(what string, got api.Twt, raw string, to int, first string) {
+		t.Helper()
+		if got.Raw != raw {
+			t.Errorf("%s reads\n%q, want\n%q", what, got.Raw, raw)
+		}
+		if len(got.To) != to {
+			t.Errorf("%s is to %+v, want %d", what, got.To, to)
+		}
+		if len(got.Body) == 0 || len(got.Body[0].C) == 0 {
+			t.Fatalf("%s shows nothing: %+v", what, got.Body)
+		}
+		in := got.Body[0].C[0]
+		if s := in.T + ":" + in.Nick + in.V; s != first {
+			t.Errorf("%s starts with %q, want %q (snippet %q)", what, s, first, got.Snippet)
+		}
+	}
+
+	comma := ada.post(api.PostRequest{Text: "@bob, can you come?", ReplyTo: root.Hash, Picked: bob})
+	shows("@bob, can you…", comma, subject+"@<bob "+bobURL+">, can you come?", 0, "mention:bob")
+	if comma.Snippet != "@bob, can you come?" {
+		t.Errorf("snippet %q", comma.Snippet)
+	}
+	space := ada.post(api.PostRequest{Text: "@bob can you come?", ReplyTo: root.Hash, Picked: bob})
+	shows("@bob can you…", space, subject+"@<bob "+bobURL+"> can you come?", 1, "text:can you come?")
+
+	edit := func(hash, text string) api.Twt {
+		t.Helper()
+		var tw api.Twt
+		if code, prob := ada.do("PATCH", "/api/twts/"+hash, api.EditRequest{Text: text, Picked: bob, Whole: true}, &tw); code != 200 {
+			t.Fatalf("edit %q: %d %v", text, code, prob)
+		}
+		return tw
+	}
+	got := edit(comma.Hash, "Hey @bob, can you come?")
+	shows("edited to Hey @bob", got, subject+"Hey @<bob "+bobURL+">, can you come?", 0, "text:Hey ")
+	got = edit(space.Hash, "Can you come?")
+	shows("edited without the mention", got, subject+"Can you come?", 0, "text:Can you come?")
 }
 
 // The admin's publish hook runs after a change, and a timeout kills it

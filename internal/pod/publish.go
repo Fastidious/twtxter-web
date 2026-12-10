@@ -330,13 +330,21 @@ func (p *Pod) ownTwt(ctx context.Context, feedID int64, hash string) (store.Twt,
 	return t, err
 }
 
-// replyPrefix is what an edit keeps of a twt: the "(#hash)" it answers and
-// the mentions that address it, as the composer leaves them out.
+// editSubject is what an edit keeps of a reply: the "(#hash)" it answers.
+// The composer shows the rest, the mentions that address it included, so
+// that what's saved is what was shown.
+var editSubject = regexp.MustCompile(`^\(#[a-z0-9]+\)`)
+
+// replyPrefix is what an edit from a page older than the whole edit keeps
+// of a twt: the "(#hash)" it answers and the mentions that address it,
+// which that page's composer left out.
 var replyPrefix = regexp.MustCompile(`^(\(#[a-z0-9]+\)\s*)?(@<[^>]+>\s*)*`)
 
 // Edit replaces the text of one of a person's twts, keeping what it
-// answers and whom it addresses. The hash changes: it covers the text.
-func (p *Pod) Edit(ctx context.Context, userID int64, hash, body string, hold time.Duration) (old, edited store.Twt, err error) {
+// answers. The hash changes: it covers the text. A whole body holds all
+// of the twt but its subject; otherwise it's the text after the mentions,
+// which are kept too.
+func (p *Pod) Edit(ctx context.Context, userID int64, hash, body string, whole bool, hold time.Duration) (old, edited store.Twt, err error) {
 	body = twtxt.SanitizeText(body)
 	if body == "" {
 		return old, edited, ErrEmpty
@@ -353,7 +361,9 @@ func (p *Pod) Edit(ctx context.Context, userID int64, hash, body string, hold ti
 	// The body goes after the addressing as a new reply's does: a quote on
 	// a line of its own, after ", re:" when a mention comes before it.
 	text := body
-	if addr := strings.TrimRight(replyPrefix.FindString(old.Text), " \t"); addr != "" {
+	if whole {
+		text = twtxt.JoinEdit(editSubject.FindString(old.Text), body)
+	} else if addr := strings.TrimRight(replyPrefix.FindString(old.Text), " \t"); addr != "" {
 		text = twtxt.JoinAddressing(addr+" ", body)
 	}
 	if old.Held {

@@ -5,7 +5,7 @@ go 1.27.4
 tool github.com/gzuidhof/tygo
 
 require (
-	git.mills.io/fastidious/twtxter v0.6.0
+	git.mills.io/fastidious/twtxter v0.6.2
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/fxamacker/cbor/v2 v2.9.4
 	github.com/go-webauthn/webauthn v0.18.2

@@ -983,6 +983,13 @@ export interface EditRequest {
    * @nick and sends their feed URLs here, so each comes back as it was.
    */
   picked?: { [key: string]: string};
+  /**
+   * Whole says Text is all of the twt but the "(#hash)" it answers: the
+   * composer shows a reply's mentions too, and the edit makes those it
+   * starts with its addressing again. Pages from before it leave it out
+   * and send the text after the mentions, which the edit then keeps.
+   */
+  whole?: boolean;
 }
 /**
  * FollowRequest follows a feed by URL.

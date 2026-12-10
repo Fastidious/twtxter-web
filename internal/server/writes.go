@@ -149,7 +149,7 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", lineSep)
-	old, edited, err := s.sync.Edit(ctx, v.UserID, r.PathValue("hash"), body, s.holdFor(ctx, v.UserID))
+	old, edited, err := s.sync.Edit(ctx, v.UserID, r.PathValue("hash"), body, req.Whole, s.holdFor(ctx, v.UserID))
 	if err != nil {
 		s.ownTwtProblem(w, r, err)
 		return

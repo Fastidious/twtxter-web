@@ -526,9 +526,20 @@ export class MockDB {
     const t = this.twts.get(hash);
     if (!t?.state.own) return undefined;
     const body = this.expandMentions(text, picked).replace(/\r?\n/g, LS);
-    const prefix = t.raw.slice(0, t.raw.length - (t.raw.split(") ").at(-1)?.length ?? 0));
-    t.raw = t.parent ? prefix + body : body;
-    t.body = this.sized(toBlocks(body, this.resolve));
+    // As the pod's edit (twtxt.JoinEdit): the box held all but the subject,
+    // and the mentions it starts with address the reply again.
+    const subject = /^\(#[a-z0-9]+\)/.exec(t.raw)?.[0];
+    const lead = subject ? (/^(?:@<[^>]+>(?=\s|$)[ \t]*)*/u.exec(body)?.[0] ?? "") : "";
+    const rest = body.slice(lead.length).replace(/^\s+(?=>)/u, "");
+    const head = `${subject} ${lead}`.trimEnd();
+    if (!subject) t.raw = body;
+    else if (rest.startsWith(">")) t.raw = `${head}${head.endsWith(">") ? ", re:" : ""}${LS}${rest}`;
+    else t.raw = `${subject} ${body}`;
+    if (subject) {
+      const to = [...lead.matchAll(/@<(\S+) ([^>]+)>/gu)].flatMap(([, nick = "", url = ""]) => this.resolve(nick, url) ?? []);
+      t.to = to.length ? to : undefined;
+    }
+    t.body = this.sized(toBlocks(rest.trimStart(), this.resolve));
     t.snippet = snippetOf(t.body.filter((b) => b.t !== "quote"));
     if (t.state.held) {
       this.holdUntil = Date.now() + this.settings.holdSeconds * 1000;
