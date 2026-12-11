@@ -69,7 +69,10 @@ type AdminDomain struct {
 	Users int `json:"users,omitempty"`
 }
 
-// FailingFeed is a feed people read that the pod can't fetch.
+// FailingFeed is a feed people read that the pod can't fetch. POST
+// /api/admin/feeds/{id}/fetch fetches any feed at once, whatever its
+// backoff, and answers with its Feed. Errors: 404 not_found, 409
+// cert_changed (review its certificate instead), 422 local_feed.
 type FailingFeed struct {
 	ID        int64  `json:"id"`
 	URL       string `json:"url"`

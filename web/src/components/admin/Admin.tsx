@@ -32,6 +32,7 @@ import { Field } from "../settings/Field";
 import { Avatar } from "../twt/Avatar";
 import { Button, Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Spinner, Switch } from "../ui/primitives";
 import { CertReview } from "./CertReview";
+import { CheckNow } from "./CheckNow";
 
 /** The admin page's sections: the pod's numbers, people, invites, feeds, domains and hook. */
 
@@ -565,6 +566,11 @@ export function FailingFeeds() {
             {f.error && <p className="mt-0.5 line-clamp-2 text-meta text-muted [overflow-wrap:anywhere]">{f.error}</p>}
           </div>
           <span className="shrink-0 pt-0.5 text-meta text-faint">{count(f.readers, "reader")}</span>
+          {f.status === "cert_changed" ? (
+            <span aria-hidden className="-my-1.5 -mr-1.5 size-8 shrink-0" />
+          ) : (
+            <CheckNow id={f.id} nick={f.nick || new URL(f.url).host} className="-mr-1.5" />
+          )}
         </li>
       ))}
     </List>

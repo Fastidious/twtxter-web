@@ -107,7 +107,10 @@ export interface AdminDomain {
   users?: number /* int */;
 }
 /**
- * FailingFeed is a feed people read that the pod can't fetch.
+ * FailingFeed is a feed people read that the pod can't fetch. POST
+ * /api/admin/feeds/{id}/fetch fetches any feed at once, whatever its
+ * backoff, and answers with its Feed. Errors: 404 not_found, 409
+ * cert_changed (review its certificate instead), 422 local_feed.
  */
 export interface FailingFeed {
   id: number /* int64 */;

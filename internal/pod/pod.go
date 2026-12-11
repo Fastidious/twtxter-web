@@ -93,6 +93,17 @@ func (p *Pod) FetchSoon(ctx context.Context, feedID int64) error {
 	return nil
 }
 
+// FetchNow fetches a feed at once, whatever its schedule or backoff, as
+// when an admin checks on one that kept failing, and returns the feed as
+// the fetch left it. A failure counts like any other.
+func (p *Pod) FetchNow(ctx context.Context, f store.Feed) (store.Feed, error) {
+	id, err := p.fetch(ctx, f)
+	if err != nil {
+		return f, err
+	}
+	return p.st.FeedByID(ctx, id)
+}
+
 // idle is the longest the scheduler sleeps without looking for due feeds.
 const idle = time.Minute
 

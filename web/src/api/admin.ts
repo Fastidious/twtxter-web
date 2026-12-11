@@ -7,6 +7,7 @@ import type {
   AdminUserChange,
   CertReview,
   FailingFeed,
+  Feed,
   Invite,
   Pod,
   ResetInfo,
@@ -34,6 +35,7 @@ export const removeDomain = (host: string) => api<void>(`/api/admin/domains/${en
 export const addPodDomain = (host: string) => api<AdminDomain>("/api/admin/domains", { method: "POST", json: { host } });
 export const setOpenReading = (open: boolean) => api<Pod>("/api/admin/reading", { method: "PUT", json: { open } });
 export const setPodDescription = (description: string) => api<Pod>("/api/admin/description", { method: "PUT", json: { description } });
+export const fetchFeedNow = (id: number) => api<Feed>(`/api/admin/feeds/${id}/fetch`, { method: "POST" });
 
 export const resetInfo = (token: string) => api<ResetInfo>("/api/reset/check", { method: "POST", json: { token } });
 export const resetPassword = (token: string, password: string) => api<Session>("/api/reset", { method: "POST", json: { token, password } });

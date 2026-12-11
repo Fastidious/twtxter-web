@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useFollowEdit } from "@/lib/ui";
+import { fetchFeedNow } from "./admin";
 import { ApiError, api } from "./client";
 import { type ListView, patchTwtEverywhere, refreshReleased } from "./queries";
 import type { Counts, EditRequest, FeedRef, FollowRequest, PostRequest, Twt } from "./types.gen";
@@ -142,6 +143,21 @@ export function useMute() {
     },
   });
   return m;
+}
+
+/** An admin fetches a failing feed now, instead of waiting out its backoff. */
+export function useCheckNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fetchFeedNow,
+    onSuccess: (f) => {
+      qc.setQueryData(["feed", f.id], f);
+      qc.invalidateQueries();
+      if (f.status === "ok") toast(`${f.nick}'s feed works again`);
+      else toast(`${f.nick}'s feed ${f.status === "gone" ? "is still gone" : "still fails"}`, { description: f.error });
+    },
+    onError: failed("check the feed"),
+  });
 }
 
 export function setCounts(qc: ReturnType<typeof useQueryClient>, c: Counts) {

@@ -168,7 +168,7 @@ const failing = (): FailingFeed[] =>
           ? "410 Gone: the feed was taken down"
           : f.status === "cert_changed"
             ? "The server presents a different certificate"
-            : "",
+            : (f.error ?? ""),
       failures: 6 + i,
       lastFetch: start - 20 * MIN,
       readers: 1 + i,
@@ -268,6 +268,16 @@ export const adminHandlers = [
   }),
   http.get("/api/admin/certs", () => HttpResponse.json(certs())),
   http.get("/api/admin/feeds", () => HttpResponse.json(failing())),
+  http.post("/api/admin/feeds/:id/fetch", async ({ params }) => {
+    await new Promise((r) => setTimeout(r, 700)); // a fetch takes a moment
+    const f = db.feed(Number(params.id));
+    if (!f) return problem(404, "not_found", "No such feed");
+    if (f.local) return problem(422, "local_feed", "That feed is on this pod", "The pod has its own feeds without fetching them.");
+    if (f.status === "cert_changed") {
+      return problem(409, "cert_changed", "Its certificate is waiting for review", "Trust it or keep the old one first.");
+    }
+    return HttpResponse.json(db.checkNow(f.id));
+  }),
   http.get("/api/admin/domains", () =>
     HttpResponse.json(
       [

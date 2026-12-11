@@ -5,6 +5,7 @@ import { useFollow, useMute } from "@/api/actions";
 import { feedQuery, sessionQuery } from "@/api/queries";
 import type { Feed } from "@/api/types.gen";
 import { CertReview } from "@/components/admin/CertReview";
+import { CheckNow } from "@/components/admin/CheckNow";
 import { Empty, PageHeader } from "@/components/layout/PageHeader";
 import { Avatar } from "@/components/twt/Avatar";
 import { useInk } from "@/components/twt/ink";
@@ -52,10 +53,11 @@ export function FeedPage({ id }: { id: number }) {
         problems[f.status] && (
           <p className="flex items-start gap-2.5 border-b border-line bg-[color-mix(in_oklab,var(--tx-warn)_8%,transparent)] px-(--gutter) py-3 text-small text-fg">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={2} />
-            <span>
+            <span className="min-w-0 flex-1">
               {problems[f.status]}
               {f.error && <span className="mt-0.5 block font-mono text-meta text-faint">{f.error}</span>}
             </span>
+            {admin && f.status !== "cert_changed" && <CheckNow id={f.id} className="-mr-1.5" />}
           </p>
         )
       )}

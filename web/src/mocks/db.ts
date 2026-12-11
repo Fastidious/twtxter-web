@@ -120,6 +120,14 @@ export class MockDB {
         presentedUntil: Date.now() + 365 * day,
       };
     }
+    // ?scenario=blocked: a feed's server refuses the pod's User-Agent.
+    const blocked = [...this.feeds.values()].find(
+      (f) => !f.local && f.sub === "follow" && f.status === "ok" && !f.url.startsWith("gemini://"),
+    );
+    if (blocked && new URLSearchParams(globalThis.location?.search ?? "").get("scenario") === "blocked") {
+      blocked.status = "error";
+      blocked.error = "HTTP 403 Forbidden";
+    }
     if (this.snap.held) {
       const held = this.snap.held;
       this.holdUntil = Date.now() + this.snap.holdIn * 1000;
@@ -782,6 +790,18 @@ export class MockDB {
     f.cert = undefined;
     if (trust) f.status = "ok";
     return true;
+  }
+
+  /** An admin checks a failing feed now: a server that refused the pod lets it in again; a gone feed stays gone. */
+  checkNow(id: number): Feed | undefined {
+    const f = this.feeds.get(id);
+    if (!f) return undefined;
+    if (f.status === "error") {
+      f.status = "ok";
+      f.error = undefined;
+    }
+    f.lastFetch = Date.now();
+    return this.feed(id);
   }
 
   allFeeds(): Feed[] {

@@ -32,6 +32,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/admin/invites/{id}", s.admin(s.withdrawInvite))
 	mux.HandleFunc("GET /api/admin/certs", s.admin(s.adminCerts))
 	mux.HandleFunc("GET /api/admin/feeds", s.admin(s.failingFeeds))
+	mux.HandleFunc("POST /api/admin/feeds/{id}/fetch", s.admin(s.fetchFeedNow))
 	mux.HandleFunc("GET /api/admin/domains", s.admin(s.adminDomains))
 	mux.HandleFunc("POST /api/admin/domains", s.admin(s.adminAddPodDomain))
 	mux.HandleFunc("POST /api/admin/domains/{host}/verify", s.admin(s.adminVerifyDomain))
@@ -378,6 +379,45 @@ func (s *Server) failingFeeds(w http.ResponseWriter, r *http.Request) {
 		out = append(out, api.FailingFeed{ID: f.ID, URL: f.URL, Nick: f.Nick, Status: f.Status, Error: f.Error,
 			Failures: f.Failures, LastFetch: f.LastFetch, Readers: f.Readers})
 	}
+	s.json(w, http.StatusOK, out)
+}
+
+// fetchFeedNow fetches a feed at once, for an admin who'd rather not wait
+// out its backoff, and answers with the feed as the fetch left it.
+func (s *Server) fetchFeedNow(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.feedOr404(w, r)
+	if !ok {
+		return
+	}
+	switch {
+	case f.LocalUserID != 0:
+		s.problem(w, http.StatusUnprocessableEntity, "local_feed", "That feed is on this pod", "The pod has its own feeds without fetching them.")
+		return
+	case f.Status == "cert_changed":
+		s.problem(w, http.StatusConflict, "cert_changed", "Its certificate is waiting for review", "Trust it or keep the old one first.")
+		return
+	}
+	// A check the admin walks away from still ends, and is recorded: the
+	// fetcher's own timeout bounds it.
+	ctx := context.WithoutCancel(r.Context())
+	f, err := s.sync.FetchNow(ctx, f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.log.Info("fetch now", "feed", f.URL, "status", f.Status, "by", viewer(r).Nick)
+	s.view.Invalidate()
+	v, err := s.who(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out, err := s.view.Feed(ctx, v, f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out.Cert = s.certReview(ctx, f)
 	s.json(w, http.StatusOK, out)
 }
 
