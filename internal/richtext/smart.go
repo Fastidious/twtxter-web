@@ -174,3 +174,139 @@ func at(rs []rune, i int) rune {
 	}
 	return 0
 }
+
+// SmartPlain sets text shown as written, not as markup, such as a
+// profile's description, in typographic punctuation, as smarten does a
+// twt's words. What twtxt would read as code, a mention, a tag or a link
+// stays as typed, so a URL keeps its "--" and "...".
+func SmartPlain(v string) string {
+	if !strings.ContainsAny(v, `"'-.`) {
+		return v
+	}
+	var b strings.Builder
+	b.Grow(len(v) + 8)
+	var s smart
+	from := 0 // where the words not yet set start
+	for i := 0; i < len(v); {
+		n := verbatim(v, i)
+		if n == 0 {
+			_, size := utf8.DecodeRuneInString(v[i:])
+			i += size
+			continue
+		}
+		b.WriteString(s.text(v[from:i]))
+		b.WriteString(v[i : i+n])
+		s.word()
+		i += n
+		from = i
+	}
+	b.WriteString(s.text(v[from:]))
+	return b.String()
+}
+
+// verbatim is the length of what at v[i:] twtxt would read as inline code,
+// a mention, a tag or a link, by twtxt's own rules, or 0.
+func verbatim(v string, i int) int {
+	rest := v[i:]
+	switch {
+	case rest[0] == '`':
+		if end := strings.IndexByte(rest[1:], '`'); end > 0 {
+			return end + 2
+		}
+	case strings.HasPrefix(rest, "@<"), strings.HasPrefix(rest, "#<"):
+		if end := strings.IndexByte(rest, '>'); end > 0 && strings.Contains(rest[:end], "://") {
+			return end + 1
+		}
+	case rest[0] == '<': // <link>, whole
+		if end := strings.IndexByte(rest, '>'); end > 0 && strings.Contains(rest[:end], "://") && !strings.ContainsFunc(rest[:end], unicode.IsSpace) {
+			return end + 1
+		}
+	case !boundary(v[:i]):
+	case rest[0] == '@':
+		return mentionLen(rest)
+	case rest[0] == '#':
+		return tagLen(rest)
+	default:
+		return linkLen(rest)
+	}
+	return 0
+}
+
+// boundary reports whether a mention, tag or link may start after before,
+// as twtxt's boundaryBefore does.
+func boundary(before string) bool {
+	r, _ := utf8.DecodeLastRuneInString(before)
+	return before == "" || unicode.IsSpace(r) || unicode.IsPunct(r) && r != '_' && r != '*' || unicode.IsSymbol(r)
+}
+
+// mentionLen is the length of the @nick (or @nick@domain) rest starts with.
+func mentionLen(rest string) int {
+	n := 1
+	for n < len(rest) && nickByte(rest[n]) {
+		n++
+	}
+	if n > 1 && n < len(rest) && rest[n] == '@' {
+		m := n + 1
+		for m < len(rest) && nickByte(rest[m]) {
+			m++
+		}
+		if m > n+1 && strings.Contains(rest[n+1:m], ".") {
+			n = m
+		}
+	}
+	if nick := strings.TrimRight(rest[1:n], ".-"); nick != "" {
+		return 1 + len(nick)
+	}
+	return 0
+}
+
+func nickByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.'
+}
+
+// tagLen is the length of the #tag rest starts with.
+func tagLen(rest string) int {
+	n := 1
+	for n < len(rest) {
+		r, size := utf8.DecodeRuneInString(rest[n:])
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-' {
+			break
+		}
+		n += size
+	}
+	if tag := strings.TrimRight(rest[1:n], "-"); tag != "" {
+		return 1 + len(tag)
+	}
+	return 0
+}
+
+// linkLen is the length of the naked link rest starts with: up to a space,
+// angle bracket or double quote, less the punctuation that ends a sentence
+// and a closing parenthesis it didn't open.
+func linkLen(rest string) int {
+	scheme := 0
+	for _, s := range []string{"https://", "http://", "gemini://", "gopher://", "ftp://"} {
+		if len(rest) > len(s) && strings.EqualFold(rest[:len(s)], s) {
+			scheme = len(s)
+			break
+		}
+	}
+	if scheme == 0 {
+		return 0
+	}
+	u := rest
+	if end := strings.IndexFunc(rest, func(r rune) bool { return unicode.IsSpace(r) || r == '<' || r == '>' || r == '"' }); end >= 0 {
+		u = rest[:end]
+	}
+	for len(u) > scheme {
+		last := u[len(u)-1]
+		if strings.IndexByte(".,;:!?'*_", last) < 0 && (last != ')' || strings.Count(u, "(") >= strings.Count(u, ")")) {
+			break
+		}
+		u = u[:len(u)-1]
+	}
+	if len(u) > scheme {
+		return len(u)
+	}
+	return 0
+}

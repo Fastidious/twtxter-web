@@ -56,3 +56,28 @@ func TestSmartLines(t *testing.T) {
 		t.Errorf("snippet = %q", s)
 	}
 }
+
+// Plain text, as a profile's description is shown, curls like a twt's
+// words; what twtxt would read as code, a mention, a tag or a link stays
+// as typed, and a quote next to one curls by it.
+func TestSmartPlain(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{`He said "it's fine" -- really...`, `He said “it’s fine” – really…`},
+		{`see https://example.com/a--b... and "this"`, `see https://example.com/a--b… and “this”`},
+		{`"https://example.com/x" or 'https://example.com/y'`, `“https://example.com/x” or ‘https://example.com/y’`},
+		{`(https://example.com/a_(b)--c), then`, `(https://example.com/a_(b)--c), then`},
+		{`[see "here"](https://example.com/a--b) and <gemini://example.com/a...>`, `[see “here”](https://example.com/a--b) and <gemini://example.com/a...>`},
+		{"run `it's --raw`, it's fine", "run `it's --raw`, it’s fine"},
+		{`"@<nick https://example.com/a--b/twtxt.txt>" says`, `“@<nick https://example.com/a--b/twtxt.txt>” says`},
+		{`"@foo--bar" and #a--b's, @nick... wait`, `“@foo--bar” and #a--b’s, @nick… wait`},
+		{`@ada@pod.example's feed`, `@ada@pod.example’s feed`},
+		{`no-scheme.example/a--b and https:// alone`, `no-scheme.example/a–b and https:// alone`},
+		{`¡"Hola"! — café's`, `¡“Hola”! — café’s`},
+		{`nothing to change`, `nothing to change`},
+		{``, ``},
+	} {
+		if got := SmartPlain(c.in); got != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.in, got, c.want)
+		}
+	}
+}

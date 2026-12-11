@@ -433,7 +433,7 @@ func (p *Presenter) Feed(ctx context.Context, v Viewer, f store.Feed) (api.Feed,
 		return api.Feed{}, err
 	}
 	out := api.Feed{
-		FeedRef: p.ref(n, v, f), Description: f.Description,
+		FeedRef: p.ref(n, v, f), Description: richtext.SmartPlain(f.Description),
 		Following: f.Following, Followers: st.Followers, Twts: st.Twts,
 		Status: f.Status, Error: f.Error, LastFetch: f.LastFetch,
 		HasArchive: f.Prev != "", FollowsYou: st.FollowsYou,

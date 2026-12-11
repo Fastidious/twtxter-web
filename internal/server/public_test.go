@@ -255,3 +255,38 @@ func TestPodDescription(t *testing.T) {
 		t.Errorf("removed: %q", pod.Description)
 	}
 }
+
+// A profile's description shows in typographic punctuation, its link as
+// typed: on the feed's page, its card, the public page and the unfurl. The
+// feed and the Settings form keep what was typed.
+func TestSmartDescription(t *testing.T) {
+	p, _, _, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	raw := `Ada's "notes" -- more at https://ada.example/a--b...`
+	shown := `Ada’s “notes” – more at https://ada.example/a--b…`
+	if code, prob := ada.do("PUT", "/api/me/profile", api.Profile{Description: raw, Links: []api.Link{}}, nil); code != 200 {
+		t.Fatalf("profile: %d %v", code, prob)
+	}
+	if _, body := p.served("ada"); !strings.Contains(body, "# description = "+raw+"\n") {
+		t.Errorf("ada's feed lacks her description as typed:\n%s", body)
+	}
+	var prof api.Profile
+	if ada.do("GET", "/api/me/profile", nil, &prof); prof.Description != raw {
+		t.Errorf("Settings: %q", prof.Description)
+	}
+	var pub api.Feed
+	if p.browser().do("GET", "/api/public/users/ada", nil, &pub); pub.Description != shown {
+		t.Errorf("public page: %q", pub.Description)
+	}
+	var f api.Feed
+	if bob.do("GET", "/api/feeds/"+itoa(pub.ID), nil, &f); f.Description != shown {
+		t.Errorf("feed page: %q", f.Description)
+	}
+	var card api.Card
+	if bob.do("GET", "/api/feeds/"+itoa(pub.ID)+"/card", nil, &card); card.Feed.Description != shown {
+		t.Errorf("card: %q", card.Feed.Description)
+	}
+	if m := meta(func() string { _, _, b := p.get("/~ada"); return b }()); m["og:description"] != shown || m["description"] != shown {
+		t.Errorf("unfurl: %q, %q", m["og:description"], m["description"])
+	}
+}

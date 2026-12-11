@@ -27,6 +27,7 @@ import (
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/pod"
+	"git.mills.io/fastidious/twtxter-web/internal/richtext"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
 	"git.mills.io/fastidious/twtxter-web/internal/view"
 	"git.mills.io/fastidious/twtxter-web/internal/webui"
@@ -265,7 +266,7 @@ func (s *Server) publicHead(r *http.Request) (string, int, bool) {
 	nick := m[1]
 	if m[2] == "" {
 		handle := "@" + nick + "@" + view.HostOf(f.URL)
-		desc := f.Description
+		desc := richtext.SmartPlain(f.Description)
 		if desc == "" {
 			desc = nick + "'s twtxt feed on " + s.podName()
 		}
