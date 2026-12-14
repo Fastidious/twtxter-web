@@ -119,8 +119,8 @@ export const twtStates: { name: string; note: string; twt: Twt; selected?: boole
   },
   {
     name: "Reply",
-    note: "Who it answers, under the author.",
-    twt: twt(feeds.lyse, `${m(feeds.mika)} Mine is, with a hook that publishes on push.`, { ago: 1_500, to: [feeds.mika] }),
+    note: "It starts with whom it answers.",
+    twt: twt(feeds.lyse, "Mine is, with a hook that publishes on push.", { ago: 1_500, to: [feeds.mika] }),
   },
   {
     name: "Same nick, two feeds",

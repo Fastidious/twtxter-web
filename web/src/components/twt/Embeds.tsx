@@ -1,5 +1,6 @@
 import type { Embed, Twt } from "@/api/types.gen";
 import { useOpenTwt } from "@/lib/ui";
+import { writtenBody } from "@/lib/written";
 import { Picture, Unavailable } from "../ui/Picture";
 import { Author } from "./Author";
 import { Avatar } from "./Avatar";
@@ -75,7 +76,7 @@ function QuotedTwt({ twt }: { twt: Twt }) {
         <Author feed={twt.feed} card={false} />
         <TimeAgo ms={twt.createdAt} className="ml-auto" />
       </div>
-      <RichText blocks={twt.body} copyCode={false} className="mt-1.5 line-clamp-6 text-small text-fg/90" />
+      <RichText blocks={writtenBody(twt)} copyCode={false} className="mt-1.5 line-clamp-6 text-small text-fg/90" />
     </div>
   );
 }

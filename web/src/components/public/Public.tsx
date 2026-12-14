@@ -6,6 +6,7 @@ import { publicTwtQuery, publicTwtsQuery, publicUserQuery } from "@/api/public";
 import { sessionQuery } from "@/api/queries";
 import type { Feed, Twt } from "@/api/types.gen";
 import { fullTime } from "@/lib/time";
+import { writtenBody } from "@/lib/written";
 import { Wordmark } from "../layout/NavRail";
 import { Avatar } from "../twt/Avatar";
 import { Embeds } from "../twt/Embeds";
@@ -66,7 +67,7 @@ function PublicTwt({ twt, big }: { twt: Twt; big?: boolean }) {
           )}
         </header>
         <RichText
-          blocks={twt.body}
+          blocks={writtenBody(twt)}
           className={big ? "twt-text mt-1.5 text-[1.125rem] leading-relaxed text-fg" : "twt-text mt-1 text-twt text-fg"}
         />
         <Embeds embeds={twt.embeds} />

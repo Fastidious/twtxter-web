@@ -11,6 +11,7 @@ import { editableText } from "@/lib/editable";
 import { loadEmoji, type Match, searchEmoji } from "@/lib/emoji/search";
 import { usePrefs } from "@/lib/prefs";
 import { type ComposeTarget, useFullScreenDialogs, useUI, useVisibleViewport } from "@/lib/ui";
+import { writtenBody } from "@/lib/written";
 import { Author } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
 import { useInk } from "../twt/ink";
@@ -394,7 +395,7 @@ function Parent({ twt, branch }: { twt: Twt; branch: boolean }) {
       <Avatar feed={twt.feed} size={40} />
       <div className="min-w-0 flex-1 pb-1">
         <Author feed={twt.feed} card={false} />
-        <RichText blocks={twt.body} copyCode={false} className="mt-0.5 line-clamp-4 text-small text-muted" />
+        <RichText blocks={writtenBody(twt)} copyCode={false} className="mt-0.5 line-clamp-4 text-small text-muted" />
         {branch && (
           <p className="mt-2 text-small text-faint">
             Your reply opens a sub-thread under this twt, instead of joining the main conversation.

@@ -6,9 +6,9 @@ const OWN_LINE = /^(?:\(#[^)]*\)|@<[^>]+>|[ \t])+(, re:[ \t]*)?\u2028/;
 
 /**
  * A twt's text as written, as twtxter's conversations show it: starting
- * with the mentions that address a reply, which its body leaves out for
- * the "to" line of a list. Most replies carry the hash of the conversation
- * whoever they answer, so there the mention is all that says who.
+ * with the mentions that address a reply, which its body leaves out. Most
+ * replies carry the hash of the conversation whoever they answer, so the
+ * mention is often all that says who.
  */
 export function writtenBody({ to, raw, body }: Pick<Twt, "to" | "raw" | "body">): Block[] {
   if (!to?.length) return body;

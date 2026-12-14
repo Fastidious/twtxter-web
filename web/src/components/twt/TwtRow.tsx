@@ -1,36 +1,18 @@
-import { Clock, CornerDownRight } from "lucide-react";
+import { Clock } from "lucide-react";
 import { forwardRef, type ReactNode } from "react";
 import { useReleaseHolds } from "@/api/actions";
-import type { Conversation, FeedRef, Twt } from "@/api/types.gen";
+import type { Conversation, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { countdown } from "@/lib/time";
 import { useOpenTwt } from "@/lib/ui";
-import { Author, Mention } from "./Author";
+import { writtenBody } from "@/lib/written";
+import { Author } from "./Author";
 import { Avatar } from "./Avatar";
 import { Embeds } from "./Embeds";
 import { useInk } from "./ink";
 import { RichText } from "./RichText";
 import { TimeAgo, useNow } from "./TimeAgo";
 import { TwtActions } from "./TwtActions";
-
-/** "Replying to @lyse": who a reply's addressing mentions. */
-export function ReplyContext({ to }: { to?: FeedRef[] }) {
-  if (!to?.length) return null;
-  return (
-    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-faint">
-      <CornerDownRight className="size-3.5 shrink-0" strokeWidth={1.75} />
-      <span className="truncate">
-        to{" "}
-        {to.map((f, i) => (
-          <span key={f.url}>
-            {i > 0 && (i === to.length - 1 ? " and " : ", ")}
-            <Mention nick={f.nick} url={f.url} feedId={f.id || undefined} handle={f.handle} ambiguous={f.ambiguous} />
-          </span>
-        ))}
-      </span>
-    </div>
-  );
-}
 
 /** A held twt says when it goes out, and lets you post it now. */
 export function HeldNote({ until }: { until: number }) {
@@ -105,9 +87,8 @@ export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, s
           <Author feed={twt.feed} />
           <TimeAgo ms={twt.createdAt} raw={twt.tsRaw} className="ml-auto pl-2" />
         </header>
-        <ReplyContext to={twt.to} />
         {twt.state.held && <HeldNote until={twt.state.held.releaseAt} />}
-        <RichText blocks={twt.body} className={cn("mt-1 text-twt text-fg", twt.state.dim && DIM)} />
+        <RichText blocks={writtenBody(twt)} className={cn("mt-1 text-twt text-fg", twt.state.dim && DIM)} />
         <Embeds embeds={twt.embeds} />
         <TwtActions twt={twt} className="mt-1.5" />
         {footer}
