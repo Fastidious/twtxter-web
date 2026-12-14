@@ -1,9 +1,10 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, CheckCheck } from "lucide-react";
 import type { ReactNode } from "react";
-import { useMarkViewRead } from "@/api/actions";
-import type { ListView } from "@/api/queries";
+import { useMarkAllRead } from "@/api/actions";
+import type { ReadRequest } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
+import { useKeys } from "@/lib/keys";
 import { useReader } from "@/lib/reader";
 import { useGoBack } from "@/lib/ui";
 import { IconButton } from "../ui/primitives";
@@ -28,23 +29,28 @@ export function PageHeader({ title, sub, back, children }: { title: ReactNode; s
 }
 
 /** Latest or by conversation: the two ways to read the timeline (g). */
-/** The same button, in the same place, on every view with unread twts. */
-export function MarkReadButton({ view }: { view: Exclude<ListView, "bookmarks"> }) {
-  const mark = useMarkViewRead();
+/** The same button, and its key, in the same place on every view with unread twts. */
+export function MarkReadButton(what: ReadRequest) {
+  const mark = useMarkAllRead();
+  useKeys({ "Shift+A": () => mark.mutate(what) });
   return (
-    <IconButton label="Mark all read" keys="A" onClick={() => mark.mutate(view)}>
+    <IconButton label="Mark all read" keys="A" onClick={() => mark.mutate(what)}>
       <CheckCheck className="size-[18px]" strokeWidth={1.75} />
     </IconButton>
   );
 }
 
-/** Latest and Conversations share one header, so it stays put between them. */
-export function TimelineHeader() {
+/**
+ * Latest and Conversations share one header, so it stays put between them.
+ * Each says which it is: the address changes before the page does, and A
+ * marks what's on screen.
+ */
+export function TimelineHeader({ grouped }: { grouped?: boolean }) {
   const reader = useReader();
   return (
     <PageHeader title="Timeline">
       <TimelineTabs />
-      {!reader && <MarkReadButton view="timeline" />}
+      {!reader && <MarkReadButton view={grouped ? "conversations" : "timeline"} />}
     </PageHeader>
   );
 }

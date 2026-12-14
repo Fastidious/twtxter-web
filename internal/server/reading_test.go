@@ -837,6 +837,113 @@ func TestMuteThread(t *testing.T) {
 	}
 }
 
+// Marking a view read covers all it shows: a conversation's dot counts the
+// twts in it by people the viewer doesn't follow, so conversations and a
+// thread take those in too. What's elsewhere stays unread.
+func TestMarkViewsRead(t *testing.T) {
+	p, fx, _, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	for _, f := range fixtures.Follows {
+		ada.follow(fx.feed(f[1]), f[0])
+	}
+	p.sync()
+	tl, _ := ada.all("/api/timeline")
+	ada.do("POST", "/api/read", api.ReadRequest{View: "timeline"}, nil)
+	ada.do("POST", "/api/read", api.ReadRequest{View: "mentions"}, nil)
+	// Two conversations others started, in the timeline.
+	var one, two api.Twt
+	for _, tw := range tl {
+		switch {
+		case tw.Feed.Local || tw.Parent != "":
+		case one.Hash == "":
+			one = tw
+		case two.Hash == "" && tw.Feed.ID != one.Feed.ID:
+			two = tw
+		}
+	}
+	if two.Hash == "" {
+		t.Fatal("want two conversations by two people")
+	}
+	mark := func(req api.ReadRequest) int {
+		t.Helper()
+		var n map[string]int
+		code, prob := ada.do("POST", "/api/read", req, &n)
+		expect(t, "marking "+req.View, code, prob, 200, "")
+		return n["marked"]
+	}
+	dots := func() map[string]int {
+		t.Helper()
+		out := map[string]int{}
+		path := "/api/conversations"
+		for {
+			var page api.Page[api.Conversation]
+			if code, prob := ada.do("GET", path, nil, &page); code != 200 {
+				t.Fatalf("conversations: %d %v", code, prob)
+			}
+			for _, c := range page.Items {
+				if c.Unread > 0 {
+					out[c.RootHash] = c.Unread
+				}
+			}
+			if page.Next == "" {
+				return out
+			}
+			path = "/api/conversations?before=" + url.QueryEscape(page.Next)
+		}
+	}
+	if d := dots(); len(d) != 0 {
+		t.Fatalf("everything read, the dots say %v", d)
+	}
+
+	// Bob, whom ada doesn't follow, answers both; bob's own twt is in no
+	// conversation of hers.
+	bob.post(api.PostRequest{Text: "One", ReplyTo: one.Hash})
+	bob.post(api.PostRequest{Text: "Two", ReplyTo: two.Hash})
+	apart := bob.post(api.PostRequest{Text: "Apart"})
+	mark(api.ReadRequest{Hashes: []string{one.Hash}, Unread: true})
+	if d := dots(); d[one.Root] != 2 || d[two.Root] != 1 {
+		t.Fatalf("dots = %v, want 2 and 1", d)
+	}
+	if n := mark(api.ReadRequest{View: "thread", Hash: one.Hash}); n != 2 {
+		t.Errorf("marked %d of the first conversation, want 2", n)
+	}
+	if d := dots(); len(d) != 1 || d[two.Root] != 1 {
+		t.Errorf("after the first conversation, dots = %v, want the second's", d)
+	}
+	mark(api.ReadRequest{Hashes: []string{one.Hash}, Unread: true})
+	if n := mark(api.ReadRequest{View: "conversations"}); n != 2 {
+		t.Errorf("marked %d in conversations, want 2", n)
+	}
+	if d := dots(); len(d) != 0 {
+		t.Errorf("conversations read, dots = %v", d)
+	}
+	var counts api.Counts
+	ada.do("GET", "/api/counts", nil, &counts)
+	if counts.Pod != 1 || counts.Timeline != 0 {
+		t.Errorf("counts = %+v, want only bob's twt apart", counts)
+	}
+	if n := mark(api.ReadRequest{View: "thread", Hash: "nosuchhash"}); n != 0 {
+		t.Errorf("marked %d of no conversation", n)
+	}
+
+	// A feed, and the bookmarks.
+	mark(api.ReadRequest{Hashes: []string{one.Hash, two.Hash}, Unread: true})
+	ada.do("PUT", "/api/twts/"+one.Hash+"/bookmark", nil, nil)
+	if n := mark(api.ReadRequest{View: "feed", FeedID: two.Feed.ID}); n != 1 {
+		t.Errorf("marked %d of a feed, want 1", n)
+	}
+	if n := mark(api.ReadRequest{View: "bookmarks"}); n != 1 {
+		t.Errorf("marked %d bookmarks, want 1", n)
+	}
+	if n := mark(api.ReadRequest{View: "feed", FeedID: apart.Feed.ID}); n != 1 {
+		t.Errorf("marked %d of bob's, want 1", n)
+	}
+	code, prob := ada.do("POST", "/api/read", api.ReadRequest{View: "feed", FeedID: 999}, nil)
+	expect(t, "a feed that isn't", code, prob, 404, "not_found")
+	code, prob = ada.do("POST", "/api/read", api.ReadRequest{View: "everything"}, nil)
+	expect(t, "a view that isn't", code, prob, 422, "bad_view")
+}
+
 // A link gets its page's card, fetched once by the pod, which arrives
 // live; a link to a twt's permalink quotes the twt.
 func TestEmbeds(t *testing.T) {

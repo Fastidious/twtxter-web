@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Search as SearchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { searchQuery } from "@/api/queries";
-import { Empty, PageHeader } from "@/components/layout/PageHeader";
+import { Empty, MarkReadButton, PageHeader } from "@/components/layout/PageHeader";
 import { ListSkeleton } from "@/components/twt/TwtList";
 import { TwtRow } from "@/components/twt/TwtRow";
 import { Kbd } from "@/components/ui/primitives";
@@ -19,9 +19,13 @@ function SearchPage() {
   const [draft, setDraft] = useState(q);
   useEffect(() => setDraft(q), [q]);
   const results = useQuery(searchQuery(q));
+  const found = results.data?.items ?? [];
   return (
     <>
-      <PageHeader title="Search" />
+      <PageHeader title="Search">
+        {/* Only with results: before a search, "all" could mean everything. */}
+        {found.length > 0 && <MarkReadButton hashes={found.filter((t) => !t.state.read).map((t) => t.hash)} />}
+      </PageHeader>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -57,13 +61,13 @@ function SearchPage() {
         </div>
       ) : results.isPending ? (
         <ListSkeleton />
-      ) : results.data?.items.length ? (
+      ) : found.length ? (
         <>
           <p className="px-(--gutter) pt-3 pb-1 text-small text-faint">
-            {results.data.items.length} {results.data.items.length === 1 ? "twt" : "twts"} match “{q}”
+            {found.length} {found.length === 1 ? "twt" : "twts"} match “{q}”
           </p>
           <div className="divide-y divide-line">
-            {results.data.items.map((t) => (
+            {found.map((t) => (
               <TwtRow key={t.hash} twt={t} />
             ))}
           </div>

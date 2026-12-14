@@ -536,12 +536,18 @@ export interface TwtsRequest {
 export const MaxLookup = 500;
 /**
  * ReadRequest marks twts read: POST /api/read, answered with how many
- * changed as {"marked": n}. Either View, every twt in one of the lists
- * timeline, mentions and pod; or Hashes, at most MaxLookup, read, or
- * unread when Unread.
+ * changed as {"marked": n}. Either View, every twt in it; or Hashes, at
+ * most MaxLookup, read, or unread when Unread.
+ * The views are the lists timeline, mentions, pod and bookmarks;
+ * conversations, all of every conversation in the timeline, the twts of
+ * people the viewer doesn't follow too; feed, the twts and archive of the
+ * feed FeedID; and thread, the conversation Hash is in. Errors: 404
+ * not_found (no such feed), 422 bad_view, 422 too_many.
  */
 export interface ReadRequest {
   view?: string;
+  feedId?: number /* int64 */;
+  hash?: string;
   hashes?: string[];
   unread?: boolean;
 }

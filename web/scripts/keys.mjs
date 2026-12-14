@@ -126,6 +126,44 @@ try {
     },
     () => (live.y > 5 ? `not at the top (${live.y})` : live.pill ? "pill still there" : live.first === firstBefore ? "list not refreshed" : null),
   );
+  // A marks read all that a view shows: the bars beside twts, and the dots
+  // of conversations, which count the twts of people not followed too.
+  const unread = () => evaluate(`document.querySelectorAll("main article .bg-unread").length`);
+  const said = () => evaluate(`[...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent.trim()).join(" | ")`);
+  for (const view of ["/", "/conversations", "/mentions", "/pod", "/bookmarks", "/search?q=the", "/f/2"]) {
+    await b.go(view, dark);
+    await evaluate("document.activeElement.blur(); true"); // the search box
+    const had = await unread();
+    let left;
+    await step(
+      `A marks ${view} read`,
+      async () => {
+        await key("A", 8);
+        await sleep(1200);
+        left = await unread();
+      },
+      () => (!had ? "nothing unread to begin with" : left ? `${left} of ${had} still unread` : null),
+    );
+  }
+  await b.go("/conversations", dark);
+  const dotted = `[...document.querySelectorAll("main article[data-hash]")].filter((a) => a.querySelector('[title$=" unread"]')).map((a) => a.dataset.hash)`;
+  const conv = (await evaluate(dotted))[0];
+  let toast;
+  await step(
+    "A marks an open conversation read",
+    async () => {
+      await evaluate(`document.querySelector('main article[data-hash="${conv}"]').click(); true`);
+      await sleep(1000);
+      await key("A", 8);
+      await sleep(600);
+      toast = await said();
+      await key("Escape");
+      await sleep(1200);
+    },
+    (s) => (s.path !== "/conversations" ? "did not go back" : /^Marked \d+ as read/.test(toast) ? null : `said "${toast}"`),
+  );
+  let dots;
+  await step("…and its dot is gone", async () => { dots = await evaluate(dotted); }, () => (conv && !dots.includes(conv) ? null : "still there"));
   await step("/ goes to search", () => key("/"), (s) => (s.path.startsWith("/search") && s.focus.startsWith("input") ? null : "search input not focused"));
   // A dialog that closes on Escape is gone before the thread's own Escape
   // sees the key: it must close the image, not leave the conversation.

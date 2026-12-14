@@ -13,6 +13,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useReader } from "@/lib/reader";
 import { fullTime } from "@/lib/time";
 import { useGoBack, useUI } from "@/lib/ui";
+import { MarkReadButton } from "../layout/PageHeader";
 import { Author } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
 import { Embeds } from "../twt/Embeds";
@@ -208,7 +209,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
         crumbs.length > 0 && !flat ? "[--pinned:100px]" : "[--pinned:56px]",
       )}
     >
-      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] px-(--gutter) backdrop-blur-md">
+      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 max-[359px]:gap-1.5 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] px-(--gutter) backdrop-blur-md">
         <IconButton label="Back" keys="esc" onClick={goBack} className="-ml-2">
           <ArrowLeft className="size-[18px]" strokeWidth={1.75} />
         </IconButton>
@@ -233,11 +234,11 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
             label="Mute this conversation"
             active={thread.muted}
             onClick={() => muteThread.mutate({ hash: thread.root, on: !thread.muted })}
-            className="-mr-2"
           >
             {thread.muted ? <BellOff className="size-[18px]" strokeWidth={1.75} /> : <Bell className="size-[18px]" strokeWidth={1.75} />}
           </IconButton>
         )}
+        {!reader && <MarkReadButton view="thread" hash={thread.root} />}
       </header>
 
       {crumbs.length > 0 && !flat && (

@@ -9,7 +9,7 @@ function Conversations() {
   if (useReader()) {
     return (
       <>
-        <TimelineHeader />
+        <TimelineHeader grouped />
         <TwtList
           view="pod"
           grouped
@@ -22,7 +22,7 @@ function Conversations() {
   }
   return (
     <>
-      <TimelineHeader />
+      <TimelineHeader grouped />
       <TwtList
         view="timeline"
         grouped

@@ -3,8 +3,8 @@ import { toast } from "sonner";
 import { useFollowEdit } from "@/lib/ui";
 import { fetchFeedNow } from "./admin";
 import { ApiError, api } from "./client";
-import { type ListView, patchTwtEverywhere, refreshReleased } from "./queries";
-import type { Counts, EditRequest, FeedRef, FollowRequest, PostRequest, Twt } from "./types.gen";
+import { patchTwtEverywhere, refreshReleased } from "./queries";
+import type { Counts, EditRequest, FeedRef, FollowRequest, PostRequest, ReadRequest, Twt } from "./types.gen";
 
 const failed = (what: string) => (err: unknown) => {
   toast.error(err instanceof ApiError ? err.message : `Couldn't ${what}. Check your connection and try again.`);
@@ -39,15 +39,21 @@ export function useTwtState() {
   };
 }
 
-export function useMarkViewRead() {
+const showsTwts = new Set(["list", "feed", "thread", "search"]);
+
+/** Marks a view, a feed, a conversation or some twts read. */
+export function useMarkAllRead() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (view: ListView) => api<{ marked: number }>("/api/read", { method: "POST", json: { view } }),
-    onSuccess: ({ marked }, view) => {
-      qc.invalidateQueries({ queryKey: ["list", view] });
-      qc.invalidateQueries({ queryKey: ["counts"] });
+    mutationFn: (what: ReadRequest) => api<{ marked: number }>("/api/read", { method: "POST", json: what }),
+    onSuccess: ({ marked }) => {
+      qc.invalidateQueries({ type: "active", predicate: (q) => showsTwts.has(String(q.queryKey[0])) });
+      // These count unread twts, and the pod's "read" event only says
+      // which twts were read.
+      for (const k of [["list", "conversations"], ["following"], ["counts"]]) qc.invalidateQueries({ queryKey: k });
       toast(marked ? `Marked ${marked} as read` : "Nothing unread here");
     },
+    onError: failed("mark them read"),
   });
 }
 

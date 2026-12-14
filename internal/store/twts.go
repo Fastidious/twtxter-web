@@ -364,6 +364,30 @@ func (s *Store) MarkListRead(ctx context.Context, l List) ([]string, error) {
 		RETURNING (SELECT hash FROM twts WHERE id = twt_id)`, args...)
 }
 
+// markThreads marks read the unread twts of the conversations whose root
+// is among roots, an SQL condition on t.root: all that Thread shows of
+// them, whoever wrote it.
+func (s *Store) markThreads(ctx context.Context, roots string, args ...any) ([]string, error) {
+	return s.strings(ctx, s.w, `DELETE FROM unread WHERE user_id = :u AND twt_id IN (
+		SELECT t.id FROM unread x JOIN twts t ON t.id = x.twt_id WHERE x.user_id = :u AND t.present = 1 AND t.held = 0
+			AND NOT EXISTS (SELECT 1 FROM mutes m WHERE m.user_id = :u AND m.feed_id = t.feed_id) AND `+roots+`)
+		RETURNING (SELECT hash FROM twts WHERE id = twt_id)`, args...)
+}
+
+// MarkThreadRead marks every unread twt of a conversation read, and
+// returns their hashes.
+func (s *Store) MarkThreadRead(ctx context.Context, userID int64, root string) ([]string, error) {
+	return s.markThreads(ctx, "t.root = :r", sql.Named("u", userID), sql.Named("r", root))
+}
+
+// MarkConversationsRead marks every unread twt read in the conversations
+// a list takes part in (see Conversations), and returns their hashes: the
+// list's own, and those of people it leaves out.
+func (s *Store) MarkConversationsRead(ctx context.Context, l List) ([]string, error) {
+	where, args := l.whereAs("t2", "f2")
+	return s.markThreads(ctx, "EXISTS (SELECT 1 FROM twts t2 JOIN feeds f2 ON f2.id = t2.feed_id WHERE t2.root = t.root AND "+where+")", args...)
+}
+
 func (s *Store) strings(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, error) {
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {

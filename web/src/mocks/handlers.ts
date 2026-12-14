@@ -9,6 +9,7 @@ import type {
   LookupRequest,
   PostRequest,
   Problem,
+  ReadRequest,
   Settings,
 } from "@/api/types.gen";
 import { IMAGE_TYPES, MaxUploadBytes } from "@/lib/attach";
@@ -97,8 +98,7 @@ export const handlers = [
     return HttpResponse.json(db.search(new URL(request.url).searchParams.get("q") ?? ""));
   }),
   http.post("/api/read", async ({ request }) => {
-    const { view } = (await request.json()) as { view: "timeline" | "mentions" | "pod" };
-    return HttpResponse.json({ marked: db.markViewRead(view) });
+    return HttpResponse.json({ marked: db.markRead((await request.json()) as ReadRequest) });
   }),
 
   http.get("/api/twts/:hash", async ({ params }) => {

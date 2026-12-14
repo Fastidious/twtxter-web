@@ -6,7 +6,7 @@ import { feedQuery, sessionQuery } from "@/api/queries";
 import type { Feed } from "@/api/types.gen";
 import { CertReview } from "@/components/admin/CertReview";
 import { CheckNow } from "@/components/admin/CheckNow";
-import { Empty, PageHeader } from "@/components/layout/PageHeader";
+import { Empty, MarkReadButton, PageHeader } from "@/components/layout/PageHeader";
 import { Avatar } from "@/components/twt/Avatar";
 import { useInk } from "@/components/twt/ink";
 import { copy } from "@/components/twt/TwtActions";
@@ -27,6 +27,7 @@ const problems: Record<string, string> = {
 export function FeedPage({ id }: { id: number }) {
   const feed = useQuery(feedQuery(id));
   const admin = !!useQuery(sessionQuery()).data?.user?.isAdmin;
+  const reader = useReader();
   const [tab, setTab] = useState<"twts" | "archive">("twts");
   if (feed.isPending) {
     return (
@@ -45,7 +46,9 @@ export function FeedPage({ id }: { id: number }) {
   const f = feed.data;
   return (
     <>
-      <PageHeader title={f.nick} back />
+      <PageHeader title={f.nick} back>
+        {!reader && <MarkReadButton view="feed" feedId={id} />}
+      </PageHeader>
       <Header feed={f} />
       {f.cert && admin ? (
         <CertReview review={f.cert} />

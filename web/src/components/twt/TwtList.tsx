@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowUp } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMarkViewRead, useTwtState } from "@/api/actions";
+import { useTwtState } from "@/api/actions";
 import { clearNew, useNewCount } from "@/api/events";
 import { conversationsQuery, feedTwtsQuery, type ListView, listQuery } from "@/api/queries";
 import type { Conversation, Divider as DividerData, Page, Twt } from "@/api/types.gen";
@@ -91,7 +91,6 @@ function ListBody({
   const ui = useUI();
   const { settings } = usePrefs();
   const { markRead, toggleBookmark } = useTwtState();
-  const markView = useMarkViewRead();
   const navigate = useNavigate();
   const showNew = useShowNew(view);
   const reader = useReader();
@@ -158,7 +157,6 @@ function ListBody({
           u: () => twt && markRead(twt, !twt.state.read),
           e: () => twt?.state.own && ui.openCompose({ kind: "edit", twt }),
           p: () => twt && navigate({ to: "/f/$feedId", params: { feedId: String(twt.feed.id) } }),
-          "Shift+A": () => view && view !== "bookmarks" && markView.mutate(view),
         }),
   });
 

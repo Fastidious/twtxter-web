@@ -15,6 +15,7 @@ import type {
   Page,
   Passkey,
   PostRequest,
+  ReadRequest,
   ReplyPrefill,
   Settings,
   Suggestion,
@@ -608,10 +609,27 @@ export class MockDB {
     this.emit("counts", this.counts());
   }
 
-  markViewRead(view: View) {
-    const hashes = this.sorted((t) => this.inView(view, t) && !this.read.has(t.hash)).map((t) => t.hash);
-    this.setRead(hashes, true);
-    return hashes.length;
+  /** What POST /api/read does: how many twts it changed. */
+  markRead({ view, feedId, hash, hashes = [], unread }: ReadRequest) {
+    const named = new Set(hashes);
+    const root = hash && (this.twts.get(hash)?.root ?? hash);
+    const roots = new Set(view === "conversations" ? this.sorted((t) => this.inView("timeline", t)).map((t) => t.root) : [root]);
+    const covers = (t: MockTwt) => {
+      switch (view) {
+        case undefined:
+          return named.has(t.hash);
+        case "conversations":
+        case "thread":
+          return roots.has(t.root);
+        case "feed":
+          return t.feed.id === feedId;
+        default:
+          return this.inView(view as View, t);
+      }
+    };
+    const changed = this.sorted((t) => covers(t) && this.read.has(t.hash) === !!unread).map((t) => t.hash);
+    this.setRead(changed, !unread);
+    return changed.length;
   }
 
   setBookmark(hash: string, on: boolean) {

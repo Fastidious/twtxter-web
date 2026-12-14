@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Empty, PageHeader } from "@/components/layout/PageHeader";
+import { Empty, MarkReadButton, PageHeader } from "@/components/layout/PageHeader";
 import { TwtList } from "@/components/twt/TwtList";
 import { Kbd } from "@/components/ui/primitives";
 
@@ -8,7 +8,9 @@ export const Route = createFileRoute("/bookmarks")({ component: Bookmarks });
 function Bookmarks() {
   return (
     <>
-      <PageHeader title="Bookmarks" />
+      <PageHeader title="Bookmarks">
+        <MarkReadButton view="bookmarks" />
+      </PageHeader>
       <TwtList
         view="bookmarks"
         empty={

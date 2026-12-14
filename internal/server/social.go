@@ -12,6 +12,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/events"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
+	"git.mills.io/fastidious/twtxter-web/internal/view"
 )
 
 // social registers following, muting, and marking twts read or kept.
@@ -136,7 +137,7 @@ func (s *Server) markRead(read bool) http.HandlerFunc {
 	}
 }
 
-// markManyRead marks everything in a list read, or the twts named read or
+// markManyRead marks everything in a view read, or the twts named read or
 // unread.
 func (s *Server) markManyRead(w http.ResponseWriter, r *http.Request) {
 	var req api.ReadRequest
@@ -156,22 +157,62 @@ func (s *Server) markManyRead(w http.ResponseWriter, r *http.Request) {
 		s.json(w, http.StatusOK, map[string]int{"marked": len(changed)})
 		return
 	}
-	if req.View != "timeline" && req.View != "mentions" && req.View != "pod" {
-		s.problem(w, http.StatusUnprocessableEntity, "bad_view", "No such view", "")
-		return
-	}
 	v, err := s.who(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	changed, err := s.st.MarkListRead(r.Context(), store.List{UserID: v.UserID, View: req.View, HideBots: v.HideBots})
-	if err != nil {
+	changed, err := s.markViewRead(r.Context(), v, req)
+	switch {
+	case errors.Is(err, errBadView):
+		s.problem(w, http.StatusUnprocessableEntity, "bad_view", "No such view", "")
+		return
+	case errors.Is(err, store.ErrNotFound):
+		s.problem(w, http.StatusNotFound, "not_found", "No such feed", "")
+		return
+	case err != nil:
 		s.fail(w, r, err)
 		return
 	}
 	s.readChanged(r.Context(), v.UserID, changed, true)
 	s.json(w, http.StatusOK, map[string]int{"marked": len(changed)})
+}
+
+var errBadView = errors.New("no such view")
+
+// markViewRead marks everything in a request's view read, and returns the
+// hashes of the twts that weren't.
+func (s *Server) markViewRead(ctx context.Context, v view.Viewer, req api.ReadRequest) ([]string, error) {
+	l := store.List{UserID: v.UserID, View: req.View, HideBots: v.HideBots}
+	switch req.View {
+	case "timeline", "mentions", "pod", "bookmarks":
+		return s.st.MarkListRead(ctx, l)
+	case "conversations":
+		l.View = "timeline"
+		return s.st.MarkConversationsRead(ctx, l)
+	case "feed":
+		if _, err := s.st.FeedByID(ctx, req.FeedID); err != nil {
+			return nil, err
+		}
+		l.FeedID = req.FeedID
+		changed, err := s.st.MarkListRead(ctx, l)
+		if err != nil {
+			return nil, err
+		}
+		l.Archived = true
+		archived, err := s.st.MarkListRead(ctx, l)
+		return append(changed, archived...), err
+	case "thread":
+		// Its root, or what it's called while the pod hasn't seen it.
+		root := req.Hash
+		if t, err := s.st.TwtByHash(ctx, req.Hash); err == nil {
+			root = t.Root
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+		return s.st.MarkThreadRead(ctx, v.UserID, root)
+	}
+	return nil, errBadView
 }
 
 // readChanged tells the user's other tabs and devices.
