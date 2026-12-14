@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,12 +68,12 @@ func TestTimelinePerf(t *testing.T) {
 	}
 	t.Logf("built %d twts in %s", feeds*perFeed, time.Since(start).Round(time.Millisecond))
 
-	measure := func(name, path string, runs int) time.Duration {
+	measure := func(b *browser, name, path string, runs int) time.Duration {
 		t.Helper()
 		var times []time.Duration
 		for range runs {
 			t0 := time.Now()
-			if code, prob := ada.do("GET", path, nil, nil); code != 200 {
+			if code, prob := b.do("GET", path, nil, nil); code != 200 {
 				t.Fatalf("%s: %d %v", path, code, prob)
 			}
 			times = append(times, time.Since(t0))
@@ -144,8 +145,41 @@ func TestTimelinePerf(t *testing.T) {
 		{"search, common word", "/api/search?q=words"},
 		{"search, rare phrase", "/api/search?q=" + url.QueryEscape(`"of feed 217"`)},
 	} {
-		if p95 := measure(m.name, m.path, 100); p95 > 50*time.Millisecond {
+		if p95 := measure(ada, m.name, m.path, 100); p95 > 50*time.Millisecond {
 			t.Errorf("%s: p95 %s, want under 50ms", m.name, p95)
+		}
+	}
+
+	// A connected app: its first copy, then asking with nothing new, both
+	// for someone who follows it all and for someone who follows nothing,
+	// whose sync looks through everyone else's twts.
+	var inv api.Invite
+	ada.do("POST", "/api/me/invites", nil, &inv)
+	bob := p.browser()
+	if code, prob := bob.do("POST", "/api/join", api.JoinRequest{Code: inv.URL[strings.LastIndex(inv.URL, "/")+1:], Nick: "bob", Password: "bobs password"}, nil); code != 200 {
+		t.Fatalf("join: %d %v", code, prob)
+	}
+	for _, who := range []struct {
+		name string
+		b    *browser
+		want int
+	}{{"ada", ada, feeds * perFeed}, {"bob", bob, 0}} {
+		t0, n, pages, cursor, tag := time.Now(), 0, 0, "", ""
+		for more := true; more; {
+			var out api.Sync
+			who.b.do("GET", "/api/sync?since="+cursor, nil, &out)
+			n, pages, cursor, more = n+len(out.Twts), pages+1, out.Cursor, out.More
+			if out.Account != nil {
+				tag = out.Account.FeedsTag
+			}
+		}
+		took := time.Since(t0)
+		t.Logf("%s's first copy: %d twts in %d pages, %s", who.name, n, pages, took.Round(time.Millisecond))
+		if n != who.want || took > 10*time.Second {
+			t.Errorf("%s's first copy: %d twts in %s, want %d within 10s", who.name, n, took, who.want)
+		}
+		if p95 := measure(who.b, who.name+", nothing new", "/api/sync?since="+cursor+"&feeds="+tag, 50); p95 > 50*time.Millisecond {
+			t.Errorf("%s's sync with nothing new: p95 %s, want under 50ms", who.name, p95)
 		}
 	}
 }

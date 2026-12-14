@@ -12,7 +12,7 @@ import (
 // UserStats is what an admin sees of an account besides the account.
 type UserStats struct {
 	InvitedBy string    // the inviter's nick
-	SeenAt    time.Time // the last request in any session; zero when none is left
+	SeenAt    time.Time // the last request in any session or app; zero when none is left
 	Twts      int       // in their feed, held ones aside
 	Following int
 	Passkeys  int
@@ -21,7 +21,8 @@ type UserStats struct {
 // AllUserStats are every account's stats, by account.
 func (s *Store) AllUserStats(ctx context.Context) (map[int64]UserStats, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT u.id, COALESCE(i.nick, ''),
-		COALESCE((SELECT MAX(ss.seen_at) FROM sessions ss WHERE ss.user_id = u.id), 0),
+		MAX(COALESCE((SELECT MAX(ss.seen_at) FROM sessions ss WHERE ss.user_id = u.id), 0),
+			COALESCE((SELECT MAX(a.used_at) FROM apps a WHERE a.user_id = u.id), 0)),
 		(SELECT COUNT(*) FROM twts t JOIN feeds f ON f.id = t.feed_id WHERE f.local_user_id = u.id AND t.present AND NOT t.held),
 		(SELECT COUNT(*) FROM subscriptions sb WHERE sb.user_id = u.id AND sb.kind = 'follow'),
 		(SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id)
@@ -46,7 +47,7 @@ func (s *Store) AllUserStats(ctx context.Context) (map[int64]UserStats, error) {
 }
 
 // SetDisabled disables an account, or enables it again. A disabled account
-// can't sign in, and loses its sessions, push subscriptions and any
+// can't sign in, and loses its sessions, apps, push subscriptions and any
 // password reset; its feed stays where it is.
 func (s *Store) SetDisabled(ctx context.Context, id int64, disabled bool) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
@@ -66,6 +67,7 @@ func (s *Store) SetDisabled(ctx context.Context, id int64, disabled bool) error 
 		}
 		for _, q := range []string{
 			"DELETE FROM sessions WHERE user_id = ?",
+			"DELETE FROM apps WHERE user_id = ?",
 			"DELETE FROM push_subscriptions WHERE user_id = ?",
 			"DELETE FROM password_resets WHERE user_id = ?",
 		} {
@@ -307,7 +309,7 @@ func (s *Store) ResetUser(ctx context.Context, tokenHash []byte) (User, error) {
 }
 
 // UseReset sets the account's new password, uses up the reset, and signs
-// the account out everywhere.
+// the account out everywhere, its apps too.
 func (s *Store) UseReset(ctx context.Context, tokenHash []byte, passwordHash string) (User, error) {
 	var u User
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -320,6 +322,7 @@ func (s *Store) UseReset(ctx context.Context, tokenHash []byte, passwordHash str
 			"UPDATE users SET password_hash = ?2 WHERE id = ?1",
 			"DELETE FROM password_resets WHERE user_id = ?1",
 			"DELETE FROM sessions WHERE user_id = ?1",
+			"DELETE FROM apps WHERE user_id = ?1",
 		} {
 			if _, err := tx.ExecContext(ctx, q, u.ID, passwordHash); err != nil {
 				return err

@@ -1,4 +1,5 @@
 import type {
+  App,
   Block,
   Card,
   Conversation,
@@ -78,6 +79,9 @@ export class MockDB {
   passkeys: Passkey[] = [
     { id: 1, name: "iCloud Keychain", createdAt: Date.now() - 40 * 86400_000, usedAt: Date.now() - 2 * 3600_000 },
     { id: 2, name: "Chrome on Windows", createdAt: Date.now() - 9 * 86400_000 },
+  ];
+  apps: App[] = [
+    { id: 1, name: "twtxter on laptop", createdAt: Date.now() - 6 * 86400_000, usedAt: Date.now() - 4 * 60_000, ip: "203.0.113.7" },
   ];
   filters: Filter[] = [];
   private nextFilterId = 1;

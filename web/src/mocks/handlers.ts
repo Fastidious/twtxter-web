@@ -1,6 +1,8 @@
 import { delay, HttpResponse, http, sse } from "msw";
 import type {
   CertDecision,
+  ConnectDecision,
+  ConnectPending,
   EditRequest,
   FilterRequest,
   FollowRequest,
@@ -23,9 +25,9 @@ import { feedHandlers } from "./feed";
 const slow = () => new URLSearchParams(location.search).get("scenario") === "slow";
 const wait = () => delay(slow() ? 900 : 60 + Math.random() * 120);
 
-const problem = (status: number, code: string, title: string) =>
+const problem = (status: number, code: string, title: string, detail?: string) =>
   HttpResponse.json<Problem>(
-    { type: "about:blank", title, status, code },
+    { type: "about:blank", title, status, code, detail },
     {
       status,
       headers: { "Content-Type": "application/problem+json" },
@@ -254,6 +256,33 @@ export const handlers = [
   }),
   http.post("/api/passkeys/register", () => problem(501, "passkeys_unavailable", "The prototype can't make passkeys")),
   http.post("/api/passkeys/login", () => problem(501, "passkeys_unavailable", "The prototype can't check passkeys")),
+
+  // Connected apps: any code has an app waiting, but GONE-GONE.
+  http.get("/api/apps", () => HttpResponse.json(db.apps)),
+  http.delete("/api/apps/:id", ({ params }) => {
+    db.apps = db.apps.filter((a) => a.id !== Number(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("/api/connect/:code", ({ params }) =>
+    String(params.code).toUpperCase() === "GONE-GONE"
+      ? problem(
+          404,
+          "connect_unknown",
+          "No app is waiting with that code",
+          "Check the code, or start again in the app: codes last ten minutes and work once.",
+        )
+      : HttpResponse.json({
+          code: String(params.code).toUpperCase(),
+          name: "twtxter on laptop",
+          ip: "203.0.113.7",
+          expiresAt: Date.now() + 9 * 60_000,
+        } satisfies ConnectPending),
+  ),
+  http.post("/api/connect/:code", async ({ request }) => {
+    const { approve } = (await request.json()) as ConnectDecision;
+    if (approve) db.apps = [...db.apps, { id: Date.now(), name: "twtxter on laptop", createdAt: Date.now(), ip: "203.0.113.7" }];
+    return new HttpResponse(null, { status: 204 });
+  }),
 
   // Push: the prototype can't, but answers as the pod would.
   http.get("/api/push/key", () =>

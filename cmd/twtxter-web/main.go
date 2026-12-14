@@ -202,6 +202,11 @@ func pruneSessions(ctx context.Context, st *store.Store, log *slog.Logger) {
 		} else if n > 0 {
 			log.Info("pruned expired sessions", "count", n)
 		}
+		if n, err := st.PruneApps(ctx); err != nil && ctx.Err() == nil {
+			log.Warn("pruning apps", "err", err)
+		} else if n > 0 {
+			log.Info("disconnected unused apps", "count", n)
+		}
 		select {
 		case <-ctx.Done():
 			return

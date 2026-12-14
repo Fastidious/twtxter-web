@@ -22,6 +22,7 @@ const routes = [
   "/f/4",
   "/f/5",
   "/settings",
+  "/connect?code=WXYZ-2345",
   "/_design",
   // Signed out (the mock's scenarios).
   "/login?scenario=signedout",

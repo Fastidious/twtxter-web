@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -48,13 +49,20 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 }
 
 // DeleteSessions signs an account out everywhere but the session whose
-// token hashes to except, if given.
+// token hashes to except, if given, and disconnects its apps. It returns
+// how many sessions it ended.
 func (s *Store) DeleteSessions(ctx context.Context, userID int64, except []byte) (int64, error) {
-	res, err := s.w.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND token_hash IS NOT ?", userID, except)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+	var n int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND token_hash IS NOT ?", userID, except)
+		if err != nil {
+			return err
+		}
+		n, _ = res.RowsAffected()
+		_, err = tx.ExecContext(ctx, "DELETE FROM apps WHERE user_id = ?", userID)
+		return err
+	})
+	return n, err
 }
 
 // PruneSessions deletes expired sessions.

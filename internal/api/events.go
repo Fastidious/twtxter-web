@@ -15,6 +15,7 @@ const (
 	EventSync       = "sync"        // SyncState
 	EventImport     = "import"      // ImportProgress
 	EventResync     = "resync"      // no payload: refetch everything
+	EventAccount    = "account"     // empty object: bookmarks or filters changed, for connected apps to sync
 	EventPing       = "ping"        // empty object, every 25 seconds: the stream is alive
 )
 

@@ -14,8 +14,8 @@ type AdminUser struct {
 	Disabled    bool   `json:"disabled"`
 	InvitedBy   string `json:"invitedBy,omitempty"`
 	CreatedAt   int64  `json:"createdAt"`
-	// SeenAt is their last request in any session; none once signed out
-	// everywhere.
+	// SeenAt is their last request in any session or connected app; none
+	// once signed out everywhere.
 	SeenAt    int64 `json:"seenAt,omitempty"`
 	Twts      int   `json:"twts"`
 	Following int   `json:"following"`

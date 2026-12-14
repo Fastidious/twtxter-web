@@ -58,3 +58,15 @@ func TestNick(t *testing.T) {
 		t.Error("password length rules")
 	}
 }
+
+func TestUserCode(t *testing.T) {
+	c := NewUserCode()
+	if len(c) != 9 || c[4] != '-' || c != strings.ToUpper(c) {
+		t.Errorf("code %q", c)
+	}
+	for _, typed := range []string{c, strings.ToLower(c), " " + c + " ", strings.ReplaceAll(c, "-", ""), strings.ReplaceAll(c, "-", " ")} {
+		if got := CleanUserCode(typed); got != c {
+			t.Errorf("CleanUserCode(%q) = %q, want %q", typed, got, c)
+		}
+	}
+}

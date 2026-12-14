@@ -39,8 +39,8 @@ export interface AdminUser {
   invitedBy?: string;
   createdAt: number /* int64 */;
   /**
-   * SeenAt is their last request in any session; none once signed out
-   * everywhere.
+   * SeenAt is their last request in any session or connected app; none
+   * once signed out everywhere.
    */
   seenAt?: number /* int64 */;
   twts: number /* int */;
@@ -201,6 +201,76 @@ export interface AdminStats {
 }
 
 //////////
+// source: apps.go
+
+/**
+ * ConnectRequest asks to connect an app: POST /api/connect, answered with
+ * ConnectCode. Name says what's asking, and where: "twtxter on laptop".
+ */
+export interface ConnectRequest {
+  name: string;
+}
+/**
+ * ConnectCode is what an app shows while it waits: the link to open and
+ * the code to compare. It asks POST /api/connect/poll with DeviceCode, a
+ * secret, every Interval seconds, until ExpiresAt.
+ */
+export interface ConnectCode {
+  deviceCode: string;
+  code: string;
+  url: string;
+  expiresAt: number /* int64 */;
+  interval: number /* int */;
+}
+/**
+ * ConnectPoll asks whether the app was approved: POST /api/connect/poll,
+ * answered with Connected. Errors: 403 connect_denied, 410
+ * connect_expired.
+ */
+export interface ConnectPoll {
+  deviceCode: string;
+}
+/**
+ * Connected is an app's answer: pending until someone approves it, then,
+ * once, its token and whose account it's for.
+ */
+export interface Connected {
+  pending?: boolean;
+  token?: string;
+  nick?: string;
+  feedUrl?: string;
+}
+/**
+ * ConnectPending is an app waiting for approval (GET /api/connect/{code}):
+ * what it says it is, and the address it asked from. Errors: 404
+ * connect_unknown.
+ */
+export interface ConnectPending {
+  code: string;
+  name: string;
+  ip: string;
+  expiresAt: number /* int64 */;
+}
+/**
+ * ConnectDecision approves an app, or turns it away: POST
+ * /api/connect/{code}, answered 204.
+ */
+export interface ConnectDecision {
+  approve: boolean;
+}
+/**
+ * App is an app connected to the viewer's account (GET /api/apps; DELETE
+ * /api/apps/{id} disconnects it, and an app itself with /api/apps/current).
+ */
+export interface App {
+  id: number /* int64 */;
+  name: string;
+  createdAt: number /* int64 */;
+  usedAt?: number /* int64 */;
+  ip?: string;
+}
+
+//////////
 // source: events.go
 
 export const EventTwtsNew = "twts.new"; // TwtsNew: grows the "N new twts" pill
@@ -214,6 +284,7 @@ export const EventFeedStatus = "feed.status"; // FeedRef plus status, as FollowI
 export const EventSync = "sync"; // SyncState
 export const EventImport = "import"; // ImportProgress
 export const EventResync = "resync"; // no payload: refetch everything
+export const EventAccount = "account"; // empty object: bookmarks or filters changed, for connected apps to sync
 export const EventPing = "ping"; // empty object, every 25 seconds: the stream is alive
 /**
  * TwtsNew says new twts arrived in the viewer's timeline.
@@ -316,6 +387,163 @@ export interface Passkey {
   name: string;
   createdAt: number /* int64 */;
   usedAt?: number /* int64 */;
+}
+
+//////////
+// source: sync.go
+
+/**
+ * Sync is what changed for a connected app since it last asked: GET
+ * /api/sync?since=<cursor>, with no cursor the first time. It comes in
+ * pages: while More, ask again with Cursor. The last page carries the
+ * Account.
+ * An app gets the twts of the viewer's own feed, of those they follow and
+ * of everyone on the pod, the twts that mention or answer them, and the
+ * conversations they wrote in. GET /api/sync?feed=<id>&since=<cursor>
+ * pages through all the pod has of one feed, for a feed just followed,
+ * new on the pod or looked up, whose older twts changed before the app's
+ * cursor; those pages never carry an Account, and their cursor is their
+ * own. Asking needs no token: a browser signed in may too.
+ */
+export interface Sync {
+  cursor: string;
+  more: boolean;
+  /**
+   * Reset: the pod doesn't know the cursor (its database is another
+   * one). The app drops what it keeps and starts again without one.
+   */
+  reset?: boolean;
+  twts: SyncTwt[];
+  gone: SyncGone[];
+  /**
+   * Feeds are those of Twts, and the one asked for with ?feed=.
+   */
+  feeds: SyncFeed[];
+  account?: SyncAccount;
+}
+/**
+ * SyncTwt is a twt as its feed has it. Text is all of it, its subject
+ * "(#hash)" included, with line breaks as U+2028.
+ */
+export interface SyncTwt {
+  feedId: number /* int64 */;
+  hash: string;
+  hashVersion: number /* int */;
+  tsRaw: string;
+  text: string;
+  /**
+   * Archived: rotated out of the feed, into its archives.
+   */
+  archived?: boolean;
+  /**
+   * Held: the viewer's own, waiting for their hold to end.
+   */
+  held?: boolean;
+}
+/**
+ * SyncGone is a twt edited, deleted, or moved to another feed. The app may
+ * never have had it.
+ */
+export interface SyncGone {
+  feedId: number /* int64 */;
+  hash: string;
+}
+/**
+ * SyncFeed is a feed, with the metadata it gives itself.
+ */
+export interface SyncFeed {
+  id: number /* int64 */;
+  url: string;
+  hashUrl?: string;
+  nick: string;
+  description?: string;
+  avatar?: string;
+  kind?: string; // "bot", "rss" or what it says
+  links?: SyncLink[];
+  following?: number /* int */;
+  /**
+   * Archives: the feed has archived twts the pod can load (see
+   * ArchiveLoaded), or has loaded.
+   */
+  archives?: boolean;
+  /**
+   * Sub is "own", "follow" or "", and As the nick the viewer gave it.
+   */
+  sub?: string;
+  as?: string;
+  /**
+   * Local: someone on the pod writes it.
+   */
+  local?: boolean;
+  error?: string;
+}
+/**
+ * SyncLink is a "# link" of a feed.
+ */
+export interface SyncLink {
+  title: string;
+  url: string;
+}
+/**
+ * SyncAccount is the viewer's side of things, whole each time: what an app
+ * keeps that isn't in it is no more, but for changes it still has to send.
+ */
+export interface SyncAccount {
+  /**
+   * Feeds are the feeds whose every twt the app gets. FeedsTag names
+   * this state of them: given back as ?feeds=<tag>, they're left out
+   * (null) while they're the same.
+   */
+  feeds: SyncFeed[];
+  feedsTag: string;
+  /**
+   * Unread and Bookmarks are twts' hashes. Any twt not unread is read.
+   */
+  unread: string[];
+  bookmarks: string[];
+  /**
+   * MutedFeeds are feeds' URLs, and MutedThreads conversations' first
+   * hashes.
+   */
+  mutedFeeds: string[];
+  mutedThreads: string[];
+  filters: Filter[];
+  hold: HoldState;
+}
+/**
+ * ArchiveLoaded answers POST /api/feeds/{id}/archive, which has the pod
+ * read the next of a feed's archives: how many twts it added, which come
+ * with the next ?feed= page after the last, and whether more archives
+ * remain. Errors: 404 not_found, 502 archive_failed.
+ */
+export interface ArchiveLoaded {
+  added: number /* int */;
+  more: boolean;
+}
+/**
+ * TwtsRequest asks for twts by hash: POST /api/twts/lookup, answered with
+ * a Sync holding those the pod has (Twts and Feeds only). At most
+ * MaxLookup hashes. With Conversations, every twt of the conversations
+ * they're in, or start.
+ */
+export interface TwtsRequest {
+  hashes: string[];
+  conversations?: boolean;
+}
+/**
+ * MaxLookup is how many hashes a TwtsRequest or ReadRequest may have.
+ */
+export const MaxLookup = 500;
+/**
+ * ReadRequest marks twts read: POST /api/read, answered with how many
+ * changed as {"marked": n}. Either View, every twt in one of the lists
+ * timeline, mentions and pod; or Hashes, at most MaxLookup, read, or
+ * unread when Unread.
+ */
+export interface ReadRequest {
+  view?: string;
+  hashes?: string[];
+  unread?: boolean;
 }
 
 //////////
@@ -897,7 +1125,7 @@ export interface Invites {
 export const InviteDays = 7;
 /**
  * PasswordRequest changes the viewer's password: PUT /api/me/password. It
- * signs out the viewer's other sessions. Errors: 403 bad_credentials,
+ * signs out the viewer's other sessions and disconnects their apps. Errors: 403 bad_credentials,
  * 422 invalid (Fields: new).
  */
 export interface PasswordRequest {

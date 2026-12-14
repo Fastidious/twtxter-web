@@ -63,13 +63,16 @@ type Server struct {
 	presence   presence
 	webauthn   *webauthn.WebAuthn // nil when the pod has no domain name
 	ceremonies ceremonies
+	connects   connects       // apps waiting to be approved
+	syncEpoch  string         // names this database in sync cursors
 	peeking    sync.Map       // normalized feed URL: a peek is running
 	background sync.WaitGroup // peeks running
 	previews   *previews
 
-	started  time.Time
-	stopOnce sync.Once
-	stopping chan struct{} // closed on shutdown, ending event streams
+	started   time.Time
+	stopOnce  sync.Once
+	stopping  chan struct{} // closed on shutdown, ending event streams
+	keepalive time.Duration
 }
 
 // New returns a server for the pod. web serves the client (webui.Handler).
@@ -87,6 +90,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 		lookupTXT:  net.DefaultResolver.LookupTXT,
 		hub:        events.New(),
 		stopping:   make(chan struct{}),
+		keepalive:  keepalive,
 		visits:     visits{open: map[int64]int{}},
 	}
 	s.view = view.New(st, s.imageURL)
@@ -128,6 +132,9 @@ func (s *Server) Prepare(ctx context.Context) error {
 		return err
 	}
 	if err := s.loadPushKeys(ctx); err != nil {
+		return err
+	}
+	if err := s.loadSyncEpoch(ctx); err != nil {
 		return err
 	}
 	if err := s.loadOpenReading(ctx); err != nil {
@@ -172,7 +179,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	// Signed out too.
-	mux.HandleFunc("GET /api/session", s.getSession)
+	mux.HandleFunc("GET /api/session", s.forApps(s.getSession))
 	mux.HandleFunc("POST /api/setup", s.limited(s.setup))
 	mux.HandleFunc("POST /api/login", s.limited(s.login))
 	mux.HandleFunc("POST /api/logout", s.logout)
@@ -192,6 +199,8 @@ func (s *Server) Handler() http.Handler {
 	s.public(mux)
 	s.pushRoutes(mux)
 	s.passkeyRoutes(mux)
+	s.appRoutes(mux)
+	s.syncRoutes(mux)
 	s.social(mux)
 	s.writes(mux)
 	s.domains(mux)
@@ -239,7 +248,9 @@ func (s *Server) Handler() http.Handler {
 type reqState struct {
 	ip        netip.Addr
 	user      *store.User
-	tokenHash []byte // the session's, when signed in
+	tokenHash []byte     // the session's, when signed in
+	app       *store.App // the connected app asking, not a browser
+	appsMay   bool       // the route is open to connected apps
 }
 
 type ctxKey struct{}
@@ -253,11 +264,15 @@ func state(r *http.Request) *reqState {
 
 func viewer(r *http.Request) *store.User { return state(r).user }
 
-// authed answers 401 unless someone is signed in.
+// authed answers 401 unless someone is signed in, and 403 to their apps,
+// unless the route is forApps.
 func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if viewer(r) == nil {
 			s.problem(w, http.StatusUnauthorized, "signed_out", "Signed out", "Sign in to continue.")
+			return
+		}
+		if s.appRefused(w, r) {
 			return
 		}
 		h(w, r)

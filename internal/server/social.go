@@ -16,15 +16,15 @@ import (
 
 // social registers following, muting, and marking twts read or kept.
 func (s *Server) social(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/follows", s.authed(s.follow))
-	mux.HandleFunc("DELETE /api/follows/{id}", s.authed(s.unfollow))
-	mux.HandleFunc("PUT /api/mutes/{id}", s.authed(s.mute(true)))
-	mux.HandleFunc("DELETE /api/mutes/{id}", s.authed(s.mute(false)))
-	mux.HandleFunc("PUT /api/twts/{hash}/read", s.authed(s.markRead(true)))
-	mux.HandleFunc("DELETE /api/twts/{hash}/read", s.authed(s.markRead(false)))
-	mux.HandleFunc("POST /api/read", s.authed(s.markViewRead))
-	mux.HandleFunc("PUT /api/twts/{hash}/bookmark", s.authed(s.bookmark(true)))
-	mux.HandleFunc("DELETE /api/twts/{hash}/bookmark", s.authed(s.bookmark(false)))
+	mux.HandleFunc("POST /api/follows", s.forApps(s.authed(s.follow)))
+	mux.HandleFunc("DELETE /api/follows/{id}", s.forApps(s.authed(s.unfollow)))
+	mux.HandleFunc("PUT /api/mutes/{id}", s.forApps(s.authed(s.mute(true))))
+	mux.HandleFunc("DELETE /api/mutes/{id}", s.forApps(s.authed(s.mute(false))))
+	mux.HandleFunc("PUT /api/twts/{hash}/read", s.forApps(s.authed(s.markRead(true))))
+	mux.HandleFunc("DELETE /api/twts/{hash}/read", s.forApps(s.authed(s.markRead(false))))
+	mux.HandleFunc("POST /api/read", s.forApps(s.authed(s.markManyRead)))
+	mux.HandleFunc("PUT /api/twts/{hash}/bookmark", s.forApps(s.authed(s.bookmark(true))))
+	mux.HandleFunc("DELETE /api/twts/{hash}/bookmark", s.forApps(s.authed(s.bookmark(false))))
 }
 
 func (s *Server) follow(w http.ResponseWriter, r *http.Request) {
@@ -136,12 +136,24 @@ func (s *Server) markRead(read bool) http.HandlerFunc {
 	}
 }
 
-// markViewRead marks everything in a list read.
-func (s *Server) markViewRead(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		View string `json:"view"`
-	}
+// markManyRead marks everything in a list read, or the twts named read or
+// unread.
+func (s *Server) markManyRead(w http.ResponseWriter, r *http.Request) {
+	var req api.ReadRequest
 	if !s.decode(w, r, &req) {
+		return
+	}
+	if req.View == "" && req.Hashes != nil {
+		if s.tooManyHashes(w, req.Hashes) {
+			return
+		}
+		changed, err := s.st.SetRead(r.Context(), viewer(r).ID, req.Hashes, !req.Unread)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.readChanged(r.Context(), viewer(r).ID, changed, !req.Unread)
+		s.json(w, http.StatusOK, map[string]int{"marked": len(changed)})
 		return
 	}
 	if req.View != "timeline" && req.View != "mentions" && req.View != "pod" {
@@ -181,8 +193,15 @@ func (s *Server) bookmark(on bool) http.HandlerFunc {
 			s.fail(w, r, err)
 			return
 		}
+		s.accountChanged(viewer(r).ID)
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// accountChanged tells a person's connected apps that something they keep
+// changed, which no other event says.
+func (s *Server) accountChanged(userID int64) {
+	s.hub.Publish(userID, events.Event{Name: api.EventAccount, Data: struct{}{}})
 }
 
 // pushCounts sends a user's unread counts to their open streams.

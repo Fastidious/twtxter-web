@@ -39,7 +39,9 @@ func newReadLimiter() *limiter { return newLimiterEvery(250*time.Millisecond, 12
 func (s *Server) readable(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if viewer(r) != nil {
-			h(w, r)
+			if !s.appRefused(w, r) {
+				h(w, r)
+			}
 			return
 		}
 		if !s.openReading.Load() {

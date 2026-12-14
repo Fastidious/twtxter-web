@@ -21,22 +21,22 @@ import (
 // and its people's feeds.
 func (s *Server) reads(mux *http.ServeMux) {
 	for _, v := range []string{"timeline", "mentions", "bookmarks"} {
-		mux.HandleFunc("GET /api/"+v, s.authed(s.list(v)))
+		mux.HandleFunc("GET /api/"+v, s.forApps(s.authed(s.list(v))))
 	}
-	mux.HandleFunc("GET /api/pod", s.readable(s.list("pod")))
-	mux.HandleFunc("GET /api/conversations", s.authed(s.conversations("timeline")))
-	mux.HandleFunc("GET /api/search", s.authed(s.search))
-	mux.HandleFunc("GET /api/counts", s.authed(s.counts))
-	mux.HandleFunc("GET /api/twts/{hash}", s.readable(s.twt))
+	mux.HandleFunc("GET /api/pod", s.forApps(s.readable(s.list("pod"))))
+	mux.HandleFunc("GET /api/conversations", s.forApps(s.authed(s.conversations("timeline"))))
+	mux.HandleFunc("GET /api/search", s.forApps(s.authed(s.search)))
+	mux.HandleFunc("GET /api/counts", s.forApps(s.authed(s.counts)))
+	mux.HandleFunc("GET /api/twts/{hash}", s.forApps(s.readable(s.twt)))
 	mux.HandleFunc("GET /api/twts/{hash}/reply", s.authed(s.replyPrefill))
-	mux.HandleFunc("GET /api/threads/{hash}", s.readable(s.thread))
-	mux.HandleFunc("GET /api/feeds/{id}", s.readable(s.feed))
-	mux.HandleFunc("GET /api/feeds/{id}/twts", s.readable(s.feedTwts))
+	mux.HandleFunc("GET /api/threads/{hash}", s.forApps(s.readable(s.thread)))
+	mux.HandleFunc("GET /api/feeds/{id}", s.forApps(s.readable(s.feed)))
+	mux.HandleFunc("GET /api/feeds/{id}/twts", s.forApps(s.readable(s.feedTwts)))
 	mux.HandleFunc("GET /api/feeds/{id}/card", s.readable(s.card))
-	mux.HandleFunc("GET /api/following", s.authed(s.following))
-	mux.HandleFunc("GET /api/discover", s.authed(s.discover))
+	mux.HandleFunc("GET /api/following", s.forApps(s.authed(s.following)))
+	mux.HandleFunc("GET /api/discover", s.forApps(s.authed(s.discover)))
 	mux.HandleFunc("GET /api/nicks", s.authed(s.nicks))
-	mux.HandleFunc("GET /api/events", s.authed(s.events))
+	mux.HandleFunc("GET /api/events", s.forApps(s.authed(s.events)))
 }
 
 // who is the viewer, as the presenter needs them: anyone, signed out,
@@ -687,8 +687,13 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	if tab := r.URL.Query().Get("tab"); validTab(tab) {
 		defer s.presence.set(v.UserID, tab, false, s.now())
 	}
-	s.visitOpen(r.Context(), v.UserID)
-	defer s.visitClose(v.UserID)
+	// An app may stay open for days, unseen: it's no visit, which would
+	// keep the web from ever saying what's new since the last one.
+	app := state(r).app
+	if app == nil {
+		s.visitOpen(r.Context(), v.UserID)
+		defer s.visitClose(v.UserID)
+	}
 
 	rc := http.NewResponseController(w)
 	h := w.Header()
@@ -710,7 +715,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	if err := send(api.EventCounts, counts); err != nil {
 		return
 	}
-	t := time.NewTicker(keepalive)
+	t := time.NewTicker(s.keepalive)
 	defer t.Stop()
 	for {
 		select {
@@ -730,6 +735,12 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			// hears nothing for a while knows its stream died quietly.
 			if err := send(api.EventPing, struct{}{}); err != nil {
 				return
+			}
+			if app != nil {
+				if on, err := s.st.HasApp(r.Context(), app.ID); err == nil && !on {
+					return // disconnected since
+				}
+				s.touchApp(r, app)
 			}
 		}
 	}

@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DesignRouteImport } from './routes/[_]design'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BookmarksRouteImport } from './routes/bookmarks'
+import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as ConversationsRouteImport } from './routes/conversations'
 import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FollowingRouteImport } from './routes/following'
@@ -47,6 +48,11 @@ const AdminRoute = AdminRouteImport.update({
 const BookmarksRoute = BookmarksRouteImport.update({
   id: '/bookmarks',
   path: '/bookmarks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectRoute = ConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConversationsRoute = ConversationsRouteImport.update({
@@ -132,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/_design': typeof DesignRoute
   '/admin': typeof AdminRoute
   '/bookmarks': typeof BookmarksRoute
+  '/connect': typeof ConnectRoute
   '/conversations': typeof ConversationsRoute
   '/discover': typeof DiscoverRoute
   '/following': typeof FollowingRoute
@@ -153,6 +160,7 @@ export interface FileRoutesByTo {
   '/_design': typeof DesignRoute
   '/admin': typeof AdminRoute
   '/bookmarks': typeof BookmarksRoute
+  '/connect': typeof ConnectRoute
   '/conversations': typeof ConversationsRoute
   '/discover': typeof DiscoverRoute
   '/following': typeof FollowingRoute
@@ -175,6 +183,7 @@ export interface FileRoutesById {
   '/_design': typeof DesignRoute
   '/admin': typeof AdminRoute
   '/bookmarks': typeof BookmarksRoute
+  '/connect': typeof ConnectRoute
   '/conversations': typeof ConversationsRoute
   '/discover': typeof DiscoverRoute
   '/following': typeof FollowingRoute
@@ -198,6 +207,7 @@ export interface FileRouteTypes {
     | '/_design'
     | '/admin'
     | '/bookmarks'
+    | '/connect'
     | '/conversations'
     | '/discover'
     | '/following'
@@ -219,6 +229,7 @@ export interface FileRouteTypes {
     | '/_design'
     | '/admin'
     | '/bookmarks'
+    | '/connect'
     | '/conversations'
     | '/discover'
     | '/following'
@@ -240,6 +251,7 @@ export interface FileRouteTypes {
     | '/_design'
     | '/admin'
     | '/bookmarks'
+    | '/connect'
     | '/conversations'
     | '/discover'
     | '/following'
@@ -262,6 +274,7 @@ export interface RootRouteChildren {
   DesignRoute: typeof DesignRoute
   AdminRoute: typeof AdminRoute
   BookmarksRoute: typeof BookmarksRoute
+  ConnectRoute: typeof ConnectRoute
   ConversationsRoute: typeof ConversationsRoute
   DiscoverRoute: typeof DiscoverRoute
   FollowingRoute: typeof FollowingRoute
@@ -307,6 +320,13 @@ declare module '@tanstack/react-router' {
       path: '/bookmarks'
       fullPath: '/bookmarks'
       preLoaderRoute: typeof BookmarksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect': {
+      id: '/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof ConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/conversations': {
@@ -422,6 +442,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesignRoute: DesignRoute,
   AdminRoute: AdminRoute,
   BookmarksRoute: BookmarksRoute,
+  ConnectRoute: ConnectRoute,
   ConversationsRoute: ConversationsRoute,
   DiscoverRoute: DiscoverRoute,
   FollowingRoute: FollowingRoute,

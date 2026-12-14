@@ -117,6 +117,32 @@ func NewInviteCode() (code string, hash []byte) {
 	return code, HashToken(code)
 }
 
+// NewUserCode returns the short code an app shows while it waits to be
+// connected, "WXYZ-2345": typed or compared, and good for minutes only.
+func NewUserCode() string {
+	b := make([]byte, 5)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	c := strings.ToUpper(codeEnc.EncodeToString(b))
+	return c[:4] + "-" + c[4:]
+}
+
+// CleanUserCode is a code as NewUserCode writes it, however it was typed:
+// in lower case, without its dash, with spaces around it.
+func CleanUserCode(code string) string {
+	c := strings.Map(func(r rune) rune {
+		if r == '-' || r == ' ' {
+			return -1
+		}
+		return r
+	}, strings.ToUpper(strings.TrimSpace(code)))
+	if len(c) != 8 {
+		return c
+	}
+	return c[:4] + "-" + c[4:]
+}
+
 // HashToken is what the database keeps of a token or code.
 func HashToken(token string) []byte {
 	h := sha256.Sum256([]byte(token))

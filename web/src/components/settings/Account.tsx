@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { shortAgo } from "@/lib/time";
 import { FormError, TextField } from "../auth/AuthPage";
 import { Button, Dialog, Spinner } from "../ui/primitives";
+import { Apps } from "./Apps";
 import { Field } from "./Field";
 import { Passkeys } from "./Passkeys";
 
@@ -35,7 +36,8 @@ export function AccountSettings() {
     <>
       <Invites />
       <Passkeys />
-      <Field label="Password" hint="Changing it signs you out everywhere else.">
+      <Apps />
+      <Field label="Password" hint="Changing it signs you out everywhere else and disconnects your apps.">
         <Button variant="outline" onClick={() => setPassword(true)}>
           Change password
         </Button>

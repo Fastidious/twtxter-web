@@ -23,13 +23,13 @@ import (
 // certificate review.
 
 func (s *Server) reading(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/me/filters", s.authed(s.listFilters))
+	mux.HandleFunc("GET /api/me/filters", s.forApps(s.authed(s.listFilters)))
 	mux.HandleFunc("POST /api/me/filters", s.authed(s.addFilter))
 	mux.HandleFunc("DELETE /api/me/filters/{id}", s.authed(s.deleteFilter))
-	mux.HandleFunc("GET /api/mutes", s.authed(s.listMutes))
-	mux.HandleFunc("PUT /api/threads/{hash}/mute", s.authed(s.muteThread(true)))
-	mux.HandleFunc("DELETE /api/threads/{hash}/mute", s.authed(s.muteThread(false)))
-	mux.HandleFunc("POST /api/feeds/lookup", s.authed(s.limited(s.lookup)))
+	mux.HandleFunc("GET /api/mutes", s.forApps(s.authed(s.listMutes)))
+	mux.HandleFunc("PUT /api/threads/{hash}/mute", s.forApps(s.authed(s.muteThread(true))))
+	mux.HandleFunc("DELETE /api/threads/{hash}/mute", s.forApps(s.authed(s.muteThread(false))))
+	mux.HandleFunc("POST /api/feeds/lookup", s.forApps(s.authed(s.limited(s.lookup))))
 	mux.HandleFunc("POST /api/admin/certs/{server}/trust", s.authed(s.decideCert(true)))
 	mux.HandleFunc("POST /api/admin/certs/{server}/keep", s.authed(s.decideCert(false)))
 }
@@ -265,6 +265,7 @@ func (s *Server) addFilter(w http.ResponseWriter, r *http.Request) {
 			s.readChanged(ctx, me, changed, true)
 		}
 	}
+	s.accountChanged(me)
 	s.json(w, http.StatusCreated, s.filterOut(added))
 }
 
@@ -279,6 +280,7 @@ func (s *Server) deleteFilter(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.accountChanged(viewer(r).ID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

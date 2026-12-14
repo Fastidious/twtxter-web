@@ -47,6 +47,9 @@ people in.
 - **An installable app (PWA)** that opens offline, with push notifications
   for mentions and replies.
 - **Passkeys** to sign in, besides the password.
+- **In your terminal too.** twtxter can connect to your account and keep
+  timeline, read marks, bookmarks and follows in step with the web. You
+  approve it in the browser, and can disconnect it in Settings.
 - **Four themes**, light and dark each, keyboard shortcuts (`?` lists them)
   and a command palette (`⌘K`).
 - **An admin page:** people (admins, invite quotas, password reset links,

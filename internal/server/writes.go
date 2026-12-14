@@ -24,12 +24,12 @@ import (
 
 // writes registers posting, editing and the viewer's feed.
 func (s *Server) writes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/twts", s.authed(s.post))
-	mux.HandleFunc("PATCH /api/twts/{hash}", s.authed(s.edit))
-	mux.HandleFunc("DELETE /api/twts/{hash}", s.authed(s.deleteTwt))
-	mux.HandleFunc("POST /api/holds/release", s.authed(s.releaseHold))
-	mux.HandleFunc("GET /api/me/profile", s.authed(s.getProfile))
-	mux.HandleFunc("PUT /api/me/profile", s.authed(s.putProfile))
+	mux.HandleFunc("POST /api/twts", s.forApps(s.authed(s.post)))
+	mux.HandleFunc("PATCH /api/twts/{hash}", s.forApps(s.authed(s.edit)))
+	mux.HandleFunc("DELETE /api/twts/{hash}", s.forApps(s.authed(s.deleteTwt)))
+	mux.HandleFunc("POST /api/holds/release", s.forApps(s.authed(s.releaseHold)))
+	mux.HandleFunc("GET /api/me/profile", s.forApps(s.authed(s.getProfile)))
+	mux.HandleFunc("PUT /api/me/profile", s.forApps(s.authed(s.putProfile)))
 	mux.HandleFunc("POST /api/me/import", s.authed(s.limited(s.importFeed)))
 }
 

@@ -38,8 +38,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const me = useQuery(sessionQuery()).data?.user;
   const reader = useReader();
   // Signing in, setting up, joining, and public pages signed out (unless
-  // the pod is open to readers): none of the app, nor its keys.
-  const outside = signedOutPage(path) || (!me && publicPage(path) && !reader);
+  // the pod is open to readers), and approving an app: none of the app,
+  // nor its keys.
+  const outside = signedOutPage(path) || /^\/connect\/?$/.test(path) || (!me && publicPage(path) && !reader);
   useLiveEvents(undefined, !!me);
   useCatchUpWhenBack(reader);
   usePillsFollowLists();

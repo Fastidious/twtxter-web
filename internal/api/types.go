@@ -434,7 +434,7 @@ type Invites struct {
 const InviteDays = 7
 
 // PasswordRequest changes the viewer's password: PUT /api/me/password. It
-// signs out the viewer's other sessions. Errors: 403 bad_credentials,
+// signs out the viewer's other sessions and disconnects their apps. Errors: 403 bad_credentials,
 // 422 invalid (Fields: new).
 type PasswordRequest struct {
 	Current string `json:"current"`
