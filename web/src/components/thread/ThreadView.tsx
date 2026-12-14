@@ -549,8 +549,8 @@ function TreeRow({
             </p>
           )}
           {t && (
-            <div className="flex items-center gap-1">
-              <TwtActions twt={t} className="mt-0.5" />
+            <div className="flex items-center gap-1 max-[359px]:gap-0">
+              <TwtActions twt={t} className="mt-0.5 max-[359px]:gap-0" />
               {row.childCount > 0 && !row.folded && (
                 <IconButton
                   label="Hide replies"
@@ -559,7 +559,12 @@ function TreeRow({
                     e.stopPropagation();
                     onFold(true);
                   }}
-                  className="mt-0.5 opacity-0 transition-opacity group-hover/trow:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                  className={cn(
+                    "mt-0.5 opacity-0 transition-opacity group-hover/trow:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+                    // The smallest phones have no room for it this deep, where
+                    // the replies are one row ("3 more replies") already.
+                    row.depth >= MAX_DEPTH && "max-[359px]:hidden",
+                  )}
                 >
                   <FoldVertical className="size-4" strokeWidth={1.75} />
                 </IconButton>
