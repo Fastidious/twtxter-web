@@ -164,6 +164,55 @@ try {
   );
   let dots;
   await step("…and its dot is gone", async () => { dots = await evaluate(dotted); }, () => (conv && !dots.includes(conv) ? null : "still there"));
+  // f, m and d on the selected twt: its author goes from the timeline, and
+  // Undo brings them back; a twt of yours goes once confirmed. j carries on
+  // from where the twt was.
+  const rowsNow = () => evaluate(`[...document.querySelectorAll("main article[data-hash]")].map((a) => ({ hash: a.dataset.hash, nick: a.querySelector('a[href^="/f/"]')?.textContent.trim(), selected: a === document.activeElement }))`);
+  const undo = () => evaluate(`[...document.querySelectorAll("[data-sonner-toast] button")].find((x) => x.textContent === "Undo")?.click() ?? true`);
+  for (const [k, word] of [["f", "Unfollowed"], ["m", "Muted"]]) {
+    await b.go("/", dark);
+    for (let i = 0; i < 6; i++) await key("j");
+    const was = await rowsNow();
+    const i = was.findIndex((r) => r.selected);
+    const { nick } = was[i];
+    const next = was.slice(i + 1).find((r) => r.nick !== nick);
+    let said1, gone, after;
+    await step(
+      `${k} on a twt by ${nick}`,
+      async () => {
+        await key(k);
+        await sleep(1500);
+        said1 = await said();
+        gone = !(await rowsNow()).some((r) => r.nick === nick);
+        await key(k); // nothing is selected: nobody else goes
+        await sleep(600);
+        after = await said();
+      },
+      () => (!said1.includes(`${word} ${nick}`) ? `said "${said1}"` : !gone ? "their twts are still there" : after !== said1 ? `pressed again: "${after}"` : null),
+    );
+    let at;
+    await step("…j goes on from there", async () => { await key("j"); at = (await rowsNow()).find((r) => r.selected)?.hash; }, () => (at === next.hash ? null : `at ${at}, not ${next.hash}`));
+    await step("…and Undo brings them back", async () => { await undo(); await sleep(1500); after = await rowsNow(); }, () => (after.some((r) => r.nick === nick) ? null : "still gone"));
+  }
+  await b.go("/", dark);
+  await key("j");
+  const mine = (await rowsNow()).find((r) => r.selected).hash;
+  await step("d on your twt asks first", () => key("d"), (s) => (s.dialog && s.focus.includes("Cancel") ? null : "no question, or Cancel isn't focused"));
+  await step("Enter there cancels", () => key("Enter"), (s) => (!s.dialog && s.focus.includes(mine) ? null : "not back on the twt"));
+  let kept;
+  await step(
+    "Delete deletes it",
+    async () => {
+      await key("d");
+      await key("Tab");
+      await key("Enter");
+      await sleep(1500);
+      kept = (await rowsNow()).some((r) => r.hash === mine);
+    },
+    (s) => (s.dialog ? "still asking" : kept ? "still there" : null),
+  );
+  await key("j");
+  await step("d on someone else's does nothing", () => key("d"), (s) => (s.dialog ? "it asks" : null));
   await step("/ goes to search", () => key("/"), (s) => (s.path.startsWith("/search") && s.focus.startsWith("input") ? null : "search input not focused"));
   // A dialog that closes on Escape is gone before the thread's own Escape
   // sees the key: it must close the image, not leave the conversation.

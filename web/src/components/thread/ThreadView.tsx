@@ -8,6 +8,7 @@ import { sessionQuery, threadQuery } from "@/api/queries";
 import { useMuteThread } from "@/api/reading";
 import type { Thread, ThreadNode, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
+import { useGap } from "@/lib/gap";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
 import { useReader } from "@/lib/reader";
@@ -20,7 +21,7 @@ import { Embeds } from "../twt/Embeds";
 import { useInks } from "../twt/ink";
 import { RichText } from "../twt/RichText";
 import { TimeAgo } from "../twt/TimeAgo";
-import { copy, permalink, TwtActions } from "../twt/TwtActions";
+import { copy, permalink, TwtActions, useTwtCommands } from "../twt/TwtActions";
 import { DIM, HeldNote } from "../twt/TwtRow";
 import { IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from "../ui/primitives";
 import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } from "./layout";
@@ -88,6 +89,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   const goBack = useGoBack();
   const navigate = useNavigate();
   const { markRead, toggleBookmark } = useTwtState();
+  const { toggleFollow, toggleMute, askDelete } = useTwtCommands();
   const me = useQuery(sessionQuery()).data?.user;
   const reader = useReader();
   const inks = useInks();
@@ -132,8 +134,12 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
     first.current = false;
   }, [focus, flat, zoom]);
 
+  const gap = useGap(
+    visible.map((n) => n.hash),
+    focus,
+  );
   const move = (d: number) => {
-    const i = visible.findIndex((n) => n.hash === focus);
+    const i = gap < 0 ? visible.findIndex((n) => n.hash === focus) : d > 0 ? gap - 1 : gap;
     const n = visible[Math.max(0, Math.min(visible.length - 1, i + d))];
     if (n) setFocus(n.hash);
   };
@@ -186,6 +192,10 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
           b: () => t && toggleBookmark(t),
           u: () => t && markRead(t, !t.state.read),
           e: () => t?.state.own && ui.openCompose({ kind: "edit", twt: t }),
+          d: () => t && askDelete(t),
+          // Once per press, however long it's held.
+          f: (e) => t && !e.repeat && toggleFollow(t),
+          m: (e) => t && !e.repeat && toggleMute(t),
           p: () => t && navigate({ to: "/f/$feedId", params: { feedId: String(t.feed.id) } }),
         }),
   });

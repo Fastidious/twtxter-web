@@ -18,7 +18,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useDeleteTwt, useFollow, useMute, useTwtState } from "@/api/actions";
+import { useFollow, useMute, useTwtState } from "@/api/actions";
 import { useMuteThread } from "@/api/reading";
 import type { Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
@@ -120,13 +120,27 @@ function MemberActions({ twt, className }: { twt: Twt; className?: string }) {
   );
 }
 
+/** What a twt's menu and the keys f, m and d do: the author's for others' twts, deleting for yours. */
+export function useTwtCommands() {
+  const { setDeleting } = useUI();
+  const mute = useMute();
+  const { follow, unfollow } = useFollow();
+  return {
+    toggleFollow: ({ feed, state }: Twt) => {
+      if (state.own) return;
+      if (feed.sub === "follow") unfollow.mutate(feed);
+      else follow.mutate({ url: feed.url, nick: feed.nick });
+    },
+    toggleMute: ({ feed, state }: Twt) => !state.own && mute.mutate({ feed, on: !feed.muted }),
+    askDelete: (t: Twt) => t.state.own && setDeleting(t),
+  };
+}
+
 export function TwtMenu({ twt }: { twt: Twt }) {
   const ui = useUI();
   const { markRead } = useTwtState();
-  const del = useDeleteTwt();
-  const mute = useMute();
+  const { toggleFollow, toggleMute, askDelete } = useTwtCommands();
   const muteThread = useMuteThread();
-  const { follow, unfollow } = useFollow();
   const own = twt.state.own;
   const following = twt.feed.sub === "follow";
   return (
@@ -149,7 +163,7 @@ export function TwtMenu({ twt }: { twt: Twt }) {
             <MenuItem icon={<Pencil />} keys="e" onSelect={() => ui.openCompose({ kind: "edit", twt })}>
               Edit
             </MenuItem>
-            <MenuItem icon={<Trash2 />} keys="d" danger onSelect={() => del.mutate(twt)}>
+            <MenuItem icon={<Trash2 />} keys="d" danger onSelect={() => askDelete(twt)}>
               Delete from your feed
             </MenuItem>
           </>
@@ -167,20 +181,10 @@ export function TwtMenu({ twt }: { twt: Twt }) {
         {!own && (
           <>
             <MenuSeparator />
-            {following ? (
-              <MenuItem icon={<UserMinus />} keys="f" onSelect={() => unfollow.mutate(twt.feed)}>
-                Unfollow {twt.feed.nick}
-              </MenuItem>
-            ) : (
-              <MenuItem icon={<UserPlus />} keys="f" onSelect={() => follow.mutate({ url: twt.feed.url, nick: twt.feed.nick })}>
-                Follow {twt.feed.nick}
-              </MenuItem>
-            )}
-            <MenuItem
-              icon={twt.feed.muted ? <Volume2 /> : <VolumeX />}
-              keys="m"
-              onSelect={() => mute.mutate({ feed: twt.feed, on: !twt.feed.muted })}
-            >
+            <MenuItem icon={following ? <UserMinus /> : <UserPlus />} keys="f" onSelect={() => toggleFollow(twt)}>
+              {following ? "Unfollow" : "Follow"} {twt.feed.nick}
+            </MenuItem>
+            <MenuItem icon={twt.feed.muted ? <Volume2 /> : <VolumeX />} keys="m" onSelect={() => toggleMute(twt)}>
               {twt.feed.muted ? "Unmute" : "Mute"} {twt.feed.nick}
             </MenuItem>
           </>

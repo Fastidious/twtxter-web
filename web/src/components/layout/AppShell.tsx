@@ -16,7 +16,7 @@ import { useMobile, useToTop, useUI, useWide } from "@/lib/ui";
 import { ComposerDialog } from "../composer/Composer";
 import { TooltipProvider } from "../ui/primitives";
 import { CommandPalette } from "./CommandPalette";
-import { HelpDialog, RawDialog } from "./Dialogs";
+import { DeleteDialog, HelpDialog, RawDialog } from "./Dialogs";
 import { Discovery } from "./Discovery";
 import { MobileMenu } from "./MobileMenu";
 import { NavRail, Wordmark } from "./NavRail";
@@ -108,6 +108,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <CommandPalette />
       <HelpDialog />
       <RawDialog />
+      <DeleteDialog />
       <Toaster
         position={mobile ? "top-center" : "bottom-left"}
         theme={mode}

@@ -253,6 +253,43 @@ export function Dialog({
   );
 }
 
+/** Asks before something that can't be taken back. Cancel has the focus, so a stray Enter does nothing. */
+export function Confirm({
+  open,
+  onClose,
+  title,
+  children,
+  action,
+  onConfirm,
+  pending,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  action: string;
+  onConfirm: () => void;
+  pending?: boolean;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()} title={title} className="w-[min(440px,calc(100vw-24px))]">
+      <div className="flex flex-col gap-4 p-6">
+        <h2 className="text-title font-semibold text-fg">{title}</h2>
+        <p className="text-small text-muted">{children}</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={onConfirm} disabled={pending}>
+            {pending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+            {action}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 export const DialogClose = D.Close;
 
 // Hover cards.

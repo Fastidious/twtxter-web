@@ -1,10 +1,11 @@
 import { Copy } from "lucide-react";
 import type { ReactNode } from "react";
+import { useDeleteTwt } from "@/api/actions";
 import { cn } from "@/lib/cn";
 import { fullTime } from "@/lib/time";
 import { useUI } from "@/lib/ui";
 import { copy } from "../twt/TwtActions";
-import { Button, Dialog, Kbd } from "../ui/primitives";
+import { Button, Confirm, Dialog, Kbd } from "../ui/primitives";
 
 const groups: { title: string; keys: [string, string][] }[] = [
   {
@@ -32,6 +33,8 @@ const groups: { title: string; keys: [string, string][] }[] = [
       ["y", "Copy the link"],
       ["x", "View the raw line"],
       ["p", "Open the author's profile"],
+      ["f", "Follow or unfollow the author"],
+      ["m", "Mute or unmute the author"],
       ["A", "Mark the view read"],
       [".", "Show new twts"],
     ],
@@ -81,6 +84,38 @@ export function HelpDialog() {
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** Before a twt of yours is deleted, by its menu or with d. */
+export function DeleteDialog() {
+  const { deleting: t, setDeleting } = useUI();
+  const del = useDeleteTwt();
+  const close = () => setDeleting(null);
+  return (
+    <Confirm
+      open={!!t}
+      onClose={close}
+      title="Delete this twt from your feed?"
+      action="Delete"
+      pending={del.isPending}
+      onConfirm={() => t && del.mutate(t, { onSettled: close })}
+    >
+      {t && (
+        <>
+          <span className="line-clamp-3 text-fg">{t.snippet}</span>
+          {t.state.held ? (
+            <span className="mt-2 block">It isn't published yet, so nobody will have seen it.</span>
+          ) : (
+            t.replyCount > 0 && (
+              <span className="mt-2 block">
+                {t.replyCount} {t.replyCount === 1 ? "reply loses its" : "replies lose their"} parent.
+              </span>
+            )
+          )}
+        </>
+      )}
+    </Confirm>
   );
 }
 

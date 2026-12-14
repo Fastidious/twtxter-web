@@ -125,7 +125,9 @@ export function useFollow({ inline = false } = {}) {
   const unfollow = useMutation({
     mutationFn: (f: FeedRef) => api(`/api/follows/${f.id}`, { method: "DELETE" }),
     onSuccess: (_d, f) => {
-      toast(`Unfollowed ${f.nick}`);
+      toast(`Unfollowed ${f.nick}`, {
+        action: { label: "Undo", onClick: () => follow.mutate({ url: f.url, nick: f.nick }) },
+      });
       qc.invalidateQueries();
     },
     onError: failed("unfollow that feed"),
@@ -147,6 +149,7 @@ export function useMute() {
       }
       qc.invalidateQueries();
     },
+    onError: failed("change that"),
   });
   return m;
 }

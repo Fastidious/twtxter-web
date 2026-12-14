@@ -27,6 +27,9 @@ type UI = {
   setHelp: (o: boolean) => void;
   raw: Twt | null;
   setRaw: (t: Twt | null) => void;
+  /** A twt to delete, once confirmed. */
+  deleting: Twt | null;
+  setDeleting: (t: Twt | null) => void;
 };
 
 const UIContext = createContext<UI | null>(null);
@@ -36,6 +39,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
   const [raw, setRaw] = useState<Twt | null>(null);
+  const [deleting, setDeleting] = useState<Twt | null>(null);
   const value = useMemo<UI>(
     () => ({
       compose,
@@ -47,8 +51,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
       setHelp,
       raw,
       setRaw,
+      deleting,
+      setDeleting,
     }),
-    [compose, palette, help, raw],
+    [compose, palette, help, raw, deleting],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }

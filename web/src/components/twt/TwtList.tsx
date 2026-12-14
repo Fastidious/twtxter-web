@@ -8,12 +8,13 @@ import { clearNew, useNewCount } from "@/api/events";
 import { conversationsQuery, feedTwtsQuery, type ListView, listQuery } from "@/api/queries";
 import type { Conversation, Divider as DividerData, Page, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
+import { useGap } from "@/lib/gap";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
 import { useReader } from "@/lib/reader";
 import { useOpenTwt, useUI } from "@/lib/ui";
 import { Spinner } from "../ui/primitives";
-import { copy, permalink } from "./TwtActions";
+import { copy, permalink, useTwtCommands } from "./TwtActions";
 import { ConversationRow, Divider, TwtRow } from "./TwtRow";
 
 type Item = { key: string; twt?: Twt; conv?: Conversation };
@@ -91,6 +92,7 @@ function ListBody({
   const ui = useUI();
   const { settings } = usePrefs();
   const { markRead, toggleBookmark } = useTwtState();
+  const { toggleFollow, toggleMute, askDelete } = useTwtCommands();
   const navigate = useNavigate();
   const showNew = useShowNew(view);
   const reader = useReader();
@@ -115,6 +117,11 @@ function ListBody({
 
   const index = items.findIndex((i) => i.key === selected || i.twt?.hash === selected);
   const current = index >= 0 ? items[index] : undefined;
+  const keys = useMemo(() => items.map((i) => i.key), [items]);
+  const gap = useGap(keys, current?.key ?? selected);
+  // What j and space go on from, and k goes back from.
+  const above = gap >= 0 ? gap - 1 : index;
+  const below = gap >= 0 ? gap : index;
 
   const select = useCallback(
     (i: number, openIt = false) => {
@@ -132,10 +139,10 @@ function ListBody({
 
   const twt = current?.twt;
   useKeys({
-    j: () => select(index + 1),
-    ArrowDown: () => select(index + 1),
-    k: () => select(index - 1),
-    ArrowUp: () => select(index - 1),
+    j: () => select(above + 1),
+    ArrowDown: () => select(above + 1),
+    k: () => select(below - 1),
+    ArrowUp: () => select(below - 1),
     Home: () => select(0),
     End: () => select(items.length - 1),
     Enter: () => (twt ? select(index, true) : false),
@@ -147,7 +154,7 @@ function ListBody({
       ? { p: () => twt?.feed.local && navigate({ to: "/~{$nick}", params: { nick: twt.feed.nick } }) }
       : {
           Space: () => {
-            const next = items.findIndex((it, i) => i > index && it.twt && !it.twt.state.read);
+            const next = items.findIndex((it, i) => i > above && it.twt && !it.twt.state.read);
             const first = next >= 0 ? next : items.findIndex((it) => it.twt && !it.twt.state.read);
             if (first >= 0) select(first, true);
           },
@@ -156,6 +163,10 @@ function ListBody({
           b: () => twt && toggleBookmark(twt),
           u: () => twt && markRead(twt, !twt.state.read),
           e: () => twt?.state.own && ui.openCompose({ kind: "edit", twt }),
+          d: () => twt && askDelete(twt),
+          // Once per press, however long it's held.
+          f: (e) => twt && !e.repeat && toggleFollow(twt),
+          m: (e) => twt && !e.repeat && toggleMute(twt),
           p: () => twt && navigate({ to: "/f/$feedId", params: { feedId: String(twt.feed.id) } }),
         }),
   });
