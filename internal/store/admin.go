@@ -238,7 +238,7 @@ type PodStats struct {
 	People, Admins, Disabled int // accounts: Disabled aside from the other two
 	OpenInvites              int
 	Feeds, Failing           int // fetched feeds someone reads, and those failing
-	Twts, LocalTwts          int // held ones aside
+	Twts, LocalTwts          int // held ones aside, and those gone from their feeds
 	PendingCerts             int
 }
 
@@ -252,8 +252,8 @@ func (s *Store) Stats(ctx context.Context) (PodStats, error) {
 		(SELECT COUNT(*) FROM invites WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > ?),
 		(SELECT COUNT(*) FROM feeds f WHERE `+followed+`),
 		(SELECT COUNT(*) FROM feeds f WHERE `+followed+` AND f.status IN `+feedTrouble+`),
-		(SELECT COUNT(*) FROM twts WHERE NOT held),
-		(SELECT COUNT(*) FROM twts t JOIN feeds f ON f.id = t.feed_id WHERE f.local_user_id IS NOT NULL AND NOT t.held),
+		(SELECT COUNT(*) FROM twts WHERE present AND NOT held),
+		(SELECT COUNT(*) FROM twts t JOIN feeds f ON f.id = t.feed_id WHERE f.local_user_id IS NOT NULL AND t.present AND NOT t.held),
 		(SELECT COUNT(*) FROM tls_pins WHERE pending != '')`, ms(s.now())).
 		Scan(&st.People, &st.Admins, &st.Disabled, &st.OpenInvites, &st.Feeds, &st.Failing, &st.Twts, &st.LocalTwts, &st.PendingCerts)
 	return st, err

@@ -315,6 +315,10 @@ func (s *Server) twt(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !t.Present {
+		s.problem(w, http.StatusNotFound, "not_found", "No such twt", "It's gone from its feed, deleted or edited.")
+		return
+	}
 	out, err := s.view.Twt(r.Context(), v, t)
 	if err != nil {
 		s.fail(w, r, err)

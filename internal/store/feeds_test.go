@@ -170,12 +170,13 @@ func TestRootsAndPresence(t *testing.T) {
 	}
 	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
 	fetched := Fetched{At: now, Next: now}
+	b := newTwt("b", at(2), "(#a) bananas", "a", "https://xi.example/twtxt.txt")
 	// The reply to the reply arrives first, from another feed.
 	if _, err := s.ApplyFeed(ctx, g.ID, FeedMeta{}, []NewTwt{newTwt("c", at(3), "(#b) c", "b")}, fetched); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ApplyFeed(ctx, f.ID, FeedMeta{}, []NewTwt{
-		newTwt("b", at(2), "(#a) b", "a"),
+		b,
 		newTwt("a", at(1), "a", ""),
 	}, fetched); err != nil {
 		t.Fatal(err)
@@ -195,7 +196,19 @@ func TestRootsAndPresence(t *testing.T) {
 		t.Errorf("reply counts %v", rc)
 	}
 
-	// b is deleted from its feed: not shown, its hash still threads.
+	// b is deleted from its feed: not shown, nor what it said kept, but its
+	// hash still threads.
+	rows := func(q string) (n int) {
+		t.Helper()
+		if err := s.r.QueryRowContext(ctx, "SELECT count(*) FROM "+q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const words, mentions = "twts_fts WHERE twts_fts MATCH 'bananas'", "mentions WHERE norm = 'https://xi.example/twtxt.txt'"
+	if rows(words) != 1 || rows(mentions) != 1 {
+		t.Fatalf("b before it goes: %d in the search index, %d mentions", rows(words), rows(mentions))
+	}
 	a, err := s.ApplyFeed(ctx, f.ID, FeedMeta{}, []NewTwt{newTwt("a", at(1), "a", "")}, fetched)
 	if err != nil || len(a.Gone) != 1 || len(a.New) != 0 {
 		t.Fatalf("refetch without b: %+v %v", a, err)
@@ -206,10 +219,46 @@ func TestRootsAndPresence(t *testing.T) {
 			t.Error("a twt gone from its feed is still in the timeline")
 		}
 	}
-	// And it comes back.
-	a, _ = s.ApplyFeed(ctx, f.ID, FeedMeta{}, []NewTwt{newTwt("a", at(1), "a", ""), newTwt("b", at(2), "(#a) b", "a")}, fetched)
-	if ts, _, _ := s.Twts(ctx, List{UserID: ada.ID, View: "timeline"}); len(ts) != 3 || len(a.New) != 0 {
+	gone := func(when string) {
+		t.Helper()
+		if tw, err := s.TwtByHash(ctx, "b"); err != nil || tw.Present || tw.Text != "" || tw.Root != "a" {
+			t.Errorf("%s: %+v %v, want its place in the conversation alone", when, tw, err)
+		}
+		if rows(words) != 0 || rows(mentions) != 0 {
+			t.Errorf("%s: %d in the search index, %d mentions", when, rows(words), rows(mentions))
+		}
+	}
+	gone("b deleted")
+	if _, err := s.ApplyFeed(ctx, g.ID, FeedMeta{}, []NewTwt{newTwt("c", at(3), "(#b) c", "b"), newTwt("d", at(4), "(#b) d", "b")}, fetched); err != nil {
+		t.Fatal(err)
+	}
+	if tw, err := s.TwtByHash(ctx, "d"); err != nil || tw.Root != "a" {
+		t.Errorf("a reply to the deleted twt: root %q %v, want a", tw.Root, err)
+	}
+	// And it comes back, whole and no news.
+	a, _ = s.ApplyFeed(ctx, f.ID, FeedMeta{}, []NewTwt{newTwt("a", at(1), "a", ""), b}, fetched)
+	if ts, _, _ := s.Twts(ctx, List{UserID: ada.ID, View: "timeline"}); len(ts) != 4 || len(a.New) != 0 {
 		t.Errorf("after b came back: %d twts, %d new", len(ts), len(a.New))
+	}
+	if tw, err := s.TwtByHash(ctx, "b"); err != nil || !tw.Present || tw.Text != b.Text || rows(words) != 1 || rows(mentions) != 1 {
+		t.Errorf("b back: %+v %v, %d in the search index, %d mentions", tw, err, rows(words), rows(mentions))
+	}
+
+	// Twts deleted while the pod still kept their text lose it as it
+	// upgrades; the others keep theirs.
+	if _, err := s.w.ExecContext(ctx, "UPDATE twts SET present = 0 WHERE hash = 'b'"); err != nil {
+		t.Fatal(err)
+	}
+	up, err := migrationFS.ReadFile("migrations/0014_gone_twts.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.w.ExecContext(ctx, string(up)); err != nil {
+		t.Fatal(err)
+	}
+	gone("b after the upgrade")
+	if tw, err := s.TwtByHash(ctx, "a"); err != nil || tw.Text != "a" {
+		t.Errorf("a after the upgrade: %+v %v", tw, err)
 	}
 }
 

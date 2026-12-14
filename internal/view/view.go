@@ -405,16 +405,17 @@ func (p *Presenter) Prefill(ctx context.Context, v Viewer, t store.Twt, branch b
 	if err != nil {
 		return api.ReplyPrefill{}, err
 	}
-	subj := twtxt.SubjectOf(t.Text)
+	// The twt may be gone, deleted or edited while its reply was written:
+	// the reply still joins the conversation, with nothing to quote.
 	subject := t.Hash
-	if !branch && subj != nil && subj.Hash != "" {
-		subject = subj.Hash
+	if !branch && t.Parent != "" {
+		subject = t.Parent
 	}
 	out := api.ReplyPrefill{Prefix: "(#" + subject + ") "}
 	if f.LocalUserID != v.UserID {
 		out.Prefix += "@<" + p.ref(n, v, f).Nick + " " + f.URL + "> "
 	}
-	if !branch && subj != nil && subj.Hash != "" && subj.Hash != t.Hash {
+	if !branch && t.Parent != "" && t.Parent != t.Hash {
 		if lines := richtext.QuoteLines(t.Text, 2, 120); len(lines) > 0 {
 			out.Quote = "> " + strings.Join(lines, "\n> ") + "\n\n"
 		}

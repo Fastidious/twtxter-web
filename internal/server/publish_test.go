@@ -216,6 +216,23 @@ func TestPublish(t *testing.T) {
 	if len(bf.Twts) != 1 || strings.Contains(body, "Same second?") {
 		t.Errorf("after the edit and delete bob's feed is:\n%s", body)
 	}
+	// Both are gone for whoever asks by hash, their author too, and the pod
+	// keeps nothing of what they said.
+	for _, was := range []api.Twt{reply, again} {
+		for who, b := range map[string]*browser{"ada": ada, "bob": bob} {
+			code, prob := b.do("GET", "/api/twts/"+was.Hash, nil, nil)
+			expect(t, who+" asks for "+was.Raw, code, prob, 404, "not_found")
+		}
+		if tw, err := p.st.TwtByHash(ctx, was.Hash); err != nil || tw.Text != "" {
+			t.Errorf("the pod still has %q: %v", tw.Text, err)
+		}
+	}
+	// A reply being written to the one edited still joins the conversation,
+	// to its author.
+	late := ada.post(api.PostRequest{Text: "Thanks!", ReplyTo: reply.Hash})
+	if want := "(#" + hello.Hash + ") @<bob " + bobURL + "> Thanks!"; late.Raw != want || late.Root != hello.Hash {
+		t.Errorf("a late reply: %q in %s, want %q", late.Raw, late.Root, want)
+	}
 
 	// Holding: the twt waits in the pod, not in the file, seen by bob
 	// alone, with its hash known from the start.

@@ -11,7 +11,8 @@ import (
 	"time"
 )
 
-// Twt is a twt as stored.
+// Twt is a twt as stored. One not Present is gone from its feed, and its
+// Text with it.
 type Twt struct {
 	ID, FeedID        int64
 	Hash              string

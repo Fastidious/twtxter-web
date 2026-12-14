@@ -549,12 +549,11 @@ func (s *Store) ApplyArchive(ctx context.Context, feedID int64, twts []NewTwt, n
 	n := 0
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		for _, t := range twts {
-			res, err := tx.ExecContext(ctx, "UPDATE twts SET present = 1, archived = 1 WHERE feed_id = ? AND hash = ? AND present = 0 AND held = 0 AND archived = 0",
-				feedID, t.Hash)
+			back, err := bringBack(ctx, tx, feedID, t, true)
 			if err != nil {
 				return err
 			}
-			if k, _ := res.RowsAffected(); k > 0 {
+			if back {
 				n++
 				continue
 			}
@@ -562,7 +561,7 @@ func (s *Store) ApplyArchive(ctx context.Context, feedID int64, twts []NewTwt, n
 			if err != nil {
 				return err
 			}
-			res, err = tx.ExecContext(ctx, `INSERT INTO twts (feed_id, hash, hash_version, created, ts_raw, text, parent, root, first_seen, archived)
+			res, err := tx.ExecContext(ctx, `INSERT INTO twts (feed_id, hash, hash_version, created, ts_raw, text, parent, root, first_seen, archived)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT (feed_id, hash) DO NOTHING`, feedID, t.Hash, t.Version, ms(t.Created), t.TsRaw, t.Text, t.Parent, root, ms(now))
 			if err != nil {
 				return err

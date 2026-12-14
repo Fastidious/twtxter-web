@@ -350,7 +350,7 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 					}
 					out.New = append(out.New, rt)
 				} else if !h.present {
-					if _, err := tx.ExecContext(ctx, "UPDATE twts SET present = 1 WHERE id = ?", h.id); err != nil {
+					if _, err := bringBack(ctx, tx, feedID, t, false); err != nil {
 						return err
 					}
 				}
@@ -389,7 +389,7 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		for hash, h := range known {
 			// Held twts aren't in the file until they're released.
 			if !seen[hash] && h.present && !h.held {
-				if _, err := tx.ExecContext(ctx, "UPDATE twts SET present = 0 WHERE id = ?", h.id); err != nil {
+				if err := forget(ctx, tx, h.id); err != nil {
 					return err
 				}
 				out.Gone = append(out.Gone, hash)
@@ -408,6 +408,33 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		return err
 	})
 	return out, err
+}
+
+// forget erases what a twt said, as it's gone from its feed: deleted,
+// edited or rotated out. Its hash and its place in the conversation stay,
+// for the twts that answer it, and so do people's marks on it: should it
+// come back, it's no news.
+func forget(ctx context.Context, tx *sql.Tx, id int64) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE twts SET present = 0, text = '' WHERE id = ?", id); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM mentions WHERE twt_id = ?", id)
+	return err
+}
+
+// bringBack restores a twt forgotten, now that its feed, or an archive of
+// it, has it. It reports whether the twt was one.
+func bringBack(ctx context.Context, tx *sql.Tx, feedID int64, t NewTwt, archived bool) (bool, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, "UPDATE twts SET present = 1, archived = ?, text = ? WHERE feed_id = ? AND hash = ? AND present = 0 RETURNING id",
+		archived, t.Text, feedID, t.Hash).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, insertMentions(ctx, tx, id, t.Mentions)
 }
 
 // rootOf is where the conversation a twt answers starts: its parent's
