@@ -1,5 +1,5 @@
-# twtxter-web in a container: one static binary on a minimal image.
-#   docker build -t twtxter-web -f deploy/Dockerfile .
+# twtxterd in a container: one static binary on a minimal image.
+#   docker build -t twtxterd -f deploy/Dockerfile .
 FROM node:22-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
@@ -15,14 +15,14 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/internal/webui/dist/ internal/webui/dist/
-RUN go build -trimpath -ldflags "-s -w" -o /twtxter-web ./cmd/twtxter-web
+RUN go build -trimpath -ldflags "-s -w" -o /twtxterd ./cmd/twtxterd
 
 FROM alpine:3
 # The publish hook runs under sh; git and ssh let it mirror feeds.
 RUN apk add --no-cache ca-certificates git openssh-client && adduser -D -u 1000 pod
-COPY --from=go /twtxter-web /usr/local/bin/twtxter-web
+COPY --from=go /twtxterd /usr/local/bin/twtxterd
 USER pod
 VOLUME /data
 EXPOSE 8080
-ENTRYPOINT ["twtxter-web"]
-CMD ["serve", "-config", "/etc/twtxter-web.toml"]
+ENTRYPOINT ["twtxterd"]
+CMD ["serve", "-config", "/etc/twtxterd.toml"]

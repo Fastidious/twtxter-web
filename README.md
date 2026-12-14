@@ -1,4 +1,4 @@
-# twtxter-web
+# twtxterd
 
 A self-hosted pod for [twtxt](https://twtxt.dev), the decentralised
 microblog made of plain text files. One binary hosts the feeds of the
@@ -6,6 +6,10 @@ people on it and reads every feed they follow, in a web app that works
 on phones and desktops alike. It's the web sibling of
 [twtxter](https://git.mills.io/fastidious/twtxter), the terminal client,
 and shares its twtxt code.
+
+Until v0.2.0 it was called twtxter-web. The repository and the Go module
+keep that name, so links and clones work as before; see
+[Upgrading from twtxter-web](#upgrading-from-twtxter-web).
 
 A pod is invite-only: its admins, and anyone they give invites to, bring
 people in.
@@ -64,7 +68,7 @@ people in.
 You need Go 1.27.4 or later and Node 22.
 
 ```sh
-make web build    # bin/twtxter-web, with the web client embedded
+make web build    # bin/twtxterd, with the web client embedded
 ```
 
 `make snapshot` builds release archives for Linux and macOS (amd64 and
@@ -73,12 +77,12 @@ arm64) into `dist/`.
 ### First run
 
 ```sh
-bin/twtxter-web serve -config twtxter-web.toml
+bin/twtxterd serve -config twtxterd.toml
 ```
 
 A pod with no accounts prints a link that creates the first one, an
 admin. It works once, and only until the pod restarts. From then on,
-admins invite people from Settings, or with `twtxter-web admin invite`.
+admins invite people from Settings, or with `twtxterd admin invite`.
 
 ### Behind Caddy
 
@@ -94,22 +98,40 @@ CA, and checks that only those names get certificates.
 
 ### systemd
 
-[contrib/systemd/twtxter-web.service](contrib/systemd/twtxter-web.service)
-runs the pod as its own user, with its data in `/var/lib/twtxter-web` and
+[contrib/systemd/twtxterd.service](contrib/systemd/twtxterd.service)
+runs the pod as its own user, with its data in `/var/lib/twtxterd` and
 the rest of the system closed to it. Its comments walk through the setup.
-[contrib/config-example/twtxter-web.toml](contrib/config-example/twtxter-web.toml)
+[contrib/config-example/twtxterd.toml](contrib/config-example/twtxterd.toml)
 is the configuration to go with it, every setting explained.
 
 ### Docker
 
 ```sh
-docker build -t twtxter-web -f deploy/Dockerfile .
+docker build -t twtxterd -f deploy/Dockerfile .
 docker compose -f deploy/docker-compose.yml up -d
 docker compose -f deploy/docker-compose.yml logs pod   # the setup link
 ```
 
-Set `public_url` in [deploy/twtxter-web.toml](deploy/twtxter-web.toml)
+Set `public_url` in [deploy/twtxterd.toml](deploy/twtxterd.toml)
 first.
+
+### Upgrading from twtxter-web
+
+v0.2.0 renames the program, not the pod: the database, the configuration's
+settings, feed addresses, sign-ins and connected apps all stay as they are.
+
+- **The binary** is now `twtxterd`, and so are the release archives. Either
+  install it under the name your service already runs, or point the
+  service's `ExecStart` at the new one.
+- **Your service, user and folders can keep their names.** The examples in
+  `contrib/` now say `twtxterd`, but nothing looks for those names: the pod
+  reads the file `-config` names and the `data_dir` in it.
+- **With Docker,** build the image as `twtxterd`, and move your settings
+  from `deploy/twtxter-web.toml` to `deploy/twtxterd.toml`, which the
+  container now reads as `/etc/twtxterd.toml`. The volumes stay the same.
+- **Other servers see the new name:** the User-Agent and the feeds'
+  `# client` line say `twtxterd/<version>`. Update any rule of yours that
+  matches the old one.
 
 ## Configuration
 
@@ -144,7 +166,7 @@ env = {}
 The data folder holds `pod.db` (SQLite), `feeds/<id>/` (each person's
 feed, archives and avatar), `media/` (uploads), `cache/` (images) and
 `backups/`. The pod backs the database up there before every schema
-change, and `twtxter-web backup <file>` makes a copy while it runs.
+change, and `twtxterd backup <file>` makes a copy while it runs.
 
 ### The publish hook
 
@@ -162,18 +184,18 @@ configuration file owned by root and read-only to the pod's user.
 ## Command line
 
 ```
-twtxter-web serve                 run the pod
-twtxter-web admin invite          print an invite link (-by nick: whose invite it is)
-twtxter-web admin passwd <nick>   give an account a new random password, signing it out
-twtxter-web admin promote <nick>  make an account an admin
-twtxter-web admin demote <nick>   make an admin an ordinary account
-twtxter-web admin quota <nick> <n>  let an account invite n more people
-twtxter-web admin users           list the accounts
-twtxter-web admin domains         list the custom domains, the pod's too
-twtxter-web admin verify <host>   verify a custom domain without its DNS record
-twtxter-web migrate               bring the database to this version's schema
-twtxter-web backup <file>         write a copy of the database, while the pod runs
-twtxter-web version               print the version
+twtxterd serve                 run the pod
+twtxterd admin invite          print an invite link (-by nick: whose invite it is)
+twtxterd admin passwd <nick>   give an account a new random password, signing it out
+twtxterd admin promote <nick>  make an account an admin
+twtxterd admin demote <nick>   make an admin an ordinary account
+twtxterd admin quota <nick> <n>  let an account invite n more people
+twtxterd admin users           list the accounts
+twtxterd admin domains         list the custom domains, the pod's too
+twtxterd admin verify <host>   verify a custom domain without its DNS record
+twtxterd migrate               bring the database to this version's schema
+twtxterd backup <file>         write a copy of the database, while the pod runs
+twtxterd version               print the version
 ```
 
 ## Privacy

@@ -99,7 +99,7 @@ func (s *Store) migrate() error {
 		return err
 	}
 	if have > want {
-		return fmt.Errorf("the database is at schema %d, newer than this build of twtxter-web knows (%d): run a newer build", have, want)
+		return fmt.Errorf("the database is at schema %d, newer than this build of twtxterd knows (%d): run a newer build", have, want)
 	}
 	if have == want {
 		return nil

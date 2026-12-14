@@ -19,7 +19,7 @@ func write(t *testing.T, body string) string {
 func TestLoad(t *testing.T) {
 	c, err := Load(write(t, `
 public_url = "https://pod.example/"
-data_dir = "/var/lib/twtxter-web"
+data_dir = "/var/lib/twtxterd"
 trusted_proxies = ["10.0.0.0/8", "127.0.0.1"]
 [fetch]
 allow_private = ["192.168.1.0/24"]

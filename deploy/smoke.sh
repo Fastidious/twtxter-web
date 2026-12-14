@@ -10,7 +10,7 @@
 # and nothing goes into the system's trust store.
 set -eu
 
-BIN=${BIN:-./bin/twtxter-web}
+BIN=${BIN:-./bin/twtxterd}
 CADDY=${CADDY:-caddy}
 POD=127.0.0.1:18080
 HTTPS=18443

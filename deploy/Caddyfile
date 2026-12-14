@@ -1,4 +1,4 @@
-# Caddy in front of twtxter-web: TLS for the pod and for people's custom
+# Caddy in front of twtxterd: TLS for the pod and for people's custom
 # domains. Caddy gets a certificate for a domain only when the pod's ask
 # endpoint says it's the pod's own or a verified custom domain.
 #

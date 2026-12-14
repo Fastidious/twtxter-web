@@ -88,7 +88,7 @@ func CheckPassword(hash, pw string) (ok, stale bool, err error) {
 
 // dummy is checked against when the nick is unknown, so the answer takes
 // as long as for a wrong password.
-var dummy, _ = HashPassword("twtxter-web: no such account")
+var dummy, _ = HashPassword("twtxterd: no such account")
 
 // Waste spends as long as a real check, for a nick with no account.
 func Waste(pw string) { _, _, _ = CheckPassword(dummy, pw) }

@@ -555,7 +555,7 @@ export interface ReadRequest {
 //////////
 // source: types.go
 /*
-Package api holds the JSON contract between the twtxter-web server and its
+Package api holds the JSON contract between the twtxterd server and its
 web client. tygo generates web/src/api/types.gen.ts from it (make types);
 the client's mock layer implements the same contract.
 */

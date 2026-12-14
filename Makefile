@@ -1,9 +1,9 @@
-# twtxter-web — run `make help` for the list of targets.
+# twtxterd — run `make help` for the list of targets.
 
 GO        ?= go
 NPM       ?= npm
 BIN       ?= bin
-APP       := twtxter-web
+APP       := twtxterd
 WEB       := web
 DIST      := internal/webui/dist
 VERSION   ?= $(shell git describe --tags --exact-match 2>/dev/null | sed 's/^v//')
@@ -39,7 +39,7 @@ mocksnap: ## Regenerate the prototype's mock data from twtxter's fixtures (AT=<g
 emoji: ## Regenerate the composer's emoji table from twtxter's emoji package
 	$(GO) run ./tools/emojijson
 
-build: ## Build bin/twtxter-web (with the web client if `make web` ran)
+build: ## Build bin/twtxterd (with the web client if `make web` ran)
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN)/$(APP) ./cmd/$(APP)
 
 devpod: ## Run a pod following twtxter's fixture feeds (ada, bob and carol on it), logging every fetch

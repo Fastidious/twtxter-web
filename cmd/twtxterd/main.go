@@ -1,4 +1,4 @@
-// Command twtxter-web is a self-hosted twtxt pod: a web client for several
+// Command twtxterd is a self-hosted twtxt pod: a web client for several
 // people, which also hosts their feeds.
 package main
 
@@ -48,22 +48,22 @@ func main() {
 	case "backup":
 		err = backup(args)
 	case "version", "--version", "-v":
-		fmt.Println("twtxter-web", appVersion())
+		fmt.Println("twtxterd", appVersion())
 	case "help", "--help", "-h":
 		usage()
 	default:
-		fmt.Fprintf(os.Stderr, "twtxter-web: unknown command %q\n\n", cmd)
+		fmt.Fprintf(os.Stderr, "twtxterd: unknown command %q\n\n", cmd)
 		usage()
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "twtxter-web:", err)
+		fmt.Fprintln(os.Stderr, "twtxterd:", err)
 		os.Exit(1)
 	}
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `Usage: twtxter-web <command> [flags]
+	fmt.Fprint(os.Stderr, `Usage: twtxterd <command> [flags]
 
 Commands:
   serve                 run the pod
@@ -80,7 +80,7 @@ Commands:
   version               print the version
 
 Every command takes -config <file.toml>, and -data, -listen and
--public-url to override the file. Run "twtxter-web serve -h" for more.
+-public-url to override the file. Run "twtxterd serve -h" for more.
 `)
 }
 
@@ -156,7 +156,7 @@ func serve(args []string) error {
 	}
 	go srv.Run(ctx)
 
-	log.Info("twtxter-web listening", "addr", ln.Addr().String(), "url", cfg.PublicURL, "data", cfg.DataDir, "version", appVersion())
+	log.Info("twtxterd listening", "addr", ln.Addr().String(), "url", cfg.PublicURL, "data", cfg.DataDir, "version", appVersion())
 	if err := offerSetup(ctx, cfg, st); err != nil {
 		return err
 	}
@@ -256,7 +256,7 @@ func admin(args []string) error {
 			}
 			u.IsAdmin = true // made from the command line: uses none of their quota
 		} else if u, err = st.FirstAdmin(ctx); errors.Is(err, store.ErrNotFound) {
-			return errors.New("the pod has no admin yet: open the setup link that `twtxter-web serve` prints")
+			return errors.New("the pod has no admin yet: open the setup link that `twtxterd serve` prints")
 		} else if err != nil {
 			return err
 		}

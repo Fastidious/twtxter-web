@@ -109,7 +109,7 @@ function Suggestions() {
   );
 }
 
-/** The footer line naming the pod and the twtxter-web it runs, linked to the source. */
+/** The footer line naming the pod and the twtxterd it runs, linked to the source. */
 function PodVersion({ name, version }: { name: string; version: string }) {
   return (
     <p className="font-mono text-meta">
@@ -120,7 +120,7 @@ function PodVersion({ name, version }: { name: string; version: string }) {
         rel="noopener noreferrer"
         className="underline underline-offset-4 transition-colors hover:text-fg"
       >
-        twtxter-web
+        twtxterd
       </a>{" "}
       {version}
     </p>

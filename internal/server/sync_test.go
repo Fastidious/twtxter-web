@@ -181,7 +181,7 @@ func TestSyncFetchesOncePerInterval(t *testing.T) {
 	ua := func(id string) twtxt.UserAgentInfo {
 		t.Helper()
 		raw := fx.fx.UserAgent(strings.TrimPrefix(fx.feed(id), fx.url))
-		if !strings.HasPrefix(raw, "twtxter-web/test") {
+		if !strings.HasPrefix(raw, "twtxterd/test") {
 			t.Fatalf("%s: User-Agent %q", id, raw)
 		}
 		info, _ := twtxt.ParseUserAgent(raw)
@@ -193,7 +193,7 @@ func TestSyncFetchesOncePerInterval(t *testing.T) {
 	if i := ua("lyse"); i.Nick != "ada" { // carol follows too, privately
 		t.Errorf("one public follower and a private one: %+v", i)
 	}
-	if raw := fx.fx.UserAgent(strings.TrimPrefix(fx.feed("ghost"), fx.url)); raw != "twtxter-web/test" {
+	if raw := fx.fx.UserAgent(strings.TrimPrefix(fx.feed("ghost"), fx.url)); raw != "twtxterd/test" {
 		t.Errorf("only a private follower: %q", raw)
 	}
 	multi := ua("prologic")

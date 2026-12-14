@@ -20,7 +20,7 @@ import (
 )
 
 // ClientName is the product token of the pod's User-Agent.
-const ClientName = "twtxter-web"
+const ClientName = "twtxterd"
 
 // Notifier hears what fetching changed.
 type Notifier interface {

@@ -146,7 +146,7 @@ func notBuilt(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusServiceUnavailable)
-	_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><title>twtxter-web</title>
+	_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><title>twtxterd</title>
 <body style="font:16px system-ui;background:#141210;color:#e8e2d9;display:grid;place-items:center;height:100vh;margin:0">
 <p>This binary was built without its web client. Run <code>make web</code>, then build again.</p>`))
 }

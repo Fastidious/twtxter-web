@@ -1,6 +1,6 @@
-# twtxter-web's configuration, for the systemd unit in
-# contrib/systemd/twtxter-web.service. Install it as
-# /etc/twtxter-web/twtxter-web.toml, owned by root and readable by the
+# twtxterd's configuration, for the systemd unit in
+# contrib/systemd/twtxterd.service. Install it as
+# /etc/twtxterd/twtxterd.toml, owned by root and readable by the
 # pod's group only (mode 640): it holds the publish hook, a command the pod
 # runs.
 #
@@ -19,7 +19,7 @@ listen = "127.0.0.1:8080"
 # The database (pod.db), people's feeds, uploads, cached images and the
 # backups taken before each schema change. The unit lets the pod write
 # here and nowhere else.
-data_dir = "/var/lib/twtxter-web"
+data_dir = "/var/lib/twtxterd"
 
 # What the pod calls itself in its pages and their link previews. Unset,
 # it's public_url's host.
@@ -61,12 +61,12 @@ trusted_proxies = ["127.0.0.1", "::1"]
 # by then. Empty, the default, runs nothing.
 #
 # This one pushes each feed's folder, a git repository with a remote,
-# after every change. Under the systemd unit, HOME is /var/lib/twtxter-web,
-# so the pod's SSH key and known_hosts go in /var/lib/twtxter-web/.ssh.
+# after every change. Under the systemd unit, HOME is /var/lib/twtxterd,
+# so the pod's SSH key and known_hosts go in /var/lib/twtxterd/.ssh.
 # hook = "git -C \"$TWTXTER_FEED_DIR\" add -A && git -C \"$TWTXTER_FEED_DIR\" commit -qm \"$TWTXTER_ACTION\" && git -C \"$TWTXTER_FEED_DIR\" push -q"
 
 # How long a run may take before it's stopped.
 # timeout = "60s"
 
 # Variables the hook gets besides those above.
-# env = { GIT_SSH_COMMAND = "ssh -i /var/lib/twtxter-web/.ssh/mirror" }
+# env = { GIT_SSH_COMMAND = "ssh -i /var/lib/twtxterd/.ssh/mirror" }
