@@ -14,6 +14,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useReader } from "@/lib/reader";
 import { fullTime } from "@/lib/time";
 import { useGoBack, useUI } from "@/lib/ui";
+import { writtenBody } from "@/lib/written";
 import { MarkReadButton } from "../layout/PageHeader";
 import { Author } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
@@ -608,7 +609,7 @@ function TwtBody({ twt, root, context }: { twt: Twt; root: boolean; context?: Re
       </header>
       {context}
       {twt.state.held && <HeldNote until={twt.state.held.releaseAt} />}
-      <RichText blocks={twt.body} className={cn("mt-0.5 text-fg", root ? "text-read" : "text-twt", twt.state.dim && DIM)} />
+      <RichText blocks={writtenBody(twt)} className={cn("mt-0.5 text-fg", root ? "text-read" : "text-twt", twt.state.dim && DIM)} />
       <Embeds embeds={twt.embeds} />
       {root && (
         <div className="mt-2 flex gap-3 font-mono text-meta text-faint">
