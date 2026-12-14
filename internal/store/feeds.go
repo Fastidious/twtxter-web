@@ -627,6 +627,14 @@ func (s *Store) Muters(ctx context.Context, feedID int64) (map[int64]bool, error
 	return out, err
 }
 
+// UnreadBy lists the users who hadn't read some of a feed's twts, gone
+// from it or not: those whose counts change when these go.
+func (s *Store) UnreadBy(ctx context.Context, feedID int64, hashes []string) ([]int64, error) {
+	b, _ := json.Marshal(hashes)
+	return s.ids(ctx, `SELECT u.id FROM users u WHERE EXISTS (SELECT 1 FROM twts t JOIN unread x ON x.user_id = u.id AND x.twt_id = t.id
+		WHERE t.feed_id = ? AND t.hash IN (SELECT value FROM json_each(?)))`, feedID, string(b))
+}
+
 // MentionedUsers lists the users whose feeds have one of these normalized
 // URLs.
 func (s *Store) MentionedUsers(ctx context.Context, norms []string) ([]int64, error) {

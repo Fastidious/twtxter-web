@@ -266,32 +266,36 @@ func (s *Server) HoldChanged(_ context.Context, userID int64, pending int, until
 }
 
 // TwtsGone implements pod.Notifier: twts deleted or edited away leave the
-// pages of whoever follows the feed, its author's included, and for a
-// feed of the pod's, everyone's: it was in their Pod tab.
+// counts of whoever hadn't read them, and for a feed of the pod's,
+// everyone's pages, its author's included: they were in their Pod tab.
 func (s *Server) TwtsGone(ctx context.Context, feed store.Feed, hashes []string) {
-	subs, err := s.st.Subscribers(ctx, feed.ID)
+	// The counts first: a stream holds only so many events, and a lot of
+	// twts gone at once would crowd them out.
+	unread, err := s.st.UnreadBy(ctx, feed.ID, hashes)
+	if err != nil {
+		s.log.Error("notify", "err", err)
+	}
+	for _, uid := range unread {
+		s.pushCounts(ctx, uid)
+	}
+	if feed.LocalUserID == 0 {
+		// An open list keeps a feed elsewhere's twts until it's next
+		// loaded: each of these events loads it again, under its reader,
+		// and a feed that rotates drops hundreds of twts at once.
+		return
+	}
+	users, err := s.st.Users(ctx)
 	if err != nil {
 		s.log.Error("notify", "err", err)
 		return
-	}
-	if feed.LocalUserID != 0 {
-		users, err := s.st.Users(ctx)
-		if err != nil {
-			s.log.Error("notify", "err", err)
-			return
-		}
-		subs = subs[:0]
-		for _, u := range users {
-			subs = append(subs, u.ID)
-		}
 	}
 	for _, h := range hashes {
 		root := h
 		if t, err := s.st.TwtByHash(ctx, h); err == nil {
 			root = t.Root
 		}
-		for _, uid := range subs {
-			s.hub.Publish(uid, events.Event{Name: api.EventTwtDeleted, Data: api.TwtChanged{Hash: h, Root: root}})
+		for _, u := range users {
+			s.hub.Publish(u.ID, events.Event{Name: api.EventTwtDeleted, Data: api.TwtChanged{Hash: h, Root: root}})
 		}
 	}
 	s.view.Invalidate()

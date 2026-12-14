@@ -20,6 +20,7 @@ import (
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/config"
+	"git.mills.io/fastidious/twtxter-web/internal/events"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
 )
 
@@ -942,6 +943,62 @@ func TestMarkViewsRead(t *testing.T) {
 	expect(t, "a feed that isn't", code, prob, 404, "not_found")
 	code, prob = ada.do("POST", "/api/read", api.ReadRequest{View: "everything"}, nil)
 	expect(t, "a view that isn't", code, prob, 422, "bad_view")
+}
+
+// A twt deleted before it's read takes its count with it, in the tabs
+// already open: the badge must not say 1 with nothing behind it. A feed
+// elsewhere that drops a lot at once, as one that rotates, says so once.
+func TestDeletedTwtsLeaveTheCounts(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	heard, stop := p.s.hub.Subscribe(p.userID("ada"))
+	defer stop()
+	counts := func(what string, want api.Counts) {
+		t.Helper()
+		var got []api.Counts
+		if _, ok := waitFor(heard, time.Second, func(e events.Event) bool {
+			c, ok := e.Data.(api.Counts)
+			if ok {
+				got = append(got, c)
+			}
+			return ok && c == want
+		}); !ok {
+			t.Errorf("%s: ada heard the counts %+v, want %+v", what, got, want)
+		}
+		var now api.Counts
+		if ada.do("GET", "/api/counts", nil, &now); now != want {
+			t.Errorf("%s: the counts are %+v, want %+v", what, now, want)
+		}
+	}
+
+	h := newChangingHost(t)
+	base := clk.now().UTC()
+	old := twtxt.FormatTwtLine(base.Add(-time.Hour), "Before ada followed") + "\n"
+	h.set(map[string]string{"/twtxt.txt": old})
+	ada.follow(h.url)
+	p.sync()
+	fetch := func(body string) {
+		t.Helper()
+		h.set(map[string]string{"/twtxt.txt": body})
+		clk.add(6 * time.Minute)
+		p.sync()
+	}
+	many := old
+	for i := range 100 {
+		many += twtxt.FormatTwtLine(base.Add(time.Duration(i)*time.Second), fmt.Sprintf("Oops %d", i)) + "\n"
+	}
+	fetch(many)
+	counts("new elsewhere", api.Counts{Timeline: 100})
+	fetch(old)
+	counts("deleted elsewhere", api.Counts{})
+
+	// One who doesn't follow the feed, but was mentioned in it.
+	hello := bob.post(api.PostRequest{Text: "@<ada " + ada.ownFeed().URL + "> hello"})
+	counts("new on the pod", api.Counts{Mentions: 1, Pod: 1})
+	if code, prob := bob.do("DELETE", "/api/twts/"+hello.Hash, nil, nil); code != 204 {
+		t.Fatalf("delete: %d %v", code, prob)
+	}
+	counts("deleted on the pod", api.Counts{})
 }
 
 // A link gets its page's card, fetched once by the pod, which arrives

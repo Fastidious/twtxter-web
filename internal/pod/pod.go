@@ -265,6 +265,9 @@ func (p *Pod) fetch(ctx context.Context, f store.Feed) (int64, error) {
 	if first || kept.Nick != f.Nick || kept.Avatar != f.Avatar || kept.Status != f.Status || kept.HashURL != f.HashURL {
 		p.notify.FeedChanged(kept)
 	}
+	if len(applied.Gone) > 0 {
+		p.notify.TwtsGone(ctx, kept, applied.Gone)
+	}
 	if len(applied.New) > 0 {
 		p.notify.NewTwts(ctx, kept, applied.New, first)
 	}
