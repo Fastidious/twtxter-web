@@ -11,10 +11,11 @@ import (
 
 // smarten sets a twt's words in typographic punctuation, as SmartyPants
 // does: straight quotes curl by what stands before them, "--" and "---"
-// become en and em dashes, "..." an ellipsis. Only what the pod shows
-// changes: the raw twt, which its hash and every other client read, keeps
-// what was typed. Code, URLs, mentions and tags are left as they are; a
-// link's own words, [like this](url), and an image's alt text are set too.
+// become en and em dashes, "..." an ellipsis. Arrows, which SmartyPants
+// doesn't know, are set too: "-->", "<--" and "<-->". Only what the pod
+// shows changes: the raw twt, which its hash and every other client read,
+// keeps what was typed. Code, URLs, mentions and tags are left as they are;
+// a link's own words, [like this](url), and an image's alt text are set too.
 func smarten(toks []twtxt.Token) []twtxt.Token {
 	out := slices.Clone(toks)
 	var s smart
@@ -89,11 +90,26 @@ func (s *smart) text(v string) string {
 			default:
 				put('’')
 			}
+		case '<':
+			switch {
+			case run(rs, i+1, '-') != 2:
+				put('<')
+			case at(rs, i+3) == '>':
+				put('↔')
+				i += 3
+			default:
+				put('←')
+				i += 2
+			}
 		case '-':
 			n := run(rs, i, '-')
 			next := at(rs, i+n)
 			switch {
-			case n > 3, s.prev == '<', next == '>': // a rule or an arrow: <--, -->
+			case n == 2 && next == '>':
+				put('→')
+				i += 2
+				continue
+			case n > 3, s.prev == '<', next == '>': // a rule or a longer arrow: <---, --->
 			case n == 2 && opens(s.prev) && unicode.IsLetter(next): // a flag: --force
 			case n == 2:
 				put('–')
@@ -126,10 +142,10 @@ func (s *smart) text(v string) string {
 }
 
 // opens reports whether a quote after r opens: at a line's start, after a
-// space, an opening bracket, a dash or another opening quote. Not after a
-// hyphen, which ends words as often as not: "yes, but-".
+// space, an opening bracket, a dash, an arrow or another opening quote. Not
+// after a hyphen, which ends words as often as not: "yes, but-".
 func opens(r rune) bool {
-	return r == 0 || unicode.IsSpace(r) || strings.ContainsRune("([{<–—“‘¡¿", r)
+	return r == 0 || unicode.IsSpace(r) || strings.ContainsRune("([{<–—←→↔“‘¡¿", r)
 }
 
 // ends reports whether r, after a quote, ends what it quotes.
