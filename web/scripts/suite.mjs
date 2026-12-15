@@ -252,8 +252,17 @@ await until(`location.pathname.startsWith("/t/") && !!document.querySelector("ma
 await sleep(500);
 await b.key("r");
 const replying = await until(`/^Reply to /.test(document.querySelector("[role=dialog] textarea")?.placeholder ?? "")`);
-await compose(`A reply from the suite ${stamp}`, "Reply");
-check("a reply joins the thread", replying && (await until(`document.querySelector("main").innerText.includes("A reply from the suite ${stamp}")`)));
+// The box starts with whom the reply addresses, the caret after it, and a
+// comma typed there takes the place of the space after the mention.
+const box = `document.querySelector("[role=dialog] textarea")`;
+const lead = await evaluate(`${box}.selectionStart === ${box}.value.length ? ${box}.value : ""`);
+await b.key(",");
+await b.send("Input.insertText", { text: ` a reply from the suite ${stamp}` });
+const written = `${lead.trimEnd()}, a reply from the suite ${stamp}`;
+const typed = await evaluate(`${box}.value`);
+check("a reply starts with its mention", lead === "@lyse " && typed === written, JSON.stringify(typed));
+await click(dialogButton("Reply"));
+check("a reply joins the thread", replying && (await until(`document.querySelector("main").innerText.includes(${JSON.stringify(written)})`)));
 
 // Your feed, in settings.
 await b.go("/settings", dark);

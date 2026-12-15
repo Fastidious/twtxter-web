@@ -81,17 +81,22 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		parent = &t
-		pre, err := s.view.Prefill(ctx, v, t, req.Branch)
-		if err != nil {
-			s.fail(w, r, err)
-			return
+		quote := strings.TrimSpace(strings.ReplaceAll(req.Quote, "\n", lineSep))
+		if req.Whole {
+			text = wholeReply(view.ReplySubject(t, req.Branch), text, quote)
+		} else {
+			pre, err := s.view.Prefill(ctx, v, t, req.Branch)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if quote != "" {
+				text = quote + lineSep + lineSep + text
+			}
+			// A body that starts with a quote, kept or typed, goes on the next
+			// line, after ", re:" when a mention comes before it.
+			text = twtxt.JoinAddressing(pre.Prefix, text)
 		}
-		if quote := strings.TrimSpace(strings.ReplaceAll(req.Quote, "\n", lineSep)); quote != "" {
-			text = quote + lineSep + lineSep + text
-		}
-		// A body that starts with a quote, kept or typed, goes on the next
-		// line, after ", re:" when a mention comes before it.
-		text = twtxt.JoinAddressing(pre.Prefix, text)
 	}
 	t, err := s.sync.Post(ctx, v.UserID, text, s.holdFor(ctx, v.UserID))
 	if errors.Is(err, pod.ErrEmpty) {
@@ -119,6 +124,21 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request) {
 		s.hub.Publish(v.UserID, events.Event{Name: api.EventTwtUpdated, Data: api.TwtChanged{Hash: parent.Hash, Root: parent.Root}})
 	}
 	s.json(w, http.StatusCreated, out)
+}
+
+// wholeReply lays a reply out after its subject when its text starts with
+// the mentions that address it, as the composer shows them: a kept quote
+// goes after those mentions, so the reply reads "@<nick url>, re:" and the
+// quote on the next line, as an edit (twtxt.JoinEdit) lays it out too. A
+// mention written onto what follows it, "@<nick url>, I think…", is the
+// text's first word, and the quote goes before it.
+func wholeReply(subject, text, quote string) string {
+	if quote != "" {
+		addr, rest := twtxt.SplitAddressing(subject + " " + text)
+		mentions := strings.TrimSpace(addr[len(subject):])
+		text = mentions + lineSep + quote + lineSep + lineSep + strings.TrimLeft(rest, " \t"+lineSep)
+	}
+	return twtxt.JoinEdit(subject, text)
 }
 
 func (s *Server) ownTwtProblem(w http.ResponseWriter, r *http.Request, err error) {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Clock, GitBranch, ImagePlus, Reply, X } from "lucide-react";
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useEditTwt, usePost } from "@/api/actions";
 import { nicksQuery, replyPrefillQuery, sessionQuery } from "@/api/queries";
@@ -9,6 +9,7 @@ import { IMAGE_TYPES, MaxImagesPerTwt } from "@/lib/attach";
 import { cn } from "@/lib/cn";
 import { editableText } from "@/lib/editable";
 import { loadEmoji, type Match, searchEmoji } from "@/lib/emoji/search";
+import { collapseMentions } from "@/lib/mentions";
 import { usePrefs } from "@/lib/prefs";
 import { type ComposeTarget, useFullScreenDialogs, useUI, useVisibleViewport } from "@/lib/ui";
 import { writtenBody } from "@/lib/written";
@@ -60,11 +61,22 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
 
   const draftKey = `twtxter.draft.${key(target)}`;
   const [editing] = useState(() => (target.kind === "edit" ? editableText(target.twt.raw) : undefined));
+  // A reply starts with the mention that addresses it, as it will read: of
+  // the answered twt's author, unless that's the viewer (twtxter's ReplyText).
+  const [lead] = useState(() =>
+    replyTo && !replyTo.state.own ? collapseMentions(`@<${replyTo.feed.nick} ${replyTo.feed.url}> `) : undefined,
+  );
   const [text, setText] = useState(
-    () => editing?.text ?? sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? (target.text ?? "") : ""),
+    () => editing?.text ?? sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? (target.text ?? "") : (lead?.text ?? "")),
   );
   const [keepQuote, setKeepQuote] = useState(true);
-  const [picked, setPicked] = useState<Record<string, string>>(() => editing?.picked ?? {});
+  const [picked, setPicked] = useState<Record<string, string>>(() => editing?.picked ?? lead?.picked ?? {});
+  // Where the caret goes once the text is drawn: at the end to begin with.
+  const caretTo = useRef<number | null>(text.length);
+  // The space the composer put after a mention, the reply's or one picked
+  // from the suggestions: punctuation typed right after it takes its place,
+  // so "@jdoe " and "," read "@jdoe,".
+  const soft = useRef<number | null>(lead && text === lead.text ? text.length - 1 : null);
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   // Escape closes the suggestions, not the composer. The dialog listens on
   // the document while capturing, so this listens on the window, before it.
@@ -92,6 +104,15 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
   useEffect(() => {
     if (target.kind !== "edit") sessionStorage.setItem(draftKey, text);
   }, [text, draftKey, target.kind]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new text is drawn
+  useLayoutEffect(() => {
+    const el = area.current;
+    const pos = caretTo.current;
+    if (!el || pos === null) return;
+    caretTo.current = null;
+    el.setSelectionRange(pos, pos);
+  }, [text]);
 
   // Grow with the text.
   // biome-ignore lint/correctness/useExhaustiveDependencies: measures again whenever the text changes
@@ -128,6 +149,21 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new query starts at the top
   useEffect(() => setActive(0), [suggest?.query, suggest?.kind]);
 
+  const change = (value: string, caret: number) => {
+    const at = soft.current;
+    soft.current = null;
+    if (at !== null && caret === at + 2) {
+      const typed = value.slice(at + 1, at + 2);
+      if (/[,.;:!?]/.test(typed) && value === text.slice(0, at + 1) + typed + text.slice(at + 1)) {
+        value = value.slice(0, at) + value.slice(at + 1);
+        caret = at + 1;
+        caretTo.current = caret;
+      }
+    }
+    setText(value);
+    scan(value, caret);
+  };
+
   const choose = (i: number) => {
     const o = options[i];
     const el = area.current;
@@ -136,6 +172,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
     const insert = o.kind === "nick" ? `@${o.feed.nick} ` : o.match.emoji.c;
     const next = text.slice(0, suggest.start) + insert + text.slice(caret);
     if (o.kind === "nick") setPicked((p) => ({ ...p, [o.feed.nick]: o.feed.url }));
+    soft.current = o.kind === "nick" ? suggest.start + insert.length - 1 : null;
     setText(next);
     setSuggest(null);
     requestAnimationFrame(() => {
@@ -150,7 +187,8 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
   const length = typed + att.extraLength;
   const over = settings.softLimit > 0 && length > settings.softLimit;
   const busy = post.isPending || edit.isPending;
-  const empty = !text.trim() && !att.items.length;
+  // Just the mention it started with says nothing yet.
+  const empty = (!text.trim() || text.trim() === lead?.text.trim()) && !att.items.length;
   const blocked = empty || busy || att.pending || att.failed;
 
   const send = () => {
@@ -168,7 +206,16 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
       return;
     }
     post.mutate(
-      { text, picked, replyTo: replyTo?.hash, branch, quote, images: att.images.length ? att.images : undefined },
+      {
+        text,
+        picked,
+        replyTo: replyTo?.hash,
+        branch,
+        quote,
+        // The text starts with its mentions: the pod adds only the subject.
+        whole: replyTo ? true : undefined,
+        images: att.images.length ? att.images : undefined,
+      },
       {
         onSuccess: (t) => {
           sessionStorage.removeItem(draftKey);
@@ -260,10 +307,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
               value={text}
               rows={3}
               placeholder={replyTo ? `Reply to ${replyTo.feed.nick}` : "Write a twt"}
-              onChange={(e) => {
-                setText(e.target.value);
-                scan(e.target.value, e.target.selectionStart);
-              }}
+              onChange={(e) => change(e.target.value, e.target.selectionStart)}
               onSelect={(e) => scan(e.currentTarget.value, e.currentTarget.selectionStart)}
               onKeyDown={onKey}
               onPaste={(e) => {

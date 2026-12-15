@@ -405,13 +405,7 @@ func (p *Presenter) Prefill(ctx context.Context, v Viewer, t store.Twt, branch b
 	if err != nil {
 		return api.ReplyPrefill{}, err
 	}
-	// The twt may be gone, deleted or edited while its reply was written:
-	// the reply still joins the conversation, with nothing to quote.
-	subject := t.Hash
-	if !branch && t.Parent != "" {
-		subject = t.Parent
-	}
-	out := api.ReplyPrefill{Prefix: "(#" + subject + ") "}
+	out := api.ReplyPrefill{Prefix: ReplySubject(t, branch) + " "}
 	if f.LocalUserID != v.UserID {
 		out.Prefix += "@<" + p.ref(n, v, f).Nick + " " + f.URL + "> "
 	}
@@ -421,6 +415,17 @@ func (p *Presenter) Prefill(ctx context.Context, v Viewer, t store.Twt, branch b
 		}
 	}
 	return out, nil
+}
+
+// ReplySubject is the "(#hash)" a reply to t starts with: a reply
+// continues the conversation's subject; a branch starts one at t. The twt
+// may be gone, deleted or edited while its reply was written: the reply
+// still joins the conversation.
+func ReplySubject(t store.Twt, branch bool) string {
+	if !branch && t.Parent != "" {
+		return "(#" + t.Parent + ")"
+	}
+	return "(#" + t.Hash + ")"
 }
 
 // Feed describes a feed in full, as its page shows it.

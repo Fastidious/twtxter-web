@@ -464,6 +464,53 @@ func TestReplyStartingWithMention(t *testing.T) {
 	shows("edited without the mention", got, subject+"Can you come?", 0, "text:Can you come?")
 }
 
+// The composer shows the mention that addresses a reply, so its text comes
+// whole: the pod adds only the subject, and a kept quote goes after the
+// mentions the text starts with. The mention may be dropped, or written
+// onto the text's first words.
+func TestWholeReply(t *testing.T) {
+	_, _, _, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	adaURL := "http://pod.test/~ada/twtxt.txt"
+	picked := map[string]string{"ada": adaURL}
+	ls := string(twtxt.LineSeparator)
+	root := ada.post(api.PostRequest{Text: "Lunch?"})
+	more := ada.post(api.PostRequest{Text: "Pizza, I think", ReplyTo: root.Hash})
+	var pre api.ReplyPrefill
+	bob.do("GET", "/api/twts/"+more.Hash+"/reply", nil, &pre)
+	if pre.Quote == "" {
+		t.Fatalf("no quote in %+v", pre)
+	}
+	subject, mention := "(#"+root.Hash+")", "@<ada "+adaURL+">"
+	quoted := ls + "> Pizza, I think" + ls + ls
+
+	for _, c := range []struct {
+		what string
+		who  *browser
+		req  api.PostRequest
+		raw  string
+		to   int
+	}{
+		{"addressed", bob, api.PostRequest{Text: "@ada I think so", ReplyTo: root.Hash}, subject + " " + mention + " I think so", 1},
+		{"mention onto a comma", bob, api.PostRequest{Text: "@ada, I think so", ReplyTo: root.Hash}, subject + " " + mention + ", I think so", 0},
+		{"mention dropped", bob, api.PostRequest{Text: "I think so", ReplyTo: root.Hash}, subject + " I think so", 0},
+		{"quote after the mention", bob, api.PostRequest{Text: "@ada Yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + " " + mention + ", re:" + quoted + "Yes!", 1},
+		{"quote, mention dropped", bob, api.PostRequest{Text: "Yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + quoted + "Yes!", 0},
+		{"quote before a mention onto a comma", bob, api.PostRequest{Text: "@ada, yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + quoted + mention + ", yes!", 0},
+		{"own twt", ada, api.PostRequest{Text: "Yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + quoted + "Yes!", 0},
+		{"branch", bob, api.PostRequest{Text: "@ada Which one?", ReplyTo: more.Hash, Branch: true}, "(#" + more.Hash + ") " + mention + " Which one?", 1},
+	} {
+		c.req.Whole, c.req.Picked = true, picked
+		got := c.who.post(c.req)
+		if got.Raw != c.raw {
+			t.Errorf("%s reads\n%q, want\n%q", c.what, got.Raw, c.raw)
+		}
+		if len(got.To) != c.to {
+			t.Errorf("%s is to %+v, want %d", c.what, got.To, c.to)
+		}
+	}
+}
+
 // The admin's publish hook runs after a change, and a timeout kills it
 // whole, with everything it started.
 func TestPublishHook(t *testing.T) {

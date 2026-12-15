@@ -518,11 +518,14 @@ export class MockDB {
     const images = this.imageLines(req);
     const text = [typed, ...(Array.isArray(images) ? images : [])].filter(Boolean).join(LS);
     const quote = (req.quote ?? "").trim().replace(/\r?\n/g, LS);
-    const body = quote ? `${quote}${LS}${LS}${text}` : text;
+    let body = quote ? `${quote}${LS}${LS}${text}` : text;
     const head = prefix.trimEnd();
     // A body that starts with a quote, kept or typed, goes on the next line,
     // after ", re:" when a mention comes before it.
-    const raw = prefix && body.startsWith(">") ? `${head}${head.endsWith(">") ? ", re:" : ""}${LS}${body}` : `${prefix}${body}`;
+    let raw = prefix && body.startsWith(">") ? `${head}${head.endsWith(">") ? ", re:" : ""}${LS}${body}` : `${prefix}${body}`;
+    // The composer's text starts with its mentions: only the subject is added.
+    const subject = req.whole ? /^\(#[a-z0-9]+\)/.exec(prefix)?.[0] : undefined;
+    if (subject) ({ raw, body, to } = this.address(subject, text, quote));
     const t = this.write(raw, body, { parent, root, to });
     if (this.settings.holdSeconds > 0) {
       this.holdUntil = Date.now() + this.settings.holdSeconds * 1000;
@@ -535,23 +538,30 @@ export class MockDB {
     return this.present(t);
   }
 
+  /**
+   * A reply's text after its subject, as the pod lays it out (twtxt.JoinEdit):
+   * the mentions it starts with address it, and a quote, kept or typed, goes
+   * after them on a line of its own, after ", re:". Its body is the rest.
+   */
+  private address(subject: string, text: string, quote = "") {
+    const lead = /^(?:@<[^>]+>(?=\s|$)[ \t]*)*/u.exec(text)?.[0] ?? "";
+    let body = text.slice(lead.length).replace(/^\s+(?=>)/u, "");
+    if (quote) body = `${quote}${LS}${LS}${body.trimStart()}`;
+    const head = `${subject} ${lead}`.trimEnd();
+    const raw = body.startsWith(">") ? `${head}${head.endsWith(">") ? ", re:" : ""}${LS}${body}` : `${subject} ${text}`;
+    const to = [...lead.matchAll(/@<(\S+) ([^>]+)>/gu)].flatMap(([, nick = "", url = ""]) => this.resolve(nick, url) ?? []);
+    return { raw, body: body.trimStart(), to: to.length ? to : undefined };
+  }
+
   edit(hash: string, text: string, picked?: Record<string, string>): Twt | undefined {
     const t = this.twts.get(hash);
     if (!t?.state.own) return undefined;
     const body = this.expandMentions(text, picked).replace(/\r?\n/g, LS);
-    // As the pod's edit (twtxt.JoinEdit): the box held all but the subject,
-    // and the mentions it starts with address the reply again.
+    // The box held all but the subject.
     const subject = /^\(#[a-z0-9]+\)/.exec(t.raw)?.[0];
-    const lead = subject ? (/^(?:@<[^>]+>(?=\s|$)[ \t]*)*/u.exec(body)?.[0] ?? "") : "";
-    const rest = body.slice(lead.length).replace(/^\s+(?=>)/u, "");
-    const head = `${subject} ${lead}`.trimEnd();
+    let rest = body;
     if (!subject) t.raw = body;
-    else if (rest.startsWith(">")) t.raw = `${head}${head.endsWith(">") ? ", re:" : ""}${LS}${rest}`;
-    else t.raw = `${subject} ${body}`;
-    if (subject) {
-      const to = [...lead.matchAll(/@<(\S+) ([^>]+)>/gu)].flatMap(([, nick = "", url = ""]) => this.resolve(nick, url) ?? []);
-      t.to = to.length ? to : undefined;
-    }
+    else ({ raw: t.raw, body: rest, to: t.to } = this.address(subject, body));
     t.body = this.sized(toBlocks(rest.trimStart(), this.resolve));
     t.snippet = snippetOf(t.body.filter((b) => b.t !== "quote"));
     if (t.state.held) {

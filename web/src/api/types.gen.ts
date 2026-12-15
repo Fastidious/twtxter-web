@@ -1160,6 +1160,14 @@ export interface PostRequest {
    */
   quote?: string;
   /**
+   * Whole says a reply's Text starts with the mentions that address it,
+   * as the composer shows them: the pod adds only the "(#hash)", and a
+   * kept Quote goes after those mentions. Pages from before it leave it
+   * out and send the text without them: the pod adds a mention of the
+   * answered twt's author, as ReplyPrefill's Prefix has it.
+   */
+  whole?: boolean;
+  /**
    * Images are the author's uploads to append to the text, in order.
    */
   images?: PostImage[];
