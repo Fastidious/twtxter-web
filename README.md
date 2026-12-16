@@ -49,7 +49,8 @@ people in.
 - **Public pages:** profiles and twt permalinks anyone can open, with
   OpenGraph tags, so links unfurl in chat apps.
 - **An installable app (PWA)** that opens offline, with push notifications
-  for mentions and replies.
+  for mentions and replies, and their unread count on its icon where the
+  system shows one (iPhone, iPad, computers).
 - **Passkeys** to sign in, besides the password.
 - **In your terminal too.** twtxter can connect to your account and keep
   timeline, read marks, bookmarks and follows in step with the web. You

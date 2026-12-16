@@ -327,7 +327,7 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 	pushes := map[int64][]mentionPush{}
 	defer func() {
 		for uid, ps := range pushes {
-			s.pushMentions(uid, ps)
+			s.pushMentions(ctx, uid, ps)
 		}
 	}()
 	for _, t := range twts {

@@ -215,6 +215,9 @@ type notification struct {
 	Tag    string `json:"tag,omitempty"`
 	Icon   string `json:"icon,omitempty"`
 	Always bool   `json:"always,omitempty"` // even over a tab in view: a test
+	// Unread is how many mentions wait unread, for the app's icon; none
+	// leaves the icon as it is.
+	Unread *int `json:"unread,omitempty"`
 }
 
 func (s *Server) pushTest(w http.ResponseWriter, r *http.Request) {
@@ -253,11 +256,13 @@ type mentionPush struct {
 }
 
 // pushMentions tells a person of the mentions and replies one fetch or
-// post brought them: one notification, naming the twt if there's one.
-func (s *Server) pushMentions(uid int64, ps []mentionPush) {
+// post brought them: one notification, naming the twt if there's one, and
+// how many mentions now wait unread, for the app's icon.
+func (s *Server) pushMentions(ctx context.Context, uid int64, ps []mentionPush) {
 	if len(ps) == 0 {
 		return
 	}
+	unread := s.unreadMentions(ctx, uid)
 	if len(ps) == 1 {
 		p := ps[0]
 		verb := " mentioned you"
@@ -269,11 +274,12 @@ func (s *Server) pushMentions(uid int64, ps []mentionPush) {
 			body = "An image"
 		}
 		s.sendPush(uid, notification{
-			Title: p.twt.Feed.Nick + verb,
-			Body:  cut(body, 180),
-			URL:   "/t/" + p.twt.Hash,
-			Tag:   "twt-" + p.twt.Hash,
-			Icon:  notificationIcon(p.twt.Feed),
+			Title:  p.twt.Feed.Nick + verb,
+			Body:   cut(body, 180),
+			URL:    "/t/" + p.twt.Hash,
+			Tag:    "twt-" + p.twt.Hash,
+			Icon:   notificationIcon(p.twt.Feed),
+			Unread: unread,
 		})
 		return
 	}
@@ -292,7 +298,22 @@ func (s *Server) pushMentions(uid int64, ps []mentionPush) {
 	case len(nicks) > 2:
 		from += fmt.Sprintf(", %s and %d more", nicks[1], len(nicks)-2)
 	}
-	s.sendPush(uid, notification{Title: fmt.Sprintf("%d new mentions and replies", len(ps)), Body: from, URL: "/mentions", Tag: "mentions"})
+	s.sendPush(uid, notification{Title: fmt.Sprintf("%d new mentions and replies", len(ps)), Body: from, URL: "/mentions", Tag: "mentions", Unread: unread})
+}
+
+// unreadMentions counts a person's unread mentions as their Mentions tab
+// does; none if it can't.
+func (s *Server) unreadMentions(ctx context.Context, uid int64) *int {
+	set, err := s.settingsOf(ctx, uid)
+	if err != nil {
+		return nil
+	}
+	n, err := s.st.Unread(ctx, store.List{UserID: uid, View: "mentions", HideBots: set.HideBots})
+	if err != nil {
+		s.log.Warn("push", "err", err)
+		return nil
+	}
+	return &n
 }
 
 // notificationIcon is the author's avatar, on the pod: theirs, or for

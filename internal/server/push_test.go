@@ -198,6 +198,16 @@ func TestPush(t *testing.T) {
 	if code, prob := ada.do("POST", "/api/push/subscriptions", reg, nil); code != 204 {
 		t.Fatalf("subscribe: %d %v", code, prob)
 	}
+	// What the app's icon should say: ada's unread mentions, as her
+	// Mentions tab counts them.
+	unread := func(what string, n notification) {
+		t.Helper()
+		var c api.Counts
+		ada.do("GET", "/api/counts", nil, &c)
+		if n.Unread == nil || *n.Unread != c.Mentions || c.Mentions == 0 {
+			t.Errorf("%s: unread %v, counts %d", what, n.Unread, c.Mentions)
+		}
+	}
 
 	// A mention, with no tab in view: pushed, signed by the pod's key.
 	m := mention("Lunch?")
@@ -209,6 +219,7 @@ func TestPush(t *testing.T) {
 	if n.Title != "bob mentioned you" || !strings.HasPrefix(n.Body, "Lunch? @ada") || n.URL != "/t/"+m.Hash || n.Tag != "twt-"+m.Hash || n.Icon != "/~bob/avatar" {
 		t.Errorf("notification: %+v", n)
 	}
+	unread("mention", n)
 	if v := got[0].vapid; v["k"] != key.Key || v["aud"] != ps.srv.URL || v["sub"] != "mailto:http://pod.test" {
 		t.Errorf("vapid claims: %v", v)
 	}
@@ -216,9 +227,11 @@ func TestPush(t *testing.T) {
 	// A reply to ada's twt says so.
 	hers := ada.post(api.PostRequest{Text: "Anyone up for a walk?"})
 	r := bob.post(api.PostRequest{Text: "Me!", ReplyTo: hers.Hash})
-	if got := ps.take(p); len(got) != 1 || got[0].n.Title != "bob replied" || got[0].n.URL != "/t/"+r.Hash {
-		t.Errorf("reply push: %+v", got)
+	got = ps.take(p)
+	if len(got) != 1 || got[0].n.Title != "bob replied" || got[0].n.URL != "/t/"+r.Hash {
+		t.Fatalf("reply push: %+v", got)
 	}
+	unread("reply", got[0].n)
 
 	// A tab in view: she sees it there, so no push.
 	if code, prob := ada.do("POST", "/api/presence", api.Presence{Tab: "tab-1", Visible: true}, nil); code != 204 {
@@ -230,9 +243,15 @@ func TestPush(t *testing.T) {
 	}
 	// It goes out of view: pushes again.
 	ada.do("POST", "/api/presence", api.Presence{Tab: "tab-1", Visible: false}, nil)
+	// She read her mentions somewhere: the next push counts from there.
+	if code, prob := ada.do("POST", "/api/read", api.ReadRequest{View: "mentions"}, nil); code >= 300 {
+		t.Fatalf("read: %d %v", code, prob)
+	}
 	mention("Out of view")
 	if got := ps.take(p); len(got) != 1 {
 		t.Errorf("%d pushes once out of view", len(got))
+	} else if u := got[0].n.Unread; u == nil || *u != 1 {
+		t.Errorf("unread after reading: %v", u)
 	}
 	// A tab that stops saying it's in view (closed without a word) stops
 	// counting after a minute and a half.
@@ -248,7 +267,8 @@ func TestPush(t *testing.T) {
 	if code, _ := ada.do("POST", "/api/push/test", nil, &test); code != 200 || test.Sent != 1 {
 		t.Errorf("test: %d %+v", code, test)
 	}
-	if got := ps.take(p); len(got) != 1 || !got[0].n.Always {
+	// It leaves the icon as it is.
+	if got := ps.take(p); len(got) != 1 || !got[0].n.Always || got[0].n.Unread != nil {
 		t.Errorf("test push: %+v", got)
 	}
 

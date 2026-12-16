@@ -60,8 +60,9 @@ sw.addEventListener("fetch", (e) => {
 });
 
 // What the pod pushes: a mention or a reply, while no tab of the app is in
-// view (the pod knows; this checks again, for a tab that just came back).
-type Push = { title?: string; body?: string; url?: string; tag?: string; icon?: string; always?: boolean };
+// view (the pod knows; this checks again, for a tab that just came back),
+// and how many mentions wait unread, for the app's icon.
+type Push = { title?: string; body?: string; url?: string; tag?: string; icon?: string; always?: boolean; unread?: number };
 
 sw.addEventListener("push", (e) => {
   let p: Push = {};
@@ -72,6 +73,7 @@ sw.addEventListener("push", (e) => {
   }
   e.waitUntil(
     (async () => {
+      if (typeof p.unread === "number") await badge(p.unread);
       const wins = await sw.clients.matchAll({ type: "window", includeUncontrolled: true });
       if (!p.always && wins.some((w) => w.focused && w.visibilityState === "visible")) return;
       await sw.registration.showNotification(p.title ?? "twtxter", {
@@ -84,6 +86,19 @@ sw.addEventListener("push", (e) => {
     })(),
   );
 });
+
+// The count on the app's icon, where the system shows one (the Home Screen
+// app on iPhone and iPad, installed apps on computers). Android shows a dot
+// for notifications instead; some browsers have neither.
+async function badge(n: number) {
+  const nav = sw.navigator;
+  try {
+    if (n > 0 && "setAppBadge" in nav) await nav.setAppBadge(n);
+    else if (n <= 0 && "clearAppBadge" in nav) await nav.clearAppBadge();
+  } catch {
+    // Not allowed here: no notifications, or not installed.
+  }
+}
 
 // A notification opens its twt: in a window of the app if there is one,
 // through its router (no reload), else in a new one.

@@ -38,6 +38,10 @@ https://twtxter.com, signed in as the admin.
   opens the twt.
 - [ ] With the app open in front of you, get mentioned again: no
   notification, only the update in the app.
+- [ ] **The icon's count.** Leave the app with no mentions unread, and get
+  mentioned twice from the test account: the Home Screen icon shows 1, then
+  2. Open the app and read both: the count goes, and so do the
+  notifications in Notification Center.
 - [ ] **Coming back.** Lock the phone for a few minutes while the test
   account posts. Open the app again: within seconds the timeline shows a
   "N new twts" pill, and its rows don't move until you tap it.

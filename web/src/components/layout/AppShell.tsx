@@ -7,6 +7,7 @@ import { signedOutPage } from "@/api/account";
 import { useCatchUpWhenBack, useLiveEvents, usePillsFollowLists } from "@/api/events";
 import { publicPage } from "@/api/public";
 import { countsQuery, sessionQuery } from "@/api/queries";
+import { useAppBadge } from "@/lib/badge";
 import { cn } from "@/lib/cn";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
@@ -46,6 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   usePillsFollowLists();
   useOfflineNotice();
   usePresence(!!me);
+  useAppBadge();
 
   const go = (to: string) => () => navigate({ to });
   const flip = () => (path === "/" ? navigate({ to: "/conversations" }) : path === "/conversations" ? navigate({ to: "/" }) : false);
