@@ -29,7 +29,7 @@
   --color-code-bg: var(--tx-code-bg);
   --color-on-accent: var(--tx-on-accent);
 
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace, "Apple Color Emoji";
 
   /* A modular scale around the 15px twt. */

@@ -136,7 +136,7 @@ function Sheet({ anchors, caption, look }: { anchors: boolean; caption?: string;
         id="type"
         anchors={anchors}
         title="Type"
-        intro="IBM Plex Sans for what people write, Plex Mono for what machines do: handles, times, hashes."
+        intro="Inter for what people write, IBM Plex Mono for what machines do: handles, times, hashes."
       >
         <TypeScale />
       </Section>
