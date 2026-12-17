@@ -95,7 +95,8 @@ export const handlers = [
   }),
   http.get("/api/search", async ({ request }) => {
     await wait();
-    return HttpResponse.json(db.search(new URL(request.url).searchParams.get("q") ?? ""));
+    const p = new URL(request.url).searchParams;
+    return HttpResponse.json(db.search(p.get("q") ?? "", before(request), p.get("order") === "dmy"));
   }),
   http.post("/api/read", async ({ request }) => {
     return HttpResponse.json({ marked: db.markRead((await request.json()) as ReadRequest) });

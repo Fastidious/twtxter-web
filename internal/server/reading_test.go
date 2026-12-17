@@ -373,6 +373,98 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// A #tag finds the twts that carry it, in any case, not those that only
+// say the word. Dates are days in the reader's time zone, read in their
+// locale's order, and the first page counts what the search finds, as
+// the reader's filters leave it.
+func TestSearchTagsAndDates(t *testing.T) {
+	p, fx, clk, people := syncPod(t)
+	ada := people["ada"]
+	for _, f := range fixtures.Follows {
+		ada.follow(fx.feed(f[1]), f[0])
+	}
+	clk.add(10 * time.Minute)
+	fx.fx.AddTwt("lyse", time.Date(2025, 12, 7, 23, 30, 0, 0, time.UTC), "Late on the seventh, about #Twtxt")
+	fx.fx.AddTwt("lyse", time.Date(2025, 12, 8, 1, 0, 0, 0, time.UTC), "Early on the eighth")
+	p.sync()
+	search := func(q string, params ...string) api.Search {
+		t.Helper()
+		var out api.Search
+		path := "/api/search?q=" + url.QueryEscape(q)
+		for _, kv := range params {
+			path += "&" + kv
+		}
+		if code, prob := ada.do("GET", path, nil, &out); code != 200 {
+			t.Fatalf("search %q: %d %v", q, code, prob)
+		}
+		return out
+	}
+	texts := func(s api.Search) []string {
+		var out []string
+		for _, tw := range s.Items {
+			out = append(out, tw.Raw)
+		}
+		return out
+	}
+
+	tagged := search("#twtxt")
+	if len(tagged.Items) != 3 || tagged.Total == nil || *tagged.Total != 3 {
+		t.Fatalf("#twtxt: %q, total %v; want the 3 twts tagged so", texts(tagged), tagged.Total)
+	}
+	for _, tw := range tagged.Items {
+		if !strings.Contains(strings.ToLower(tw.Raw), "#twtxt") {
+			t.Errorf("#twtxt found %q", tw.Raw)
+		}
+	}
+	if n := len(search("#TwTxT").Items); n != 3 {
+		t.Errorf("#TwTxT: %d twts, want 3", n)
+	}
+	if words := search("twtxt"); len(words.Items) <= 3 {
+		t.Errorf("the word twtxt: %q, want the tagged and the others too", texts(words))
+	}
+	if s := search("#twtxt from:lyse"); len(s.Items) != 1 || s.Match != "#twtxt from:lyse" || s.Dates != "" {
+		t.Errorf("#twtxt from:lyse: %q, match %q, dates %q", texts(s), s.Match, s.Dates)
+	}
+
+	for _, c := range []struct {
+		q      string
+		params []string
+		want   []string
+		dates  string
+	}{
+		{"7 Dec 2025", []string{"order=dmy"}, []string{"Late on the seventh"}, "on 7 December 2025"},
+		{"7 Dec 2025", []string{"tz=America/New_York"}, []string{"Early on the eighth", "Late on the seventh"}, "on December 7, 2025"},
+		{"12-07-2025", nil, []string{"Late on the seventh"}, "on December 7, 2025"},
+		{"12-07-2025", []string{"order=dmy"}, nil, "on 12 July 2025"},
+		{"7 Dec 2025", []string{"tz=Nowhere/Atlantis"}, []string{"Late on the seventh"}, "on December 7, 2025"},
+		{"#twtxt before 2026", nil, []string{"Late on the seventh"}, "before 2026"},
+		{"before 2025", nil, nil, "before 2025"},
+		{"since 2026 before 2025", nil, nil, "since 2026 and before 2025"},
+	} {
+		s := search(c.q, c.params...)
+		got := texts(s)
+		ok := len(got) == len(c.want) && s.Total != nil && *s.Total == len(got) && s.Dates == c.dates
+		for i := 0; ok && i < len(got); i++ {
+			ok = strings.HasPrefix(got[i], c.want[i])
+		}
+		if !ok {
+			t.Errorf("%q %v: %q (total %v), dates %q; want %q, %q", c.q, c.params, got, s.Total, s.Dates, c.want, c.dates)
+		}
+	}
+
+	// The count is what the reader sees.
+	var f api.Filter
+	if code, prob := ada.do("POST", "/api/me/filters", api.FilterRequest{Kind: "keyword", Value: "meetup", Action: "hide"}, &f); code != 201 {
+		t.Fatalf("filter: %d %v", code, prob)
+	}
+	if s := search("#twtxt"); len(s.Items) != 2 || s.Total == nil || *s.Total != 2 {
+		t.Errorf("#twtxt with the meetup hidden: %q, total %v; want 2", texts(s), s.Total)
+	}
+	if s := search("   "); len(s.Items) != 0 || s.Total != nil {
+		t.Errorf("an empty search: %+v", s)
+	}
+}
+
 // archiveHost serves a feed whose archives chain over three files, as
 // lyse's does: dated names, each "# prev" relative to the file before.
 func archiveHost(t *testing.T) (feedURL string, files map[string]string, twts map[string]string) {

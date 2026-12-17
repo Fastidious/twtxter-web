@@ -5,7 +5,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,8 +17,29 @@ import (
 	"sort"
 	"time"
 
-	_ "modernc.org/sqlite" // the "sqlite" driver, pure Go
+	"git.mills.io/fastidious/twtxter/search"
+	"modernc.org/sqlite" // the "sqlite" driver, pure Go
 )
+
+// twt_tags(text) is the #tags of a twt's text, as a JSON array of
+// search.Tag keys, for the tags table's triggers.
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("twt_tags", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		var text string
+		switch v := args[0].(type) {
+		case string:
+			text = v
+		case []byte:
+			text = string(v)
+		}
+		tags := search.TagsOf(text)
+		if tags == nil {
+			return "[]", nil
+		}
+		b, err := json.Marshal(tags)
+		return string(b), err
+	})
+}
 
 // Errors the store returns.
 var (

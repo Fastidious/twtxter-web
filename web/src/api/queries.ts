@@ -1,4 +1,5 @@
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { dateOrder, timeZone } from "@/lib/time";
 import { api } from "./client";
 import type {
   Card,
@@ -9,6 +10,7 @@ import type {
   FollowItem,
   Page,
   ReplyPrefill,
+  Search,
   Session,
   Suggestion,
   Thread,
@@ -89,8 +91,15 @@ export const followingQuery = () => queryOptions({ queryKey: ["following"], quer
 
 export const discoverQuery = () => queryOptions({ queryKey: ["discover"], queryFn: () => api<Suggestion[]>("/api/discover") });
 
+/** What a search finds: its dates are days here, read in this browser's order. */
 export const searchQuery = (q: string) =>
-  queryOptions({ queryKey: ["search", q], queryFn: () => api<Page<Twt>>(`/api/search${qs({ q })}`), enabled: !!q.trim() });
+  infiniteQueryOptions({
+    queryKey: ["search", q],
+    queryFn: ({ pageParam }) => api<Search>(`/api/search${qs({ q, before: pageParam, tz: timeZone(), order: dateOrder() })}`),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next,
+    enabled: !!q.trim(),
+  });
 
 export const nicksQuery = (q: string) =>
   queryOptions({ queryKey: ["nicks", q], queryFn: () => api<FeedRef[]>(`/api/nicks${qs({ q })}`), staleTime: 60_000 });

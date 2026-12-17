@@ -50,7 +50,25 @@ const queryClient = new QueryClient({
   },
 });
 
-const router = createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", scrollRestoration: true });
+// Search params are strings, as typed: the router's own reading takes
+// ?q=2024 for a number and true for a boolean, and writes "2024" as
+// ?q=%222024%22 to tell it from one.
+const parseSearch = (s: string): Record<string, string> => Object.fromEntries(new URLSearchParams(s));
+const stringifySearch = (o: Record<string, unknown>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null) p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+
+const router = createRouter({
+  routeTree,
+  context: { queryClient },
+  defaultPreload: "intent",
+  scrollRestoration: true,
+  parseSearch,
+  stringifySearch,
+});
 
 // The pod titles a twt's or a person's page for link previews, in place of
 // index.html's title. That title is the page's the app first settles on

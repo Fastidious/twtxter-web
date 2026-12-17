@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"text/tabwriter"
 	"time"
+	_ "time/tzdata" // searches' dates are days in the reader's time zone, whatever zones the server has
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/auth"

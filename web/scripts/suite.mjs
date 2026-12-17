@@ -132,6 +132,16 @@ await click(`document.querySelector('main article[data-hash] header a[href^="/f/
 check("an author opens their feed", await until(`/^\\/f\\/\\d+/.test(location.pathname) && !!document.querySelector("main article[data-hash]")`));
 await b.go("/search?q=twtxt", dark);
 check("search finds twts", (await articles()) >= 1, `${await articles()} found`);
+const words = await articles();
+await b.go(`/search?q=${encodeURIComponent("#twtxt")}`, dark);
+await until(`/match “#twtxt”/.test(document.querySelector("main")?.innerText ?? "")`);
+const tagged = await evaluate(
+  `[...document.querySelectorAll("main article[data-hash]")].map((a) => /#twtxt\\b/i.test(a.innerText))`,
+);
+check("a #tag finds only twts with it", tagged.length > 0 && tagged.length < words && tagged.every(Boolean), `${tagged.length} of ${words}`);
+const month = new Date(Date.now() - 86400_000).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+await b.go(`/search?q=${encodeURIComponent(month)}`, dark);
+check("a date narrows to when, and says so", await until(`/twts? in ${month}/.test(document.querySelector("main")?.innerText ?? "")`));
 
 // Reading depth: search across lines, a filter, a muted conversation, an
 // archive, a feed opened by its address.

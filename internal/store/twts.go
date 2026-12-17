@@ -92,11 +92,15 @@ type List struct {
 	// is the pod's open accounts and the conversations they take part in.
 	UserID int64
 	// View is timeline, mentions, pod, bookmarks, feed or search.
-	View     string
-	FeedID   int64  // feed
-	Text     string // search: words the text contains
-	From     string // search: the author's nick
-	HideBots bool
+	View   string
+	FeedID int64  // feed
+	Text   string // search: words the text contains
+	From   string // search: the author's nick
+	// Tags are the #tags (search.Tag keys) a twt must carry, Since and
+	// Until (Unix ms, 0 for open) when it was posted: search.
+	Tags         []string
+	Since, Until int64
+	HideBots     bool
 	// Archived lists a feed's archived twts instead of its current ones (feed).
 	Archived bool
 	Before   Cursor
@@ -159,6 +163,19 @@ func (l List) whereAs(t, f string) (string, []any) {
 			w = append(w, "lower({f}.nick) = lower(:from)")
 			args = append(args, sql.Named("from", l.From))
 		}
+		for i, tag := range l.Tags {
+			name := "tag" + strconv.Itoa(i)
+			w = append(w, "{t}.id IN (SELECT twt_id FROM tags WHERE tag = :"+name+")")
+			args = append(args, sql.Named(name, tag))
+		}
+		if l.Since != 0 {
+			w = append(w, "{t}.created >= :since")
+			args = append(args, sql.Named("since", l.Since))
+		}
+		if l.Until != 0 {
+			w = append(w, "{t}.created < :until")
+			args = append(args, sql.Named("until", l.Until))
+		}
 	}
 	return strings.NewReplacer("{t}", t, "{f}", f).Replace(strings.Join(w, " AND ")), args
 }
@@ -189,6 +206,33 @@ func (s *Store) Twts(ctx context.Context, l List) ([]Twt, string, error) {
 	out = out[:limit]
 	last := out[limit-1]
 	return out, Cursor{At: last.Created, Key: strconv.FormatInt(last.ID, 10)}.String(), nil
+}
+
+// Count is how many twts a list has, those keep says yes to: all with a
+// nil keep, which reads only their number.
+func (s *Store) Count(ctx context.Context, l List, keep func(Twt) bool) (int, error) {
+	where, args := l.where()
+	from := "twts t JOIN feeds f ON f.id = t.feed_id WHERE " + where
+	n := 0
+	if keep == nil {
+		err := s.r.QueryRowContext(ctx, "SELECT count(*) FROM "+from, args...).Scan(&n)
+		return n, err
+	}
+	rows, err := s.r.QueryContext(ctx, "SELECT t.feed_id, t.text FROM "+from, args...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t Twt
+		if err := rows.Scan(&t.FeedID, &t.Text); err != nil {
+			return 0, err
+		}
+		if keep(t) {
+			n++
+		}
+	}
+	return n, rows.Err()
 }
 
 // Conversation is a conversation's place in the grouped timeline.

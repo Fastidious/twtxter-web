@@ -17,6 +17,7 @@ import type {
   PostRequest,
   ReadRequest,
   ReplyPrefill,
+  Search,
   Settings,
   Suggestion,
   Thread,
@@ -26,6 +27,7 @@ import type {
 } from "@/api/types.gen";
 import { imageLine, MaxImagesPerTwt } from "@/lib/attach";
 import snapshotJson from "./data/snapshot.json";
+import { readSearch, tagsOf } from "./search";
 import { LS, snippetOf, toBlocks } from "./tokenize";
 import type { MockTwt, Snapshot } from "./types";
 
@@ -332,21 +334,27 @@ export class MockDB {
     return { items: slice, next };
   }
 
-  search(q: string): Page<Twt> {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return { items: [] };
-    const from = needle.match(/^from:(\S+)\s*(.*)$/);
-    // Every word, anywhere in the twt, as the pod's full-text search finds them.
-    const words = (from ? (from[2] ?? "") : needle).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  search(q: string, before?: string, dayFirst = true): Search {
+    const s = readSearch(q, dayFirst);
+    const base = { match: s.match || undefined, dates: s.dates || undefined };
+    if (!s.words.length && !s.tags.length && !s.from && !s.dates) return { items: [], ...base };
+    // Every word anywhere in the twt, from a word's start, as the pod's
+    // full-text search finds them; a #tag only as a tag.
     const text = (t: MockTwt) => t.raw.toLowerCase().split(/[^\p{L}\p{N}]+/u);
     const items = this.sorted((t) => {
-      if (from && t.feed.nick.toLowerCase() !== from[1]) return false;
-      if (!words.length) return !!from;
-      const ws = text(t);
-      return words.every((w) => ws.some((x) => x.startsWith(w)));
+      if (s.from && t.feed.nick.toLowerCase() !== s.from) return false;
+      if (s.since !== undefined && t.createdAt < s.since) return false;
+      if (s.until !== undefined && t.createdAt >= s.until) return false;
+      if (s.tags.length) {
+        const tags = tagsOf(t.raw);
+        if (!s.tags.every((g) => tags.has(g))) return false;
+      }
+      const ws = s.words.length ? text(t) : [];
+      return s.words.every((w) => ws.some((x) => x.startsWith(w)));
     });
+    const { slice, next } = this.paginate(items, (t) => [t.createdAt, t.hash], before, 50);
     const kids = this.kids();
-    return { items: items.slice(0, 50).map((t) => this.present(t, kids)) };
+    return { items: slice.map((t) => this.present(t, kids)), next, total: before ? undefined : items.length, ...base };
   }
 
   twt(hash: string): Twt | undefined {

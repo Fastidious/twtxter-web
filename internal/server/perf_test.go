@@ -50,6 +50,9 @@ func TestTimelinePerf(t *testing.T) {
 			if rng.IntN(20) == 0 {
 				text += " @<ada http://pod.test/~ada/twtxt.txt>"
 			}
+			if j%10 == 0 {
+				text += " #perf"
+			}
 			hash, ver := twtxt.Hash(fu, at, text)
 			nt := store.NewTwt{Hash: hash, Version: ver, Created: at, TsRaw: twtxt.FormatTimestamp(at), Text: text}
 			if s := twtxt.SubjectOf(text); s != nil {
@@ -144,6 +147,9 @@ func TestTimelinePerf(t *testing.T) {
 		{"thread", "/api/threads/" + first.Items[0].Root},
 		{"search, common word", "/api/search?q=words"},
 		{"search, rare phrase", "/api/search?q=" + url.QueryEscape(`"of feed 217"`)},
+		{"search, a tag", "/api/search?q=" + url.QueryEscape("#perf")},
+		{"search, a week", "/api/search?q=" + url.QueryEscape("since "+now.AddDate(0, 0, -7).Format("2 Jan 2006"))},
+		{"search, word and day", "/api/search?q=" + url.QueryEscape("words "+now.AddDate(0, 0, -3).Format("2006-01-02"))},
 	} {
 		if p95 := measure(ada, m.name, m.path, 100); p95 > 50*time.Millisecond {
 			t.Errorf("%s: p95 %s, want under 50ms", m.name, p95)

@@ -8,12 +8,13 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
+	"sync"
 	"time"
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
 	"git.mills.io/fastidious/twtxter-web/internal/view"
+	"git.mills.io/fastidious/twtxter/search"
 )
 
 // Those readable are for anyone too when the pod is open to readers
@@ -219,31 +220,75 @@ func (s *Server) grouped(w http.ResponseWriter, r *http.Request, list string) {
 	s.json(w, http.StatusOK, api.Page[api.Conversation]{Items: items, Next: next})
 }
 
-// search finds twts containing the words asked for; "from:nick" narrows
-// it to one author.
+// search finds twts by words, #tags, from:nick and dates, as twtxter's
+// search package reads them. The dates are days in the time zone tz
+// names (UTC without one), and order=dmy reads 03-04-2025 as 3 April, as
+// the client's locale writes dates. The first page counts all it finds.
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	v, err := s.who(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	c, ok := s.cursor(w, r)
 	if !ok {
 		return
 	}
-	l := store.List{UserID: v.UserID, View: "search", HideBots: v.HideBots, Limit: 50, Before: c}
-	if rest, ok := strings.CutPrefix(q, "from:"); ok {
-		l.From, l.Text, _ = strings.Cut(rest, " ")
-		l.Text = strings.TrimSpace(l.Text)
-	} else {
-		l.Text = q
+	in := r.URL.Query()
+	loc := time.UTC
+	if tz := in.Get("tz"); tz != "" {
+		if l, err := time.LoadLocation(tz); err == nil {
+			loc = l
+		}
 	}
-	if l.Text == "" && l.From == "" {
-		s.json(w, http.StatusOK, api.Page[api.Twt]{Items: []api.Twt{}})
+	q := search.Parse(in.Get("q"), search.Options{Loc: loc, DayFirst: in.Get("order") == "dmy", Now: s.now()})
+	out := api.Search{Items: []api.Twt{}, Match: q.Match, Dates: q.Dates}
+	if q.Empty() {
+		s.json(w, http.StatusOK, out)
 		return
 	}
-	s.page(w, r, v, l)
+	l := store.List{UserID: v.UserID, View: "search", HideBots: v.HideBots, Limit: 50, Before: c,
+		Text: q.Words, From: q.From, Tags: q.Tags}
+	if !q.Since.IsZero() {
+		l.Since = q.Since.UnixMilli()
+	}
+	if !q.Until.IsZero() {
+		// 0 would leave it open: one ending by 1970, or before it
+		// starts, finds nothing.
+		if l.Until = q.Until.UnixMilli(); l.Until <= l.Since {
+			l.Until = -1
+		}
+	}
+	// The count reads all the search finds: it runs beside the page, not
+	// after it.
+	var wg sync.WaitGroup
+	var countErr error
+	if c.Key == "" {
+		var keep func(store.Twt) bool
+		if len(v.Filters) > 0 {
+			keep = func(t store.Twt) bool { return !v.Hidden(t) }
+		}
+		wg.Go(func() {
+			var n int
+			n, countErr = s.st.Count(r.Context(), l, keep)
+			out.Total = &n
+		})
+	}
+	ts, next, err := s.listPage(r.Context(), v, l)
+	wg.Wait()
+	if err == nil {
+		err = countErr
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if out.Items, err = s.view.Twts(r.Context(), v, ts); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out.Next = next
+	s.json(w, http.StatusOK, out)
 }
 
 func (s *Server) countsFor(r *http.Request, userID int64, hideBots bool) (api.Counts, error) {

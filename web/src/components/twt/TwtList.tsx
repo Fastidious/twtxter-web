@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTwtState } from "@/api/actions";
 import { clearNew, useNewCount } from "@/api/events";
-import { conversationsQuery, feedTwtsQuery, type ListView, listQuery } from "@/api/queries";
+import { conversationsQuery, feedTwtsQuery, type ListView, listQuery, searchQuery } from "@/api/queries";
 import type { Conversation, Divider as DividerData, Page, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { useGap } from "@/lib/gap";
@@ -52,6 +52,13 @@ export function FeedTwtList({ id, archive, empty }: { id: number; archive?: bool
   const q = useInfiniteQuery(feedTwtsQuery(id, archive));
   const items: Item[] = useMemo(() => (q.data?.pages ?? []).flatMap((p) => p.items.map((t) => ({ key: t.hash, twt: t }))), [q.data]);
   return <ListBody listKey={`feed:${id}:${archive ? "archive" : "twts"}`} items={items} q={q} empty={empty} />;
+}
+
+/** What a search finds, newest first. */
+export function SearchTwtList({ q, empty }: { q: string; empty: ReactNode }) {
+  const s = useInfiniteQuery(searchQuery(q));
+  const items: Item[] = useMemo(() => (s.data?.pages ?? []).flatMap((p) => p.items.map((t) => ({ key: t.hash, twt: t }))), [s.data]);
+  return <ListBody listKey={`search:${q}`} items={items} q={s} empty={empty} />;
 }
 
 function ListBody({

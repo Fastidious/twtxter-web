@@ -1,30 +1,46 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Search as SearchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { searchQuery } from "@/api/queries";
+import type { Search } from "@/api/types.gen";
 import { Empty, MarkReadButton, PageHeader } from "@/components/layout/PageHeader";
-import { ListSkeleton } from "@/components/twt/TwtList";
-import { TwtRow } from "@/components/twt/TwtRow";
+import { SearchTwtList } from "@/components/twt/TwtList";
 import { Kbd } from "@/components/ui/primitives";
 
 export const Route = createFileRoute("/search")({
-  validateSearch: (s: Record<string, unknown>): { q?: string } => (typeof s.q === "string" && s.q ? { q: s.q } : {}),
+  validateSearch: (s: Record<string, unknown>): { q?: string } => ({ q: typeof s.q === "string" && s.q ? s.q : undefined }),
   component: SearchPage,
 });
+
+/** "1,204 twts in 2024 match “coffee”": what the search found, and how it read it. */
+function found(total: number, s: Search) {
+  const twts = `${total.toLocaleString()} ${total === 1 ? "twt" : "twts"}`;
+  const dates = s.dates ? ` ${s.dates}` : "";
+  return s.match ? `${twts}${dates} ${total === 1 ? "matches" : "match"} “${s.match}”` : `${twts}${dates}`;
+}
+
+/** "Nothing on 7 December 2025 matches “coffee”", "No twts before 1990". */
+function nothing(s: Search) {
+  const dates = s.dates ? ` ${s.dates}` : "";
+  return s.match ? `Nothing${dates} matches “${s.match}”` : `No twts${dates}`;
+}
+
+const Example = ({ children }: { children: string }) => <span className="font-mono whitespace-nowrap text-muted">{children}</span>;
 
 function SearchPage() {
   const { q = "" } = Route.useSearch();
   const navigate = useNavigate();
   const [draft, setDraft] = useState(q);
   useEffect(() => setDraft(q), [q]);
-  const results = useQuery(searchQuery(q));
-  const found = results.data?.items ?? [];
+  const results = useInfiniteQuery(searchQuery(q));
+  const first = results.data?.pages[0];
+  const loaded = results.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <>
       <PageHeader title="Search">
         {/* Only with results: before a search, "all" could mean everything. */}
-        {found.length > 0 && <MarkReadButton hashes={found.filter((t) => !t.state.read).map((t) => t.hash)} />}
+        {loaded.length > 0 && <MarkReadButton hashes={loaded.filter((t) => !t.state.read).map((t) => t.hash)} />}
       </PageHeader>
       <form
         onSubmit={(e) => {
@@ -40,13 +56,14 @@ function SearchPage() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && e.currentTarget.blur()}
-            placeholder="Words, #tags, or from:nick"
+            placeholder="Words, #tags, from:nick or dates"
             aria-label="Search twts"
             className="h-12 w-full rounded-[10px] border border-line-strong bg-surface pr-4 pl-11 text-lead text-fg outline-none placeholder:text-faint focus:border-accent/70"
           />
         </div>
         <p className="mt-2.5 text-small text-faint">
-          Searches every twt this pod has read. <span className="font-mono text-muted">from:lyse</span> narrows to one feed.
+          Searches every twt this pod has read. <Example>from:lyse</Example> narrows to one feed, and a date to when:{" "}
+          <Example>7 Dec 2025</Example>, <Example>Nov 2024</Example>, <Example>since 2024</Example>.
         </p>
       </form>
       {!q ? (
@@ -59,23 +76,19 @@ function SearchPage() {
             </span>
           </Empty>
         </div>
-      ) : results.isPending ? (
-        <ListSkeleton />
-      ) : found.length ? (
-        <>
-          <p className="px-(--gutter) pt-3 pb-1 text-small text-faint">
-            {found.length} {found.length === 1 ? "twt" : "twts"} match “{q}”
-          </p>
-          <div className="divide-y divide-line">
-            {found.map((t) => (
-              <TwtRow key={t.hash} twt={t} />
-            ))}
-          </div>
-        </>
       ) : (
-        <div className="px-6 py-16">
-          <Empty title={`Nothing matches “${q}”`}>Try fewer words, or check the nick after from:.</Empty>
-        </div>
+        <>
+          {first?.total ? <p className="px-(--gutter) pt-3 pb-1 text-small text-faint">{found(first.total, first)}</p> : null}
+          <SearchTwtList
+            q={q}
+            empty={
+              <Empty title={first ? nothing(first) : `Nothing matches “${q}”`}>
+                Try fewer words, or check the nick after from:.
+                {first?.dates && " To find a date as words, put it in quotes."}
+              </Empty>
+            }
+          />
+        </>
       )}
     </>
   );

@@ -144,6 +144,20 @@ type Divider struct {
 // DividerHashes is the most new twts a divider names.
 const DividerHashes = 1000
 
+// Search is a page of what a search finds, newest first. Next pages back
+// in time.
+type Search struct {
+	Items []Twt  `json:"items"`
+	Next  string `json:"next,omitempty"`
+	// Total counts all the search finds, on its first page.
+	Total *int `json:"total,omitempty"`
+	// Match is the search but for its dates, as typed: what the twts
+	// match. Dates is how its dates read ("on 7 December 2025", "since
+	// November 2024"), if it had any.
+	Match string `json:"match,omitempty"`
+	Dates string `json:"dates,omitempty"`
+}
+
 // Page is a page of a list. Next pages back in time, Prev forward.
 type Page[T any] struct {
 	Items   []T      `json:"items"`

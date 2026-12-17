@@ -35,9 +35,10 @@ people in.
   the same in every client.
 - **Reading:** a timeline of the feeds you follow, mentions, conversations,
   the Pod tab (everyone here), bookmarks, suggestions from your follows'
-  follows, full-text search, keyword and regex filters, muted feeds and
-  conversations, and a "new since you left" divider. Archives load on
-  demand.
+  follows, search (words, exact #tags, `from:nick`, and dates such as
+  `7 Dec 2025`, `Nov 2024` or `since 2024`), keyword and regex filters,
+  muted feeds and conversations, and a "new since you left" divider.
+  Archives load on demand.
 - **Feeds on the web, Gemini and Gopher.** Gemini certificates are trusted
   on first use; when one changes, its feeds pause until an admin reviews it.
 - **Writing:** Markdown (the yarn subset), emoji shortcodes, @-mention

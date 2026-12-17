@@ -32,6 +32,22 @@ export function agoParts(ms: number, now = Date.now()): { before: string; value:
   return { before: "on ", value: s, after: "" };
 }
 
+/**
+ * How this browser writes dates in numbers, as the app shows them: "dmy"
+ * if the day comes before the month (31/12/2000), else "mdy". A search
+ * reads 03-04-2025 by it.
+ */
+export function dateOrder(): "dmy" | "mdy" {
+  const parts = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(
+    new Date(2000, 11, 31),
+  );
+  const at = (t: string) => parts.findIndex((p) => p.type === t);
+  return at("day") < at("month") ? "dmy" : "mdy";
+}
+
+/** This browser's time zone, as an IANA name ("Europe/London"). */
+export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** The full local date and time, for tooltips and a conversation's first twt. */
 export function fullTime(ms: number): string {
   return new Date(ms).toLocaleString(undefined, {

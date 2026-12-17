@@ -765,6 +765,25 @@ export interface Divider {
  */
 export const DividerHashes = 1000;
 /**
+ * Search is a page of what a search finds, newest first. Next pages back
+ * in time.
+ */
+export interface Search {
+  items: Twt[];
+  next?: string;
+  /**
+   * Total counts all the search finds, on its first page.
+   */
+  total?: number /* int */;
+  /**
+   * Match is the search but for its dates, as typed: what the twts
+   * match. Dates is how its dates read ("on 7 December 2025", "since
+   * November 2024"), if it had any.
+   */
+  match?: string;
+  dates?: string;
+}
+/**
  * Page is a page of a list. Next pages back in time, Prev forward.
  */
 export interface Page<T extends any> {
