@@ -112,9 +112,15 @@ function Header({ feed: f }: { feed: Feed }) {
                 {following ? "Following" : "Follow"}
               </Button>
             )}
-            {f.followsYou && <span className="rounded-[6px] bg-surface-2 px-2 py-1 text-meta text-muted">Follows you</span>}
-            {f.muted && <span className="rounded-[6px] bg-surface-2 px-2 py-1 text-meta text-muted">Muted</span>}
-            {f.local && <span className="rounded-[6px] bg-accent-soft px-2 py-1 text-meta font-medium text-accent">On this pod</span>}
+            {f.followsYou && (
+              <span className="inline-flex h-8 items-center rounded-[6px] bg-surface-2 px-3 text-meta text-muted">Follows you</span>
+            )}
+            {f.muted && <span className="inline-flex h-8 items-center rounded-[6px] bg-surface-2 px-3 text-meta text-muted">Muted</span>}
+            {f.local && (
+              <span className="inline-flex h-8 items-center rounded-[6px] bg-accent-soft px-3 text-meta font-medium text-accent">
+                On this pod
+              </span>
+            )}
             <Menu>
               <MenuTrigger asChild>
                 <button
