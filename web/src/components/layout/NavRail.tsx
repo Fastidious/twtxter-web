@@ -10,6 +10,7 @@ import { useReader, useSignInNext } from "@/lib/reader";
 import { useToTop, useUI, useWide } from "@/lib/ui";
 import { Avatar } from "../twt/Avatar";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tip } from "../ui/primitives";
+import { NavCount } from "./NavCount";
 import { nav, readerNav } from "./nav";
 
 /** twtxter's mark: the name, and the terminal's block cursor in amber. */
@@ -84,18 +85,7 @@ export function NavRail() {
               {/* Below 1440px the rail shows icons only; the name stays for screen readers. */}
               <span className={cn("flex-1 text-[15.5px] max-[1439px]:sr-only", on && "font-semibold")}>{item.label}</span>
               {n > 0 && <span className="sr-only">, {item.loud ? `${n} unread` : `${n} new`}</span>}
-              {n > 0 && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "hidden font-mono text-meta tabular-nums min-[1440px]:block",
-                    // A circle for one digit, a pill for more.
-                    item.loud ? "h-5 min-w-5 rounded-full bg-mention px-1 text-center leading-5 font-medium text-on-accent" : "text-faint",
-                  )}
-                >
-                  {n > 999 ? "999+" : n}
-                </span>
-              )}
+              {n > 0 && <NavCount n={n} loud={item.loud} className="hidden min-[1440px]:flex" />}
               {on && <span aria-hidden className="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r-full bg-accent" />}
             </Link>
           </Tip>

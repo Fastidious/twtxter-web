@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { useReader, useSignInNext } from "@/lib/reader";
 import { useToTop } from "@/lib/ui";
 import { Avatar } from "../twt/Avatar";
+import { NavCount } from "./NavCount";
 import { nav, readerNav } from "./nav";
 
 /**
@@ -71,17 +72,7 @@ export function MobileMenu() {
                     n > 0 && (
                       <>
                         <span className="sr-only">, {item.loud ? `${n} unread` : `${n} new`}</span>
-                        <span
-                          aria-hidden
-                          className={cn(
-                            "font-mono text-meta tabular-nums",
-                            item.loud
-                              ? "h-5 min-w-5 rounded-full bg-mention px-1 text-center leading-5 font-medium text-on-accent"
-                              : "text-faint",
-                          )}
-                        >
-                          {n > 999 ? "999+" : n}
-                        </span>
+                        <NavCount n={n} loud={item.loud} />
                       </>
                     )
                   }
