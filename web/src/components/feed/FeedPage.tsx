@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Copy, Ellipsis, FileText, Link2, TriangleAlert, Volume2, VolumeX } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useFollow, useMute } from "@/api/actions";
 import { feedQuery, sessionQuery } from "@/api/queries";
 import type { Feed } from "@/api/types.gen";
@@ -172,17 +173,43 @@ function Header({ feed: f }: { feed: Feed }) {
       <dl className="mt-4 flex gap-6 text-small">
         <Stat n={f.twts} label="twts" />
         <Stat n={f.following} label="following" />
-        <Stat n={f.followers} label="followers" />
+        <Stat n={f.followers} label="followers" link={f.sub === "own" && !reader ? followersLink : undefined} />
       </dl>
     </section>
   );
 }
 
-function Stat({ n, label }: { n: number; label: string }) {
+/** Your own followers are a list, for you alone. */
+const followersLink = (children: ReactNode) => (
+  <Link
+    to="/following"
+    search={{ show: "followers" }}
+    className="tap flex items-baseline gap-1.5 decoration-1 underline-offset-[3px] hover:underline"
+  >
+    {children}
+  </Link>
+);
+
+function Stat({ n, label, link }: { n: number; label: string; link?: (children: ReactNode) => ReactNode }) {
+  const number = <span className="font-semibold text-fg tabular-nums">{n.toLocaleString()}</span>;
+  if (link) {
+    return (
+      <div>
+        <dt className="sr-only">{label}</dt>
+        <dd>
+          {link(
+            <>
+              {number} <span className="text-muted">{label}</span>
+            </>,
+          )}
+        </dd>
+      </div>
+    );
+  }
   return (
     <div className="flex items-baseline gap-1.5">
       <dt className="sr-only">{label}</dt>
-      <dd className="font-semibold text-fg tabular-nums">{n.toLocaleString()}</dd>
+      <dd>{number}</dd>
       <span className="text-muted" aria-hidden>
         {label}
       </span>

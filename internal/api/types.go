@@ -209,7 +209,8 @@ type Feed struct {
 	LastFetch int64  `json:"lastFetch,omitempty"`
 	// HasArchive is true when an older "# prev" archive can still be loaded.
 	HasArchive bool `json:"hasArchive"`
-	// FollowsYou is true when the feed follows the viewer.
+	// FollowsYou is true when the feed follows the viewer, unless it's of
+	// someone here who keeps their follows to themselves.
 	FollowsYou bool `json:"followsYou"`
 	// Cert is the certificate change waiting for review while Status is
 	// cert_changed.
@@ -263,6 +264,30 @@ type FollowItem struct {
 	// Attention is set when something needs the viewer's decision: a
 	// nick change, a redirect or a changed Gemini certificate.
 	Attention string `json:"attention,omitempty"`
+}
+
+// Followers is who follows the viewer, for them alone (GET
+// /api/followers): the new ones first, then the latest. POST
+// /api/followers/seen clears the new marks once they've been shown.
+type Followers struct {
+	Items []Follower `json:"items"`
+	// Private counts the people here who follow the viewer and keep their
+	// follows to themselves: they're in the feed's follower count, and not
+	// in Items.
+	Private int `json:"private"`
+}
+
+// Follower is someone who follows the viewer.
+type Follower struct {
+	Feed FeedRef `json:"feed"` // ID 0 when the pod doesn't have their feed
+	// Confirmed is true when their feed's "# follow" lines name the
+	// viewer's. Else only requests for the viewer's feed do, which anyone
+	// can make up: they aren't in the follower count.
+	Confirmed bool `json:"confirmed"`
+	// Since is when they were first seen following, in Unix milliseconds;
+	// left out for those who did before the pod kept track.
+	Since int64 `json:"since,omitempty"`
+	New   bool  `json:"new,omitempty"`
 }
 
 // Suggestion is a feed the viewer's follows follow.

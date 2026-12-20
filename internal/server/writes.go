@@ -341,6 +341,9 @@ func (s *Server) serveFeedFile(w http.ResponseWriter, r *http.Request) bool {
 		s.fail(w, r, err)
 		return true
 	}
+	if m[2] == "twtxt.txt" {
+		s.sawReader(r, u.ID)
+	}
 	s.serveFile(w, r, filepath.Join(s.sync.FeedDir(u.ID), m[2]))
 	return true
 }
@@ -415,6 +418,12 @@ func (s *Server) importFeed(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, http.StatusConflict, "import_running", "An import is already running", "")
 		return
 	}
+	// The feed comes with its readers: they're no news.
+	if err := s.st.QuietFollowers(r.Context(), u.ID, s.now().Add(store.FollowersQuiet)); err != nil {
+		s.importing.Delete(u.ID)
+		s.fail(w, r, err)
+		return
+	}
 	s.imports.Add(1)
 	go func() {
 		defer s.imports.Done()
@@ -430,6 +439,7 @@ func (s *Server) importFeed(w http.ResponseWriter, r *http.Request) {
 		}
 		s.view.Invalidate()
 		s.pushCounts(context.Background(), u.ID)
+		s.sweepFollowers(context.Background())
 	}()
 	s.json(w, http.StatusAccepted, api.ImportProgress{Stage: "fetching"})
 }

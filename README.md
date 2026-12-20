@@ -33,6 +33,8 @@ people in.
 - **Conversations as trees**, opened in place of the timeline, with a flat
   view a key away. Replies follow the twtxt convention, so they thread
   the same in every client.
+- **Followers:** who follows you, on this pod and elsewhere, with the new
+  ones marked.
 - **Reading:** a timeline of the feeds you follow, mentions, conversations,
   the Pod tab (everyone here), bookmarks, suggestions from your follows'
   follows, search (words, exact #tags, `from:nick`, and dates such as
@@ -214,6 +216,14 @@ twtxterd version               print the version
   the one person here who follows it, or, once several do, links to their
   list; each link works for a day. People who keep their follows private
   are never named.
+- **You see who follows you,** and no one else does. The pod reads the
+  `# follow` lines of the feeds it knows, and the User-Agent of whoever
+  fetches a feed here, where twtxt clients name their users. It looks at each
+  follower's feed before listing them, once a week after that, and keeps
+  their nick, address and dates. Anyone can make up a User-Agent, so those
+  whose feed doesn't list yours are marked unconfirmed and not counted. A
+  follower not heard of for a month is off the list, and forgotten after a
+  year.
 
 ## Development
 

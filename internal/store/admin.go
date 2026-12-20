@@ -142,6 +142,11 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) (Deleted, error) {
 			ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)`, usersSeqKey); err != nil {
 			return err
 		}
+		// Nor does it follow anyone any more: its nick, and so its address,
+		// may be someone else's next.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM followers WHERE norm IN (SELECT norm FROM feeds WHERE local_user_id = ?)", id); err != nil {
+			return err
+		}
 		// The rest goes with the account, by its foreign keys.
 		res, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id)
 		if err != nil {

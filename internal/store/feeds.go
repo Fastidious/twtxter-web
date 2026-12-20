@@ -275,6 +275,9 @@ const fanOut = `INSERT OR IGNORE INTO unread (user_id, twt_id)
 type Applied struct {
 	New  []Twt    // twts the pod hadn't seen, or held twts now released
 	Gone []string // the hashes of twts no longer in the feed
+	// Followed are the people here whose followers changed with the feed's
+	// "# follow" lines.
+	Followed []int64
 }
 
 // ApplyFeed stores a fetched feed: its metadata and follows, the twts the
@@ -299,6 +302,10 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound // merged into a copy of it while it was fetched
 		}
+		named, err := namedPeople(ctx, tx, feedID)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM feed_follows WHERE feed_id = ?", feedID); err != nil {
 			return err
 		}
@@ -307,6 +314,9 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 				feedID, truncate(fl.Nick, 64), fl.URL, fl.Norm); err != nil {
 				return err
 			}
+		}
+		if out.Followed, err = followLines(ctx, tx, feedID, named, f.At); err != nil {
+			return err
 		}
 
 		type have struct {

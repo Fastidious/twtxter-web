@@ -68,6 +68,7 @@ type Server struct {
 	peeking    sync.Map       // normalized feed URL: a peek is running
 	background sync.WaitGroup // peeks running
 	previews   *previews
+	followers  followers
 
 	started   time.Time
 	stopOnce  sync.Once
@@ -106,6 +107,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	s.webauthn = newWebAuthn(cfg.PublicURL, s.podName())
 	s.push.client = &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second}
 	s.push.sem = make(chan struct{}, 4)
+	s.followers.init(guard.Transport())
 	fetcher := guard.Fetcher(30*time.Second, 4<<20)
 	fetcher.Pins = store.Pins{S: st}
 	s.sync = pod.New(pod.Config{
@@ -165,6 +167,7 @@ func (s *Server) Prepare(ctx context.Context) error {
 // Run fetches feeds, and the previews of links in twts, until ctx ends.
 func (s *Server) Run(ctx context.Context) {
 	go s.runPreviews(ctx)
+	go s.runFollowers(ctx)
 	go s.sweepUploads(ctx)
 	go s.pruneImages(ctx)
 	s.sync.Run(ctx)

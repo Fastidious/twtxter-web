@@ -264,6 +264,9 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
         // A feed fetched or peeked at: what shows it is out of date.
         for (const k of [["feed", f.feed.id], ["card", f.feed.id], ["discover"], ["following"]]) qc.invalidateQueries({ queryKey: k });
       });
+      on<object>("followers", () => {
+        qc.invalidateQueries({ queryKey: ["followers"] });
+      });
       on<HoldState>("hold", (h) => {
         setHold(h);
         // None left: sent now, or the hold ended (in this tab or another).
@@ -272,7 +275,7 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
       on<ImportProgress>("import", (p) => {
         setImportProgress(p);
         if (p.stage === "done" || p.stage === "failed") {
-          for (const k of ["profile", "list", "following", "counts", "feed"]) qc.invalidateQueries({ queryKey: [k] });
+          for (const k of ["profile", "list", "following", "followers", "counts", "feed"]) qc.invalidateQueries({ queryKey: [k] });
         }
       });
       on<Mention>("mention", (t) => {

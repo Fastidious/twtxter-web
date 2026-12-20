@@ -34,6 +34,9 @@ type Notifier interface {
 	// HoldChanged reports a person's hold: how many twts wait, and until
 	// when (zero when none do).
 	HoldChanged(ctx context.Context, userID int64, pending int, until time.Time)
+	// FollowersChanged reports people here whom someone started or stopped
+	// following.
+	FollowersChanged(ctx context.Context, userIDs []int64)
 }
 
 // Config sets up a Pod.
@@ -195,6 +198,12 @@ func (p *Pod) fetch(ctx context.Context, f store.Feed) (int64, error) {
 	if ctx.Err() != nil {
 		return f.ID, ctx.Err()
 	}
+	return p.take(ctx, f, res)
+}
+
+// take stores what fetching a feed found, and returns the feed's id
+// afterwards, as fetch does.
+func (p *Pod) take(ctx context.Context, f store.Feed, res fetch.Result) (int64, error) {
 	now := p.now()
 	every := p.interval(f)
 	if res.Err != nil {
@@ -249,6 +258,9 @@ func (p *Pod) fetch(ctx context.Context, f store.Feed) (int64, error) {
 	}
 	if err != nil {
 		return f.ID, err
+	}
+	if len(applied.Followed) > 0 {
+		p.notify.FollowersChanged(ctx, applied.Followed)
 	}
 	kept, merged, err := p.mergeCopies(ctx, f.ID)
 	switch {

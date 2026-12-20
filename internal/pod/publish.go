@@ -244,6 +244,9 @@ func (p *Pod) takeIn(ctx context.Context, f store.Feed, body []byte, history boo
 		return err
 	}
 	p.notify.FeedChanged(updated)
+	if len(applied.Followed) > 0 {
+		p.notify.FollowersChanged(ctx, applied.Followed)
+	}
 	if len(applied.Gone) > 0 {
 		p.notify.TwtsGone(ctx, updated, applied.Gone)
 	}

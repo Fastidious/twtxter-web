@@ -13,6 +13,7 @@ const (
 	EventHold       = "hold"        // HoldState
 	EventFeedStatus = "feed.status" // FeedRef plus status, as FollowItem
 	EventSync       = "sync"        // SyncState
+	EventFollowers  = "followers"   // empty object: who follows the viewer changed
 	EventImport     = "import"      // ImportProgress
 	EventResync     = "resync"      // no payload: refetch everything
 	EventAccount    = "account"     // empty object: bookmarks or filters changed, for connected apps to sync

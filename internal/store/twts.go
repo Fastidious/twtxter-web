@@ -482,7 +482,8 @@ type FeedStats struct {
 }
 
 // StatsOf counts a feed's twts and the followers the pod knows of: feeds
-// whose "# follow" lines name it, and pod users who follow it.
+// whose "# follow" lines name it, and pod users who follow it. Those who
+// keep their follows to themselves count, but aren't said to follow you.
 func (s *Store) StatsOf(ctx context.Context, f Feed, userID int64) (FeedStats, error) {
 	var st FeedStats
 	err := s.r.QueryRowContext(ctx, `SELECT
@@ -492,7 +493,7 @@ func (s *Store) StatsOf(ctx context.Context, f Feed, userID int64) (FeedStats, e
 		EXISTS (SELECT 1 FROM feed_follows ff WHERE ff.feed_id = :id AND ff.norm IN (SELECT norm FROM feeds WHERE local_user_id = :u
 				UNION SELECT a.norm FROM feed_aliases a JOIN feeds own ON own.id = a.feed_id WHERE own.local_user_id = :u))
 			OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = (SELECT id FROM feeds WHERE local_user_id = :u)
-				AND s.user_id = :local AND s.kind = 'follow')`,
+				AND s.user_id = :local AND s.kind = 'follow' AND (SELECT follows_public FROM users WHERE id = :local))`,
 		sql.Named("id", f.ID), sql.Named("norm", f.Norm), sql.Named("u", userID), sql.Named("local", f.LocalUserID)).Scan(&st.Twts, &st.Followers, &st.FollowsYou)
 	return st, err
 }

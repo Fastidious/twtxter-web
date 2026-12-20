@@ -17,6 +17,7 @@ const routes = [
   "/discover",
   "/search?q=twtxt",
   "/following",
+  "/following?show=followers",
   "/t/44lyqxkzpfbf",
   "/t/y5jmkzfyn23a",
   "/f/4",

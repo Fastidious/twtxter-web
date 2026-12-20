@@ -282,6 +282,7 @@ export const EventCounts = "counts"; // Counts
 export const EventHold = "hold"; // HoldState
 export const EventFeedStatus = "feed.status"; // FeedRef plus status, as FollowItem
 export const EventSync = "sync"; // SyncState
+export const EventFollowers = "followers"; // empty object: who follows the viewer changed
 export const EventImport = "import"; // ImportProgress
 export const EventResync = "resync"; // no payload: refetch everything
 export const EventAccount = "account"; // empty object: bookmarks or filters changed, for connected apps to sync
@@ -852,7 +853,8 @@ export interface Feed extends FeedRef {
    */
   hasArchive: boolean;
   /**
-   * FollowsYou is true when the feed follows the viewer.
+   * FollowsYou is true when the feed follows the viewer, unless it's of
+   * someone here who keeps their follows to themselves.
    */
   followsYou: boolean;
   /**
@@ -923,6 +925,38 @@ export interface FollowItem {
    * nick change, a redirect or a changed Gemini certificate.
    */
   attention?: string;
+}
+/**
+ * Followers is who follows the viewer, for them alone (GET
+ * /api/followers): the new ones first, then the latest. POST
+ * /api/followers/seen clears the new marks once they've been shown.
+ */
+export interface Followers {
+  items: Follower[];
+  /**
+   * Private counts the people here who follow the viewer and keep their
+   * follows to themselves: they're in the feed's follower count, and not
+   * in Items.
+   */
+  private: number /* int */;
+}
+/**
+ * Follower is someone who follows the viewer.
+ */
+export interface Follower {
+  feed: FeedRef; // ID 0 when the pod doesn't have their feed
+  /**
+   * Confirmed is true when their feed's "# follow" lines name the
+   * viewer's. Else only requests for the viewer's feed do, which anyone
+   * can make up: they aren't in the follower count.
+   */
+  confirmed: boolean;
+  /**
+   * Since is when they were first seen following, in Unix milliseconds;
+   * left out for those who did before the pod kept track.
+   */
+  since?: number /* int64 */;
+  new?: boolean;
 }
 /**
  * Suggestion is a feed the viewer's follows follow.

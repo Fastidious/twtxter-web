@@ -8,6 +8,8 @@ import type {
   FeedRef,
   Filter,
   FilterRequest,
+  Follower,
+  Followers,
   FollowItem,
   FollowRequest,
   Inline,
@@ -699,6 +701,46 @@ export class MockDB {
         };
       })
       .sort((a, b) => (b.lastTwtAt ?? 0) - (a.lastTwtAt ?? 0));
+  }
+
+  private seenFollowers = false;
+
+  /**
+   * The feeds whose follow lines name ada's, the first of them new, two
+   * only requests named, and the people here who follow her privately.
+   * ?scenario=alone: no one does.
+   */
+  followers(): Followers {
+    if (new URLSearchParams(globalThis.location?.search ?? "").get("scenario") === "alone") return { items: [], private: 0 };
+    const day = 86_400_000;
+    const unknown = (nick: string, host: string, colorSeed: number): FeedRef => ({
+      id: 0,
+      url: `https://${host}/twtxt.txt`,
+      nick,
+      handle: host,
+      ambiguous: false,
+      avatar: "",
+      colorSeed,
+      local: false,
+    });
+    const named = [...this.feeds.values()].filter((f) => (this.snap.feedFollows[String(f.id)] ?? []).includes(this.me.id));
+    const confirmed: Follower[] = named.map((f, i) => ({
+      feed: this.ref(f),
+      confirmed: true,
+      since: i < 3 ? Date.now() - (i * 9 + 0.1) * day : undefined,
+      new: i === 0 && !this.seenFollowers,
+    }));
+    const items: Follower[] = [
+      ...confirmed.slice(0, 1),
+      { feed: unknown("wren", "wren.example", 2_418_113), confirmed: false, since: Date.now() - 0.2 * day, new: !this.seenFollowers },
+      ...confirmed.slice(1),
+      { feed: unknown("someone-with-a-long-nick", "a-rather-long-hostname.pods.example", 90_210_777), confirmed: false },
+    ];
+    return { items, private: Math.max(0, this.me.followers - named.length) };
+  }
+
+  followersSeen() {
+    this.seenFollowers = true;
   }
 
   discover(): Suggestion[] {

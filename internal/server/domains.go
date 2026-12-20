@@ -295,6 +295,11 @@ func (s *Server) verifyDomain(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.VerifiedAt = s.now().UnixMilli()
+		// A feed that was there before has its readers: they're no news.
+		if err := s.st.QuietFollowers(ctx, d.UserID, s.now().Add(store.FollowersQuiet)); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if err := s.reconcileDomains(ctx, d.UserID); errors.Is(err, store.ErrAliasTaken) {
 		s.problem(w, http.StatusConflict, "domain_taken", "Another feed here has that address", "")
@@ -610,6 +615,7 @@ func (s *Server) withDomains(next http.Handler) http.Handler {
 		dir := s.sync.FeedDir(u.ID)
 		switch {
 		case p == d.FeedPath:
+			s.sawReader(r, u.ID)
 			s.serveFile(w, r, dir+"/twtxt.txt")
 		case path.Dir(p) == path.Dir(d.FeedPath) && siblingFile.MatchString(path.Base(p)):
 			s.serveFile(w, r, dir+"/"+path.Base(p))
@@ -646,6 +652,9 @@ func (s *Server) servePodDomain(w http.ResponseWriter, r *http.Request, host str
 	case !uses:
 		http.NotFound(w, r)
 	default:
+		if m[2] == "twtxt.txt" {
+			s.sawReader(r, u.ID)
+		}
 		s.serveFile(w, r, filepath.Join(s.sync.FeedDir(u.ID), m[2]))
 	}
 }

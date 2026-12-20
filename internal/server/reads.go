@@ -35,6 +35,8 @@ func (s *Server) reads(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/feeds/{id}/twts", s.forApps(s.readable(s.feedTwts)))
 	mux.HandleFunc("GET /api/feeds/{id}/card", s.readable(s.card))
 	mux.HandleFunc("GET /api/following", s.forApps(s.authed(s.following)))
+	mux.HandleFunc("GET /api/followers", s.authed(s.listFollowers))
+	mux.HandleFunc("POST /api/followers/seen", s.authed(s.followersSeen))
 	mux.HandleFunc("GET /api/discover", s.forApps(s.authed(s.discover)))
 	mux.HandleFunc("GET /api/nicks", s.authed(s.nicks))
 	mux.HandleFunc("GET /api/events", s.forApps(s.authed(s.events)))

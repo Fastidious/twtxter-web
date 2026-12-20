@@ -145,6 +145,9 @@ func (s *Store) AddAlias(ctx context.Context, feedID int64, url, norm string) er
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrAliasTaken
 		}
+		if err := moveFollower(ctx, tx, norm, feedID); err != nil {
+			return err
+		}
 		return moveMentions(ctx, tx, norm, canon)
 	})
 }
@@ -168,8 +171,16 @@ func mergeCopy(ctx context.Context, tx *sql.Tx, feedID int64, norm string) error
 
 // merge folds feed from into feed into, then deletes it: its followers
 // and mutes, its twts with their read marks and bookmarks (a twt both
-// hold stays into's, and takes the marks), and its other addresses.
+// hold stays into's, and takes the marks), its other addresses, and whom
+// it's known to follow.
 func merge(ctx context.Context, tx *sql.Tx, into, from int64) error {
+	var norm string
+	if err := tx.QueryRowContext(ctx, "SELECT norm FROM feeds WHERE id = ?", from).Scan(&norm); err != nil {
+		return err
+	}
+	if err := moveFollower(ctx, tx, norm, into); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		"UPDATE OR IGNORE subscriptions SET feed_id = :into WHERE feed_id = :from",
 		"UPDATE OR IGNORE mutes SET feed_id = :into WHERE feed_id = :from",
@@ -239,6 +250,9 @@ func (s *Store) SetFeedURL(ctx context.Context, feedID int64, url, norm string) 
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO feed_aliases (norm, url, feed_id) VALUES (?, ?, ?)", oldNorm, oldURL, feedID); err != nil {
+			return err
+		}
+		if err := moveFollower(ctx, tx, oldNorm, feedID); err != nil {
 			return err
 		}
 		return moveMentions(ctx, tx, oldNorm, norm)

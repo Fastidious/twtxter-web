@@ -182,6 +182,15 @@ export const handlers = [
     await wait();
     return HttpResponse.json(db.following());
   }),
+  http.get("/api/followers", async () => {
+    await wait();
+    return HttpResponse.json(db.followers());
+  }),
+  http.post("/api/followers/seen", async () => {
+    await wait();
+    db.followersSeen();
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.get("/api/discover", async () => {
     await wait();
     return HttpResponse.json(db.discover());

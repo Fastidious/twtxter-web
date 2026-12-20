@@ -7,6 +7,7 @@ import type {
   Counts,
   Feed,
   FeedRef,
+  Followers,
   FollowItem,
   Page,
   ReplyPrefill,
@@ -88,6 +89,9 @@ export const cardQuery = (id: number) =>
   queryOptions({ queryKey: ["card", id], queryFn: () => api<Card>(`/api/feeds/${id}/card`), staleTime: 120_000 });
 
 export const followingQuery = () => queryOptions({ queryKey: ["following"], queryFn: () => api<FollowItem[]>("/api/following") });
+
+/** Who follows the viewer, for them alone. */
+export const followersQuery = () => queryOptions({ queryKey: ["followers"], queryFn: () => api<Followers>("/api/followers") });
 
 export const discoverQuery = () => queryOptions({ queryKey: ["discover"], queryFn: () => api<Suggestion[]>("/api/discover") });
 
