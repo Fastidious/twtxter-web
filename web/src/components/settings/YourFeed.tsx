@@ -46,6 +46,7 @@ export function YourFeedSettings() {
       {p && <AvatarField profile={p} />}
       {p && <ProfileForm profile={p} />}
       {p && <FollowsPublic profile={p} />}
+      {p && <StampClient profile={p} />}
       <Domains />
       {p && <Import canImport={p.canImport} />}
     </>
@@ -246,6 +247,21 @@ function FollowsPublic({ profile }: { profile: Profile }) {
   return (
     <Field label="Share whom you follow" hint="Lists them in your feed, and tells the feeds you follow that you're reading.">
       <Switch checked={on} onChange={(v) => m.mutate(v)} label="Share whom you follow" />
+    </Field>
+  );
+}
+
+function StampClient({ profile }: { profile: Profile }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: (on: boolean) => putProfile({ ...profile, stampClient: on }),
+    onSuccess: (p) => qc.setQueryData(["profile"], p),
+    onError: () => toast.error("Couldn't change it. Try again."),
+  });
+  const on = (m.isPending ? m.variables : profile.stampClient) ?? true;
+  return (
+    <Field label="Name the client in your feed" hint="Adds a # client line with this pod's software and its version.">
+      <Switch checked={on} onChange={(v) => m.mutate(v)} label="Name the client in your feed" />
     </Field>
   );
 }

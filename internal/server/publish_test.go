@@ -330,6 +330,53 @@ func TestPublish(t *testing.T) {
 	}
 }
 
+// A feed names the pod's software in "# client" unless its owner turns that
+// off, and a client that doesn't know the setting leaves it alone.
+func TestClientLineIsOptional(t *testing.T) {
+	p, _, _, people := syncPod(t)
+	bob := people["bob"]
+	on, off := true, false
+	put := func(body any, want bool) string {
+		t.Helper()
+		for _, method := range []string{"PUT", "GET"} {
+			var prof api.Profile
+			if method == "GET" {
+				body = nil
+			}
+			if code, prob := bob.do(method, "/api/me/profile", body, &prof); code != 200 {
+				t.Fatalf("%s: %d %v", method, code, prob)
+			}
+			if prof.StampClient == nil || *prof.StampClient != want {
+				t.Fatalf("%s answers %+v, want stampClient %v", method, prof, want)
+			}
+		}
+		_, feed := p.served("bob")
+		lines := 0
+		if want {
+			lines = 1
+		}
+		if n := strings.Count(feed, "# client = twtxterd/"); n != lines || strings.Count(feed, "# client") != lines {
+			t.Errorf("%d client lines, want %d:\n%s", n, lines, feed)
+		}
+		return feed
+	}
+	// What a client from before the setting sends.
+	older := func(description string) map[string]any {
+		return map[string]any{"description": description, "links": []any{}, "followsPublic": true}
+	}
+	put(older("one"), true)
+	put(api.Profile{Description: "two", Links: []api.Link{}, FollowsPublic: true, StampClient: &off}, false)
+	if feed := put(older("three"), false); !strings.Contains(feed, "# description = three") {
+		t.Errorf("the profile wasn't saved:\n%s", feed)
+	}
+	// Nor does anything else written to the feed bring it back.
+	bob.follow("http://pod.test/~ada/twtxt.txt")
+	if _, feed := p.served("bob"); !strings.Contains(feed, "# follow = ada ") || strings.Contains(feed, "# client") {
+		t.Errorf("after a follow:\n%s", feed)
+	}
+	put(api.Profile{Description: "four", Links: []api.Link{}, FollowsPublic: true, StampClient: &on}, true)
+}
+
 // A reply mid-conversation quotes what it answers: after ", re:" when it
 // names that twt's author, on the next line alone when the twt is one's own.
 // An edit lays the body out the same way, whether it keeps the quote or not,

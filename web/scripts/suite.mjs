@@ -307,6 +307,17 @@ check(
 await fillArea("#profile-description", `Described by the suite ${stamp}`);
 await click(`[...document.querySelectorAll("main button")].find((x) => x.textContent.trim() === "Save profile")`);
 check("the profile saves", await until(toastSays("/Profile saved/")));
+// The feed's "# client" line, turned off and on again.
+const clientSwitch = `document.querySelector('main button[aria-label="Name the client in your feed"]')`;
+const clientIs = (on) =>
+  until(
+    `fetch("/api/me/profile").then((r) => r.json()).then((p) => p.stampClient === ${on} && ${clientSwitch}?.getAttribute("aria-checked") === "${on}")`,
+  );
+const named = await clientIs(true);
+await click(clientSwitch);
+const unnamed = await clientIs(false);
+await click(clientSwitch);
+check("naming the client in the feed turns off and on", named && unnamed && (await clientIs(true)));
 await click(`[...document.querySelectorAll("main button")].find((x) => x.textContent.trim() === "Add domain")`);
 await until(`!!document.querySelector('[role=dialog] input[placeholder="feed.example.com"]')`);
 await fill('[role=dialog] input[placeholder="feed.example.com"]', `${stamp}.example.org`);

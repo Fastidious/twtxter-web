@@ -220,7 +220,7 @@ func (s *Server) profile(ctx context.Context, u store.User) (api.Profile, error)
 	if err != nil {
 		return api.Profile{}, err
 	}
-	out := api.Profile{Description: f.Description, Links: []api.Link{}, FollowsPublic: u.FollowsPublic, URL: f.HashURL}
+	out := api.Profile{Description: f.Description, Links: []api.Link{}, FollowsPublic: u.FollowsPublic, StampClient: &u.StampClient, URL: f.HashURL}
 	for _, l := range f.Links {
 		out.Links = append(out.Links, api.Link{Title: l.Title, URL: l.URL})
 	}
@@ -243,7 +243,7 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, http.StatusUnprocessableEntity, "too_long", "Too much to say", "A description up to 500 characters, and up to 12 links.")
 		return
 	}
-	pr := pod.Profile{Description: req.Description}
+	pr := pod.Profile{Description: req.Description, StampClient: req.StampClient}
 	for _, l := range req.Links {
 		u := strings.TrimSpace(l.URL)
 		if u == "" {
@@ -266,13 +266,13 @@ func (s *Server) putProfile(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		fresh, err := s.st.UserByID(ctx, u.ID)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		*u = fresh
 	}
+	fresh, err := s.st.UserByID(ctx, u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	*u = fresh
 	s.getProfile(w, r)
 }
 

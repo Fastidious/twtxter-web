@@ -1348,6 +1348,12 @@ export interface Profile {
    */
   followsPublic: boolean;
   /**
+   * StampClient names the pod's software and its version in their feed,
+   * in a "# client" line. A PUT without it, from a client that doesn't
+   * know it, leaves it as it is.
+   */
+  stampClient?: boolean;
+  /**
    * CanImport: the feed is still empty, so an existing feed can be
    * imported into it. Read-only.
    */

@@ -590,6 +590,10 @@ type Profile struct {
 	// FollowsPublic writes "# follow" lines for whom they follow, and
 	// names them to the feeds they follow when the pod fetches.
 	FollowsPublic bool `json:"followsPublic"`
+	// StampClient names the pod's software and its version in their feed,
+	// in a "# client" line. A PUT without it, from a client that doesn't
+	// know it, leaves it as it is.
+	StampClient *bool `json:"stampClient,omitempty"`
 	// CanImport: the feed is still empty, so an existing feed can be
 	// imported into it. Read-only.
 	CanImport bool `json:"canImport"`

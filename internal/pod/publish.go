@@ -190,11 +190,16 @@ func (p *Pod) mutateLocked(ctx context.Context, userID int64, fn func(o owner, f
 // errUnchanged: a change that changed nothing, so there's nothing to write.
 var errUnchanged = errors.New("unchanged")
 
-// write saves a feed file, stamped with the client that wrote it, takes it
-// in and, if hook, runs the publish hook.
+// write saves a feed file, stamped with the client that wrote it unless
+// its owner would rather not, takes it in and, if hook, runs the publish
+// hook.
 func (p *Pod) write(ctx context.Context, o owner, ff *twtxt.FeedFile, ch Change, hook bool) error {
 	setFollowing(ff, o.user.FollowsPublic)
-	ff.SetField("client", ClientName+"/"+p.cfg.Version)
+	if o.user.StampClient {
+		ff.SetField("client", ClientName+"/"+p.cfg.Version)
+	} else {
+		ff.RemoveFields("client", func(string) bool { return true })
+	}
 	b := ff.Bytes()
 	if err := save(p.FeedPath(o.user.ID), b); err != nil {
 		return err
@@ -612,10 +617,17 @@ func (p *Pod) SetFollowsPublic(ctx context.Context, userID int64, public bool) e
 type Profile struct {
 	Description string
 	Links       []twtxt.Link
+	StampClient *bool // nil leaves it as it is
 }
 
-// SetProfile writes a feed's description and links.
+// SetProfile writes a feed's description and links, and its "# client" line
+// or none.
 func (p *Pod) SetProfile(ctx context.Context, userID int64, pr Profile) error {
+	if pr.StampClient != nil {
+		if err := p.st.SetStampClient(ctx, userID, *pr.StampClient); err != nil {
+			return err
+		}
+	}
 	_, err := p.mutate(ctx, userID, func(o owner, ff *twtxt.FeedFile, _ string) (Change, error) {
 		if d := twtxt.SanitizeText(pr.Description); d != "" {
 			ff.SetField("description", d)

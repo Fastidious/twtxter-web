@@ -22,7 +22,8 @@ people in.
 - **Your feed stays a plain file.** The pod serves it at
   `/~nick/twtxt.txt` and edits it line by line, the way twtxter edits its
   own, so whatever it doesn't change stays as it was. Follows are public
-  `# follow` lines unless you choose otherwise.
+  `# follow` lines, and a `# client` line names the pod's software, unless
+  you choose otherwise in Settings.
 - **Your own domain.** Add one in Settings, prove it's yours with a DNS TXT
   record, and it serves your feed. It can even be your feed's main
   address. An admin can also add pod domains that anyone on the pod may

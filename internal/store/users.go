@@ -21,9 +21,11 @@ type User struct {
 	// FollowsPublic: others may know whom they follow, from their feed's
 	// "# follow" lines and the pod's User-Agent.
 	FollowsPublic bool
+	// StampClient: their feed names the pod's software, in "# client".
+	StampClient bool
 }
 
-const userCols = "id, nick, password_hash, is_admin, COALESCE(invited_by, 0), invite_quota, created_at, disabled_at IS NOT NULL, follows_public"
+const userCols = "id, nick, password_hash, is_admin, COALESCE(invited_by, 0), invite_quota, created_at, disabled_at IS NOT NULL, follows_public, stamp_client"
 
 type scanner interface{ Scan(...any) error }
 
@@ -31,7 +33,7 @@ type scanner interface{ Scan(...any) error }
 func scanUser(row scanner, before ...any) (User, error) {
 	var u User
 	var created int64
-	err := row.Scan(append(before, &u.ID, &u.Nick, &u.PasswordHash, &u.IsAdmin, &u.InvitedBy, &u.InviteQuota, &created, &u.Disabled, &u.FollowsPublic)...)
+	err := row.Scan(append(before, &u.ID, &u.Nick, &u.PasswordHash, &u.IsAdmin, &u.InvitedBy, &u.InviteQuota, &created, &u.Disabled, &u.FollowsPublic, &u.StampClient)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -94,6 +96,11 @@ func (s *Store) SetAdmin(ctx context.Context, id int64, admin bool) error {
 // feeds they follow, through the pod's User-Agent and whoFollows.
 func (s *Store) SetFollowsPublic(ctx context.Context, id int64, public bool) error {
 	return s.exec1(ctx, "UPDATE users SET follows_public = ? WHERE id = ?", public, id)
+}
+
+// SetStampClient says whether a user's feed names the pod's software.
+func (s *Store) SetStampClient(ctx context.Context, id int64, on bool) error {
+	return s.exec1(ctx, "UPDATE users SET stamp_client = ? WHERE id = ?", on, id)
 }
 
 func (s *Store) SetInviteQuota(ctx context.Context, id int64, n int) error {

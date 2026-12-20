@@ -19,12 +19,14 @@ const problem = (status: number, code: string, title: string, fields?: Record<st
 
 const newFeed = new URLSearchParams(location.search).get("scenario") === "newfeed";
 let imported = false;
+let stampClient = true;
 
 const profile = (): Profile => ({
   url: db.me.url,
   description: db.me.description ?? "",
   links: db.me.links ?? [],
   followsPublic: true,
+  stampClient,
   canImport: newFeed && !imported,
   avatar: db.me.avatar || undefined,
 });
@@ -76,6 +78,7 @@ export const feedHandlers = [
     db.me.description = p.description.trim() || undefined;
     db.me.links = p.links.filter((l) => l.url.trim());
     followsPublic = p.followsPublic;
+    stampClient = p.stampClient ?? stampClient;
     return HttpResponse.json({ ...profile(), followsPublic });
   }),
 
