@@ -38,7 +38,10 @@ const (
 	rejectFor = 24 * time.Hour
 	// recheckEvery is how often the pod looks again at the followers whose
 	// feeds no one here follows.
-	recheckEvery = 7 * 24 * time.Hour
+	recheckEvery = 24 * time.Hour
+	// silentAfter is how long after requests last named one of them it
+	// looks sooner: their client may have stopped because they unfollowed.
+	silentAfter = 3 * time.Hour
 	// recheckBatch is how many of them, at most, an hour.
 	recheckBatch = 64
 
@@ -238,9 +241,10 @@ func (s *Server) sweepFollowers(ctx context.Context) {
 	s.FollowersChanged(ctx, changed)
 }
 
-// recheckFollowers queues a look at the followers last looked at long ago.
+// recheckFollowers queues a look at the followers last looked at long ago,
+// and at those whose clients went silent.
 func (s *Server) recheckFollowers(ctx context.Context) {
-	due, err := s.st.FollowersToCheck(ctx, s.now().Add(-recheckEvery), recheckBatch)
+	due, err := s.st.FollowersToCheck(ctx, s.now(), recheckEvery, silentAfter, recheckBatch)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.log.Warn("followers", "err", err)

@@ -166,14 +166,19 @@ type FollowerToCheck struct {
 	Norm, URL, Nick string
 }
 
-// FollowersToCheck lists followers whose feeds were last looked at before
-// a time, longest ago first: the feeds no one here follows, which the pod
-// doesn't fetch otherwise.
-func (s *Store) FollowersToCheck(ctx context.Context, before time.Time, limit int) ([]FollowerToCheck, error) {
+// FollowersToCheck lists followers to look at again, the longest ago
+// first, of those whose feeds no one here follows, which the pod doesn't
+// fetch otherwise: the ones not looked at for every, and, once, the ones
+// requests named until silent ago whose feed the pod has. The line that
+// feed had may be gone; those only requests name have none to lose.
+func (s *Store) FollowersToCheck(ctx context.Context, now time.Time, every, silent time.Duration, limit int) ([]FollowerToCheck, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT x.user_id, x.norm, x.url, x.nick FROM followers x LEFT JOIN feeds f ON f.norm = x.norm
-		WHERE x.left_at = 0 AND x.checked_at < ? AND f.local_user_id IS NULL
+		WHERE x.left_at = 0 AND f.local_user_id IS NULL
+		AND (x.checked_at < :now - :every
+			OR f.id IS NOT NULL AND x.last_seen > 0 AND x.last_seen <= :now - :silent AND x.checked_at < x.last_seen + :silent)
 		AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.kind = 'follow')
-		ORDER BY x.checked_at LIMIT ?`, ms(before), limit)
+		ORDER BY x.checked_at LIMIT :limit`, sql.Named("now", ms(now)), sql.Named("every", every.Milliseconds()),
+		sql.Named("silent", silent.Milliseconds()), sql.Named("limit", limit))
 	if err != nil {
 		return nil, err
 	}

@@ -219,11 +219,12 @@ twtxterd version               print the version
 - **You see who follows you,** and no one else does. The pod reads the
   `# follow` lines of the feeds it knows, and the User-Agent of whoever
   fetches a feed here, where twtxt clients name their users. It looks at each
-  follower's feed before listing them, once a week after that, and keeps
-  their nick, address and dates. Anyone can make up a User-Agent, so those
-  whose feed doesn't list yours are marked unconfirmed and not counted. A
-  follower not heard of for a month is off the list, and forgotten after a
-  year.
+  follower's feed before listing them, once a day after that, and a few
+  hours after their client stops asking for yours, as it does when they
+  unfollow. It keeps their nick, address and dates. Anyone can make up a
+  User-Agent, so those whose feed doesn't list yours are marked unconfirmed
+  and not counted. A follower not heard of for a month is off the list, and
+  forgotten after a year.
 
 ## Development
 

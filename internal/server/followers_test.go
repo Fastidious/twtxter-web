@@ -372,7 +372,7 @@ func TestFollowersOnThePod(t *testing.T) {
 	dan.wantFollowers("found later", "cat?! amy zed?")
 }
 
-// The pod looks again, once a week, at the followers whose feeds no one
+// The pod looks again, once a day, at the followers whose feeds no one
 // here follows: that's how it learns they stopped, or started saying so.
 func TestFollowersRecheck(t *testing.T) {
 	p, _, clk, people := syncPod(t)
@@ -380,7 +380,7 @@ func TestFollowersRecheck(t *testing.T) {
 	ctx := context.Background()
 	h := newReaderHost(t)
 	week := func() {
-		clk.add(recheckEvery + time.Hour)
+		clk.add(7*24*time.Hour + time.Hour)
 		p.s.sweepFollowers(ctx)
 		p.s.recheckFollowers(ctx)
 		p.looks()
@@ -537,6 +537,52 @@ func TestFollowersAtAnotherAddress(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Nothing says that someone unfollowed, but their client no longer asks
+// for the feed: the pod looks at theirs a few hours later, once, and not
+// when only requests named them, since it has nothing to find there.
+func TestFollowersGoneSilent(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada, ctx := people["ada"], context.Background()
+	h := newReaderHost(t)
+	readers := []string{one(h.feed("amy", adaFeed), "amy"), one(h.feed("bea", adaFeed), "bea"), one(h.feed("zed"), "zed")}
+	hours := func(n int, readers ...string) {
+		for range n {
+			clk.add(time.Hour)
+			for _, ua := range readers {
+				p.read("/~ada/twtxt.txt", ua)
+			}
+			p.s.recheckFollowers(ctx)
+			p.looks()
+		}
+	}
+	looked := func(what string, amy, bea, zed int) {
+		t.Helper()
+		if a, b, z := h.count("/amy.txt"), h.count("/bea.txt"), h.count("/zed.txt"); a != amy || b != bea || z != zed {
+			t.Errorf("%s: looked at amy %d, bea %d and zed %d times, want %d, %d and %d", what, a, b, z, amy, bea, zed)
+		}
+	}
+	for _, ua := range readers {
+		p.read("/~ada/twtxt.txt", ua)
+	}
+	ada.do("POST", "/api/followers/seen", nil, nil)
+	hours(5, readers...)
+	ada.wantFollowers("while they read", "amy bea zed?")
+	looked("while they read", 1, 1, 1)
+
+	h.feed("amy") // unfollows
+	hours(2)
+	ada.wantFollowers("two hours later", "amy bea zed?")
+	looked("two hours later", 1, 1, 1)
+	hours(1)
+	ada.wantFollowers("three hours later", "bea zed?")
+	looked("three hours later", 2, 2, 1)
+	hours(5)
+	looked("still silent", 2, 2, 1)
+	hours(21)
+	looked("a day later", 2, 3, 2)
+	ada.wantFollowers("a day later", "bea zed?")
 }
 
 // A follower known by an address that now redirects to a feed the pod has
