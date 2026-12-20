@@ -416,7 +416,10 @@ func (p *Pod) UserAgent(ctx context.Context, f store.Feed) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	client := ClientName + "/" + p.cfg.Version
+	// Without the commit: some readers, twtxter's among them, take only
+	// "name/version" before the follower.
+	version, _, _ := strings.Cut(p.cfg.Version, " ")
+	client := ClientName + "/" + version
 	switch len(followers) {
 	case 0:
 		return client, nil

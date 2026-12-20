@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -112,6 +113,30 @@ func (f *followers) tidy(now time.Time) {
 	}
 }
 
+// reader is who a User-Agent says reads a feed: one person, by their
+// feed's address and nick, or the people on a list.
+type reader struct{ url, nick, list string }
+
+var (
+	uaOne  = regexp.MustCompile(`^\S.*\s\(\+(\S+?);\s*@(\S+?)\)`)
+	uaList = regexp.MustCompile(`^\S.*\s\(~(\S+?)(?:;\s*contact=\S+?)?\)`)
+)
+
+// readerOf finds the reader in a User-Agent of either form in
+// https://twtxt.dev/exts/multiuser-user-agent.html. The client names
+// itself first, and not always as "name/version" alone, which is all
+// twtxt.ParseUserAgent takes: yarnd adds when and with which Go it was
+// built, and twtxterd its commit in parentheses.
+func readerOf(ua string) reader {
+	if m := uaOne.FindStringSubmatch(ua); m != nil {
+		return reader{url: m[1], nick: m[2]}
+	}
+	if m := uaList.FindStringSubmatch(ua); m != nil {
+		return reader{list: m[1]}
+	}
+	return reader{}
+}
+
 // sawReader takes note of who a request for a person's feed says follows
 // it. It only queues the look at them: serving the feed never waits. A
 // request the queue has no room for is no loss, as clients come back.
@@ -120,24 +145,25 @@ func (s *Server) sawReader(r *http.Request, userID int64) {
 	if r.Method != http.MethodGet || len(ua) > 2048 {
 		return
 	}
-	info, ok := twtxt.ParseUserAgent(ua)
-	if !ok {
+	who := readerOf(ua)
+	if who == (reader{}) {
 		return
 	}
 	job := followJob{claimed: true, follower: store.FollowerToCheck{UserID: userID}}
 	var key string
-	if info.WhoFollow != "" {
-		u, err := url.Parse(info.WhoFollow)
+	if who.list != "" {
+		u, err := url.Parse(who.list)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.EqualFold(u.Host, s.cfg.Public.Host) {
 			return
 		}
-		job.who = info.WhoFollow
+		job.who = who.list
 		key = fmt.Sprintf("who %d %s%s", userID, strings.ToLower(u.Host), u.Path) // the query has a token, new each time
 	} else {
-		if job.follower.Norm, ok = followerNorm(info.URL); !ok {
+		norm, ok := followerNorm(who.url)
+		if !ok {
 			return
 		}
-		job.follower.URL, job.follower.Nick = info.URL, info.Nick
+		job.follower.Norm, job.follower.URL, job.follower.Nick = norm, who.url, who.nick
 		key = fmt.Sprintf("one %d %s", userID, job.follower.Norm)
 	}
 	now := s.now()

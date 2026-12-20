@@ -101,7 +101,7 @@ func (h *readerHost) who(token, list string) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.tokens[token] = list
-	return fmt.Sprintf("yarnd/0.16 (~%s/whoFollows?followers=2&token=%s; contact=%s/support)", h.url, token, h.url)
+	return fmt.Sprintf("yarnd/0.16.0@b24c0303 2026-11-21T07:07:45+10:00 go1.27.4 (~%s/whoFollows?followers=2&token=%s; contact=%s/support)", h.url, token, h.url)
 }
 
 func (h *readerHost) count(path string) int {
@@ -418,6 +418,40 @@ func TestFollowersFeedTurnedPage(t *testing.T) {
 	p.s.recheckFollowers(context.Background())
 	p.looks()
 	people["ada"].wantFollowers("with a page in its place", "")
+}
+
+// Clients name themselves in many ways before they say who follows: these
+// have all fetched a feed here.
+func TestReaderOf(t *testing.T) {
+	const feed, list = "https://pod.example/~amy/twtxt.txt", "https://pod.example/whoFollows?followers=2&token=abc"
+	for ua, want := range map[string]reader{
+		"jenny/latest (+" + feed + "; @amy)":                                                                            {url: feed, nick: "amy"},
+		"tt/2.0.0-alpha1 (+" + feed + "; @amy)":                                                                         {url: feed, nick: "amy"},
+		"twtxterd/0.2.8 (+" + feed + "; @amy)":                                                                          {url: feed, nick: "amy"},
+		"twtxterd/0.2.8 (518e973) (+" + feed + "; @amy)":                                                                {url: feed, nick: "amy"},
+		"twtxterd/0.2.8 (518e973) (~" + list + "; contact=https://pod.example)":                                         {list: list},
+		"twtxterd/0.2.8 (518e973) (~" + list + ")":                                                                      {list: list},
+		"yarnd/0.16.0@b24c0303 2026-11-21T07:07:45+10:00 go1.27.4 (+" + feed + "; @amy)":                                {url: feed, nick: "amy"},
+		"yarnd/0.16.0@b24c0303 2026-11-21T07:07:45+10:00 go1.27.4 (~" + list + "; contact=https://pod.example/support)": {list: list},
+		"twtxterd/0.2.8 (518e973)":                                                                                      {},
+		"twtxt-search/0.1.0 (+https://search.example)":                                                                  {},
+		"gemsearch/1.0 (+https://search.example/about; pubnix discovery)":                                               {},
+		"Mozilla/5.0 (compatible; bot/1.1 (+https://bots.example/crawler))":                                             {},
+		"(+" + feed + "; @amy)":                                                                                         {},
+		"":                                                                                                              {},
+	} {
+		if got := readerOf(ua); got != want {
+			t.Errorf("%q: %+v, want %+v", ua, got, want)
+		}
+	}
+}
+
+// Someone on another twtxterd, whose version names its commit.
+func TestFollowersFromTwtxterd(t *testing.T) {
+	p, _, _, people := syncPod(t)
+	h := newReaderHost(t)
+	p.read("/~ada/twtxt.txt", "twtxterd/0.2.8 (518e973) (+"+h.feed("amy", adaFeed)+"; @amy)")
+	people["ada"].wantFollowers("one on another pod", "amy!")
 }
 
 // followLine is the one "# follow" line of someone's feed file.
