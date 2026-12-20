@@ -31,7 +31,7 @@ import (
 // version is set at release time with -ldflags "-X main.version=…".
 var version = ""
 
-const devVersion = "0.3.2"
+const devVersion = "0.3.3"
 
 func main() {
 	if len(os.Args) < 2 {
