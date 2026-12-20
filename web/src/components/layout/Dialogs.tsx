@@ -34,6 +34,7 @@ const groups: { title: string; keys: [string, string][] }[] = [
       ["x", "View the raw line"],
       ["p", "Open the author's profile"],
       ["f", "Follow or unfollow the author"],
+      ["N", "Rename the author, if you follow them"],
       ["m", "Mute or unmute the author"],
       ["A", "Mark the view read"],
       [".", "Show new twts"],

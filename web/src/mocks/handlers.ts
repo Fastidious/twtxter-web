@@ -10,6 +10,7 @@ import type {
   PostRequest,
   Problem,
   ReadRequest,
+  RenameRequest,
   Settings,
 } from "@/api/types.gen";
 import { IMAGE_TYPES, MaxUploadBytes } from "@/lib/attach";
@@ -202,6 +203,13 @@ export const handlers = [
       return problem(422, "bad_url", "That doesn't look like a feed URL");
     }
     return HttpResponse.json(db.follow(req), { status: 201 });
+  }),
+  http.patch("/api/follows/:id", async ({ params, request }) => {
+    await wait();
+    const { nick } = (await request.json()) as RenameRequest;
+    if (/[<>]/.test(nick)) return problem(422, "bad_nick", "That name doesn't work", "A name can't have < or > in it.");
+    const f = db.rename(Number(params.id), nick);
+    return f ? HttpResponse.json(f) : notFound();
   }),
   http.delete("/api/follows/:id", ({ params }) => {
     db.unfollow(Number(params.id));

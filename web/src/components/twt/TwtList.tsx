@@ -99,7 +99,7 @@ function ListBody({
   const ui = useUI();
   const { settings } = usePrefs();
   const { markRead, toggleBookmark } = useTwtState();
-  const { toggleFollow, toggleMute, askDelete } = useTwtCommands();
+  const { toggleFollow, rename, toggleMute, askDelete } = useTwtCommands();
   const navigate = useNavigate();
   const showNew = useShowNew(view);
   const reader = useReader();
@@ -174,6 +174,7 @@ function ListBody({
           // Once per press, however long it's held.
           f: (e) => twt && !e.repeat && toggleFollow(twt),
           m: (e) => twt && !e.repeat && toggleMute(twt),
+          "Shift+N": () => twt && rename(twt),
           p: () => twt && navigate({ to: "/f/$feedId", params: { feedId: String(twt.feed.id) } }),
         }),
   });

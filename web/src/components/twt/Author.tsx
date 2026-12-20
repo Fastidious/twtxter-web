@@ -167,6 +167,7 @@ export function FeedCard({ id }: { id: number }) {
         <Avatar feed={feed} size={48} />
         <div className="min-w-0 flex-1">
           <Author feed={feed} card={false} />
+          {feed.ownNick && <div className="mt-0.5 truncate text-small text-muted">Calls themselves {feed.ownNick}</div>}
           <div className="mt-0.5 truncate font-mono text-meta text-faint">{feed.url.replace(/^\w+:\/\//, "")}</div>
         </div>
         {feed.sub !== "own" && !reader && (

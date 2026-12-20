@@ -15,6 +15,7 @@ import { usePresence } from "@/lib/presence";
 import { useReader, useSignInNext } from "@/lib/reader";
 import { useMobile, useToTop, useUI, useWide } from "@/lib/ui";
 import { ComposerDialog } from "../composer/Composer";
+import { RenameDialog } from "../feed/RenameFeed";
 import { TooltipProvider } from "../ui/primitives";
 import { CommandPalette } from "./CommandPalette";
 import { DeleteDialog, HelpDialog, RawDialog } from "./Dialogs";
@@ -111,6 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <HelpDialog />
       <RawDialog />
       <DeleteDialog />
+      <RenameDialog />
       <Toaster
         position={mobile ? "top-center" : "bottom-left"}
         theme={mode}

@@ -194,8 +194,27 @@ try {
     await step("…j goes on from there", async () => { await key("j"); at = (await rowsNow()).find((r) => r.selected)?.hash; }, () => (at === next.hash ? null : `at ${at}, not ${next.hash}`));
     await step("…and Undo brings them back", async () => { await undo(); await sleep(1500); after = await rowsNow(); }, () => (after.some((r) => r.nick === nick) ? null : "still gone"));
   }
+  // N names the author of the selected twt, which keeps the focus after.
+  await b.go("/", dark);
+  for (let i = 0; i < 6; i++) await key("j");
+  const by = (await rowsNow()).find((r) => r.selected);
+  const field = () => evaluate(`document.querySelector("[role=dialog] input")?.value`);
+  let value;
+  await step(`N on a twt by ${by.nick}`, async () => { await key("N", 8); value = await field(); }, (s) => (s.dialog !== `Rename ${by.nick}` || !s.focus.startsWith("input") ? "no dialog, or its field isn't focused" : value === by.nick ? null : `the field has "${value}"`));
+  let named;
+  await step(
+    "…takes the name typed over theirs",
+    async () => {
+      for (const c of "pal") await key(c);
+      await key("Enter");
+      await sleep(1500);
+      named = await rowsNow();
+    },
+    (s) => (s.dialog ? "still asking" : named.some((r) => r.nick === by.nick) ? "their own nick is still there" : !named.some((r) => r.nick === "pal") ? "nobody has the name" : s.focus.includes(by.hash) ? null : "not back on the twt"),
+  );
   await b.go("/", dark);
   await key("j");
+  await step("N on your twt does nothing", () => key("N", 8), (s) => (s.dialog ? "it asks" : null));
   const mine = (await rowsNow()).find((r) => r.selected).hash;
   await step("d on your twt asks first", () => key("d"), (s) => (s.dialog && s.focus.includes("Cancel") ? null : "no question, or Cancel isn't focused"));
   await step("Enter there cancels", () => key("Enter"), (s) => (!s.dialog && s.focus.includes(mine) ? null : "not back on the twt"));

@@ -292,6 +292,14 @@ func (s *Store) ApplyFeed(ctx context.Context, feedID int64, meta FeedMeta, twts
 		links = []byte("[]")
 	}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		// Whoever calls the feed by its own nick goes on doing so when it
+		// takes another: that was never a name of theirs.
+		if nick := truncate(meta.Nick, 64); nick != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE subscriptions SET nick = '' WHERE feed_id = ?1 AND kind = 'follow' AND nick != ''
+				AND nick = (SELECT nick FROM feeds WHERE id = ?1 AND nick != ?2)`, feedID, nick); err != nil {
+				return err
+			}
+		}
 		// A new "# prev" is a feed that rotated: its archive chain starts
 		// over, at the file just made.
 		res, err := tx.ExecContext(ctx, `UPDATE feeds SET hash_url = ?, nick = ?, description = ?, avatar = ?, kind = ?, links = ?, following = ?,
@@ -616,12 +624,26 @@ func (s *Store) AliasNorms(ctx context.Context) (map[string]int64, error) {
 
 // Subscriptions.
 
-// Subscribe makes a user follow a feed, or renames it for them. The
-// feed's backlog arrives read: what the pod fetches from now on is news.
+// Subscribe makes a user follow a feed, or renames it for them if they do
+// and nick isn't empty. The feed's backlog arrives read: what the pod
+// fetches from now on is news.
 func (s *Store) Subscribe(ctx context.Context, userID, feedID int64, nick string, now time.Time) error {
 	_, err := s.w.ExecContext(ctx, `INSERT INTO subscriptions (user_id, feed_id, kind, nick, created_at) VALUES (?, ?, 'follow', ?, ?)
-		ON CONFLICT DO UPDATE SET nick = excluded.nick WHERE kind = 'follow'`, userID, feedID, truncate(nick, 64), ms(now))
+		ON CONFLICT DO UPDATE SET nick = excluded.nick WHERE kind = 'follow' AND excluded.nick != ''`, userID, feedID, truncate(nick, 64), ms(now))
 	return err
+}
+
+// RenameFollow changes what a user calls a feed they follow; "" is the
+// feed's own nick. It returns ErrNotFound when they don't follow it.
+func (s *Store) RenameFollow(ctx context.Context, userID, feedID int64, nick string) error {
+	res, err := s.w.ExecContext(ctx, "UPDATE subscriptions SET nick = ? WHERE user_id = ? AND feed_id = ? AND kind = 'follow'", truncate(nick, 64), userID, feedID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Unsubscribe stops a user following a feed. Its twts they hadn't read
@@ -645,7 +667,7 @@ func (s *Store) Unsubscribe(ctx context.Context, userID, feedID int64) error {
 // Sub is how a user follows a feed.
 type Sub struct {
 	Kind string // own | follow
-	Nick string // what they called it when following
+	Nick string // what they call it, "" for its own nick
 }
 
 // Subscriptions maps the feeds a user follows to how.

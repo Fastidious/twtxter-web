@@ -5,9 +5,14 @@ package api
 
 // FeedRef identifies a feed wherever a twt, mention or list shows it.
 type FeedRef struct {
-	ID   int64  `json:"id"`
-	URL  string `json:"url"`
+	ID  int64  `json:"id"`
+	URL string `json:"url"`
+	// Nick is what the viewer calls the feed: the name they gave it, if they
+	// follow it and did, else its own.
 	Nick string `json:"nick"`
+	// OwnNick is the feed's own nick, when the viewer calls it something
+	// else. Addresses on this pod (/~nick) have this one.
+	OwnNick string `json:"ownNick,omitempty"`
 	// Handle tells feeds with the same nick apart: the feed's domain
 	// ("xuu.example"), or host and path when another feed with the same nick
 	// lives on that domain ("pod.example/~xuu").
@@ -549,10 +554,20 @@ type EditRequest struct {
 	Whole bool `json:"whole,omitempty"`
 }
 
-// FollowRequest follows a feed by URL.
+// FollowRequest follows a feed by URL. Nick is the viewer's name for it, as
+// in RenameRequest; following a feed again without one keeps the name it has.
 type FollowRequest struct {
 	URL  string `json:"url"`
 	Nick string `json:"nick,omitempty"`
+}
+
+// RenameRequest gives a feed the viewer follows a name of their own: PATCH
+// /api/follows/{id}, answered with the FeedRef. An empty one, or the feed's
+// own nick, goes back to whatever the feed calls itself. Spaces become
+// underscores, as in twtxter. Errors: 404 not_found (or not followed), 422
+// bad_nick.
+type RenameRequest struct {
+	Nick string `json:"nick"`
 }
 
 // ReplyPrefill is what the composer starts with when replying.

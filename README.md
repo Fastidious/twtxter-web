@@ -35,6 +35,8 @@ people in.
   the same in every client.
 - **Followers:** who follows you, on this pod and elsewhere, with the new
   ones marked.
+- **Names of your own** for the feeds you follow, from their `⋯` menu or
+  with `N`, as in twtxter.
 - **Reading:** a timeline of the feeds you follow, mentions, conversations,
   the Pod tab (everyone here), bookmarks, suggestions from your follows'
   follows, search (words, exact #tags, `from:nick`, and dates such as

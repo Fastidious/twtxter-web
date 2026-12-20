@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode"
 
 	"git.mills.io/fastidious/twtxter/fetch"
 	"git.mills.io/fastidious/twtxter/twtxt"
@@ -18,6 +19,7 @@ import (
 // social registers following, muting, and marking twts read or kept.
 func (s *Server) social(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/follows", s.forApps(s.authed(s.follow)))
+	mux.HandleFunc("PATCH /api/follows/{id}", s.forApps(s.authed(s.renameFollow)))
 	mux.HandleFunc("DELETE /api/follows/{id}", s.forApps(s.authed(s.unfollow)))
 	mux.HandleFunc("PUT /api/mutes/{id}", s.forApps(s.authed(s.mute(true))))
 	mux.HandleFunc("DELETE /api/mutes/{id}", s.forApps(s.authed(s.mute(false))))
@@ -61,7 +63,11 @@ func (s *Server) follow(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, http.StatusUnprocessableEntity, "own_feed", "That's your own feed", "")
 		return
 	}
-	if err := s.st.Subscribe(ctx, me.ID, f.ID, strings.TrimSpace(req.Nick), s.now()); err != nil {
+	nick, ok := s.nameFor(w, f, req.Nick)
+	if !ok {
+		return
+	}
+	if err := s.st.Subscribe(ctx, me.ID, f.ID, nick, s.now()); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -71,6 +77,57 @@ func (s *Server) follow(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.followed(w, r, f, http.StatusCreated)
+}
+
+// renameFollow gives a feed the viewer follows a name of their own.
+func (s *Server) renameFollow(w http.ResponseWriter, r *http.Request) {
+	var req api.RenameRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	f, ok := s.feedOr404(w, r)
+	if !ok {
+		return
+	}
+	nick, ok := s.nameFor(w, f, req.Nick)
+	if !ok {
+		return
+	}
+	if err := s.st.RenameFollow(r.Context(), viewer(r).ID, f.ID, nick); errors.Is(err, store.ErrNotFound) {
+		s.problem(w, http.StatusNotFound, "not_found", "You don't follow that feed", "Only feeds you follow have a name of your own.")
+		return
+	} else if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.followed(w, r, f, http.StatusOK)
+}
+
+// nameFor is the name a viewer wants to call a feed by, "" when that's its
+// own nick. It goes into "# follow" lines and mentions, "@<name url>":
+// spaces become underscores, as in twtxter, and what would break either is
+// refused.
+func (s *Server) nameFor(w http.ResponseWriter, f store.Feed, nick string) (string, bool) {
+	nick = strings.Join(strings.Fields(nick), "_")
+	if strings.ContainsFunc(nick, func(c rune) bool { return c == '<' || c == '>' || !unicode.IsPrint(c) }) {
+		s.problemFields(w, http.StatusUnprocessableEntity, "bad_nick", "That name doesn't work", "", map[string]string{"nick": "A name can't have < or > in it."})
+		return "", false
+	}
+	if len(nick) > 64 { // what the store keeps
+		s.problemFields(w, http.StatusUnprocessableEntity, "bad_nick", "That name is too long", "", map[string]string{"nick": "Use a shorter one."})
+		return "", false
+	}
+	if nick == f.Nick {
+		nick = ""
+	}
+	return nick, true
+}
+
+// followed writes a follow, new or renamed, to the viewer's feed and
+// answers with the feed as they see it now.
+func (s *Server) followed(w http.ResponseWriter, r *http.Request, f store.Feed, status int) {
+	ctx := r.Context()
 	s.view.Invalidate()
 	v, err := s.who(r)
 	if err != nil {
@@ -82,12 +139,12 @@ func (s *Server) follow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.sync.SetFollow(ctx, me.ID, ref.Nick, f.URL, true); err != nil {
+	if err := s.sync.SetFollow(ctx, v.UserID, ref.Nick, f.URL, true); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.pushCounts(ctx, me.ID)
-	s.json(w, http.StatusCreated, ref)
+	s.pushCounts(ctx, v.UserID)
+	s.json(w, status, ref)
 }
 
 func (s *Server) unfollow(w http.ResponseWriter, r *http.Request) {

@@ -25,7 +25,7 @@ export function FollowByAddress({ onDone, autoFocus, className }: { onDone?: () 
           e.preventDefault();
           setError(undefined);
           follow.mutate(
-            { url: url.trim(), nick: "" },
+            { url: url.trim() },
             {
               onSuccess: () => {
                 setUrl("");

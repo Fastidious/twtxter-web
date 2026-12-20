@@ -90,7 +90,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   const goBack = useGoBack();
   const navigate = useNavigate();
   const { markRead, toggleBookmark } = useTwtState();
-  const { toggleFollow, toggleMute, askDelete } = useTwtCommands();
+  const { toggleFollow, rename, toggleMute, askDelete } = useTwtCommands();
   const me = useQuery(sessionQuery()).data?.user;
   const reader = useReader();
   const inks = useInks();
@@ -197,6 +197,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
           // Once per press, however long it's held.
           f: (e) => t && !e.repeat && toggleFollow(t),
           m: (e) => t && !e.repeat && toggleMute(t),
+          "Shift+N": () => t && rename(t),
           p: () => t && navigate({ to: "/f/$feedId", params: { feedId: String(t.feed.id) } }),
         }),
   });

@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { threadQuery } from "@/api/queries";
-import type { Twt } from "@/api/types.gen";
+import type { FeedRef, Twt } from "@/api/types.gen";
 
 /** What the composer is for. */
 export type ComposeTarget = { kind: "new"; text?: string } | { kind: "reply"; twt: Twt; branch: boolean } | { kind: "edit"; twt: Twt };
@@ -30,6 +30,9 @@ type UI = {
   /** A twt to delete, once confirmed. */
   deleting: Twt | null;
   setDeleting: (t: Twt | null) => void;
+  /** A feed you follow, to give a name of your own. */
+  renaming: FeedRef | null;
+  setRenaming: (f: FeedRef | null) => void;
 };
 
 const UIContext = createContext<UI | null>(null);
@@ -40,6 +43,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [help, setHelp] = useState(false);
   const [raw, setRaw] = useState<Twt | null>(null);
   const [deleting, setDeleting] = useState<Twt | null>(null);
+  const [renaming, setRenaming] = useState<FeedRef | null>(null);
   const value = useMemo<UI>(
     () => ({
       compose,
@@ -53,8 +57,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
       setRaw,
       deleting,
       setDeleting,
+      renaming,
+      setRenaming,
     }),
-    [compose, palette, help, raw, deleting],
+    [compose, palette, help, raw, deleting, renaming],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }

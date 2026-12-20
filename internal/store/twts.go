@@ -160,7 +160,9 @@ func (l List) whereAs(t, f string) (string, []any) {
 			w = append(w, "0") // nothing but punctuation: no words to find
 		}
 		if l.From != "" {
-			w = append(w, "lower({f}.nick) = lower(:from)")
+			// By its own nick, or what the user calls it.
+			w = append(w, `(lower({f}.nick) = lower(:from) OR {f}.id IN (SELECT feed_id FROM subscriptions
+				WHERE user_id = :u AND kind = 'follow' AND lower(nick) = lower(:from)))`)
 			args = append(args, sql.Named("from", l.From))
 		}
 		for i, tag := range l.Tags {

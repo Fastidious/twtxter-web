@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -323,7 +324,7 @@ func notificationIcon(f api.FeedRef) string {
 	case f.Avatar != "":
 		return f.Avatar
 	case f.Local:
-		return "/~" + f.Nick + "/avatar"
+		return "/~" + cmp.Or(f.OwnNick, f.Nick) + "/avatar"
 	}
 	return ""
 }

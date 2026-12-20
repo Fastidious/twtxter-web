@@ -31,7 +31,7 @@ import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } f
  * anyone can open and chat apps unfurl; else its conversation here.
  */
 export function permalink(t: Twt) {
-  return t.feed.local ? `${location.origin}/~${t.feed.nick}/${t.hash}` : `${location.origin}/t/${t.hash}`;
+  return t.feed.local ? `${location.origin}/~${t.feed.ownNick ?? t.feed.nick}/${t.hash}` : `${location.origin}/t/${t.hash}`;
 }
 
 /** Copies text and says so; resolves to whether it worked. */
@@ -120,9 +120,9 @@ function MemberActions({ twt, className }: { twt: Twt; className?: string }) {
   );
 }
 
-/** What a twt's menu and the keys f, m and d do: the author's for others' twts, deleting for yours. */
+/** What a twt's menu and the keys f, N, m and d do: the author's for others' twts, deleting for yours. */
 export function useTwtCommands() {
-  const { setDeleting } = useUI();
+  const { setDeleting, setRenaming } = useUI();
   const mute = useMute();
   const { follow, unfollow } = useFollow();
   return {
@@ -130,6 +130,11 @@ export function useTwtCommands() {
       if (state.own) return;
       if (feed.sub === "follow") unfollow.mutate(feed);
       else follow.mutate({ url: feed.url, nick: feed.nick });
+    },
+    rename: ({ feed, state }: Twt) => {
+      if (state.own) return;
+      if (feed.sub === "follow") setRenaming(feed);
+      else toast("Only feeds you follow have a name of your own");
     },
     toggleMute: ({ feed, state }: Twt) => !state.own && mute.mutate({ feed, on: !feed.muted }),
     askDelete: (t: Twt) => t.state.own && setDeleting(t),
@@ -139,7 +144,7 @@ export function useTwtCommands() {
 export function TwtMenu({ twt }: { twt: Twt }) {
   const ui = useUI();
   const { markRead } = useTwtState();
-  const { toggleFollow, toggleMute, askDelete } = useTwtCommands();
+  const { toggleFollow, rename, toggleMute, askDelete } = useTwtCommands();
   const muteThread = useMuteThread();
   const own = twt.state.own;
   const following = twt.feed.sub === "follow";
@@ -184,6 +189,11 @@ export function TwtMenu({ twt }: { twt: Twt }) {
             <MenuItem icon={following ? <UserMinus /> : <UserPlus />} keys="f" onSelect={() => toggleFollow(twt)}>
               {following ? "Unfollow" : "Follow"} {twt.feed.nick}
             </MenuItem>
+            {following && (
+              <MenuItem icon={<Pencil />} keys="N" onSelect={() => rename(twt)}>
+                Rename {twt.feed.nick}
+              </MenuItem>
+            )}
             <MenuItem icon={twt.feed.muted ? <Volume2 /> : <VolumeX />} keys="m" onSelect={() => toggleMute(twt)}>
               {twt.feed.muted ? "Unmute" : "Mute"} {twt.feed.nick}
             </MenuItem>

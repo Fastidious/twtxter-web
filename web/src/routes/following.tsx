@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowDownUp, BookOpen, Ellipsis, ExternalLink, UserMinus, UserPlus, Volume2, VolumeX } from "lucide-react";
+import { ArrowDownUp, BookOpen, Ellipsis, ExternalLink, Pencil, UserMinus, UserPlus, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useFollow, useMute } from "@/api/actions";
 import { api } from "@/api/client";
@@ -25,6 +25,7 @@ import {
   Segmented,
   Spinner,
 } from "@/components/ui/primitives";
+import { useUI } from "@/lib/ui";
 
 export const Route = createFileRoute("/following")({
   validateSearch: (s: Record<string, unknown>): { show?: "followers" } => ({ show: s.show === "followers" ? "followers" : undefined }),
@@ -159,6 +160,7 @@ function Following() {
 function Row({ item }: { item: FollowItem }) {
   const { unfollow } = useFollow();
   const mute = useMute();
+  const { setRenaming } = useUI();
   const problem = item.status !== "ok" ? statusText[item.status] : undefined;
   return (
     <li className="flex items-center gap-3.5 px-(--gutter) py-3">
@@ -196,6 +198,9 @@ function Row({ item }: { item: FollowItem }) {
         <MenuContent>
           <MenuItem icon={<ExternalLink />} onSelect={() => window.open(item.feed.url, "_blank", "noopener")}>
             Open the twtxt.txt
+          </MenuItem>
+          <MenuItem icon={<Pencil />} onSelect={() => setRenaming(item.feed)}>
+            Rename {item.feed.nick}
           </MenuItem>
           <MenuItem icon={<VolumeX />} onSelect={() => mute.mutate({ feed: item.feed, on: true })}>
             Mute {item.feed.nick}

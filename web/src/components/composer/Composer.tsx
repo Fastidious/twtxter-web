@@ -169,9 +169,11 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
     const el = area.current;
     if (!o || !el || !suggest) return;
     const caret = el.selectionStart;
-    const insert = o.kind === "nick" ? `@${o.feed.nick} ` : o.match.emoji.c;
+    // Whole when the pod wouldn't find the name in the text ("@<José url>").
+    const mention = o.kind === "nick" ? collapseMentions(`@<${o.feed.nick} ${o.feed.url}> `) : undefined;
+    const insert = o.kind === "nick" ? (mention?.text ?? "") : o.match.emoji.c;
     const next = text.slice(0, suggest.start) + insert + text.slice(caret);
-    if (o.kind === "nick") setPicked((p) => ({ ...p, [o.feed.nick]: o.feed.url }));
+    if (mention) setPicked((p) => ({ ...p, ...mention.picked }));
     soft.current = o.kind === "nick" ? suggest.start + insert.length - 1 : null;
     setText(next);
     setSuggest(null);

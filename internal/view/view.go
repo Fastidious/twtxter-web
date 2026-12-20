@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,7 +54,40 @@ func New(st *store.Store, image func(string) string) *Presenter {
 type names struct {
 	byNick map[string][]store.FeedName // lower-cased nick
 	byNorm map[string]store.FeedName
-	nickOf map[int64]string
+	byID   map[int64]store.FeedName
+}
+
+// nick is what a viewer calls a feed: the name they gave it when they
+// follow it, else its own nick, else its host. own is the feed's own nick
+// when that's another.
+func (n *names) nick(v Viewer, id int64, feedNick, url string) (nick, own string) {
+	nick = v.calls(id)
+	switch {
+	case nick == "" && feedNick == "":
+		return HostOf(url), ""
+	case nick == "":
+		return feedNick, ""
+	case nick == feedNick:
+		return nick, ""
+	}
+	return nick, feedNick
+}
+
+// others are the feeds, but for one, that a viewer sees under a nick.
+func (n *names) others(v Viewer, id int64, nick string) []store.FeedName {
+	key := strings.ToLower(nick)
+	var out []store.FeedName
+	for _, f := range n.byNick[key] {
+		if f.ID != id && v.calls(f.ID) == "" {
+			out = append(out, f)
+		}
+	}
+	for _, o := range v.called[key] {
+		if f, ok := n.byID[o]; ok && o != id {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // Invalidate forgets the nicks, after a feed's changed.
@@ -73,13 +107,13 @@ func (p *Presenter) loadNames(ctx context.Context) (*names, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &names{byNick: map[string][]store.FeedName{}, byNorm: map[string]store.FeedName{}, nickOf: map[int64]string{}}
+	n := &names{byNick: map[string][]store.FeedName{}, byNorm: map[string]store.FeedName{}, byID: make(map[int64]store.FeedName, len(all))}
 	for _, f := range all {
 		nick := f.Nick
 		if nick == "" {
 			nick = HostOf(f.URL)
 		}
-		n.nickOf[f.ID] = nick
+		n.byID[f.ID] = f
 		n.byNick[strings.ToLower(nick)] = append(n.byNick[strings.ToLower(nick)], f)
 		n.byNorm[twtxt.NormalizeFeedURL(f.URL)] = f
 	}
@@ -88,13 +122,9 @@ func (p *Presenter) loadNames(ctx context.Context) (*names, error) {
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[int64]store.FeedName, len(all))
-	for _, f := range all {
-		byID[f.ID] = f
-	}
 	for norm, id := range aliases {
 		if _, ok := n.byNorm[norm]; !ok {
-			if f, ok := byID[id]; ok {
+			if f, ok := n.byID[id]; ok {
 				n.byNorm[norm] = f
 			}
 		}
@@ -111,6 +141,16 @@ type Viewer struct {
 	Muted    map[int64]bool
 	HideBots bool
 	Filters  []Filter
+
+	called map[string][]int64 // the feeds they named, by that name in lower case
+}
+
+// calls is the name the viewer gave a feed they follow, "" if none.
+func (v Viewer) calls(id int64) string {
+	if s := v.Subs[id]; s.Kind == "follow" {
+		return s.Nick
+	}
+	return ""
 }
 
 // Viewer gathers what shaping things for a user needs.
@@ -126,6 +166,12 @@ func (p *Presenter) Viewer(ctx context.Context, userID int64, hideBots bool) (Vi
 	}
 	if v.Subs, err = p.st.Subscriptions(ctx, userID); err != nil {
 		return v, err
+	}
+	v.called = map[string][]int64{}
+	for id := range v.Subs {
+		if nick := strings.ToLower(v.calls(id)); nick != "" {
+			v.called[nick] = append(v.called[nick], id)
+		}
 	}
 	if v.Muted, err = p.st.MutedIDs(ctx, userID); err != nil {
 		return v, err
@@ -147,11 +193,11 @@ func HostOf(u string) string {
 }
 
 // handle is twtxter's: the domain, or host/path when another feed with the
-// same nick lives on the same domain.
-func (n *names) handle(id int64, url, nick string) string {
+// same nick, one of others, lives on the same domain.
+func handle(url string, others []store.FeedName) string {
 	d := HostOf(url)
-	for _, o := range n.byNick[strings.ToLower(nick)] {
-		if o.ID != id && HostOf(o.URL) == d {
+	for _, o := range others {
+		if HostOf(o.URL) == d {
 			s := url
 			if i := strings.Index(s, "://"); i >= 0 {
 				s = s[i+3:]
@@ -172,18 +218,10 @@ func (p *Presenter) Ref(ctx context.Context, v Viewer, f store.Feed) (api.FeedRe
 }
 
 func (p *Presenter) ref(n *names, v Viewer, f store.Feed) api.FeedRef {
-	// The feed's own nick, else what the viewer called it when following
-	// (a feed that never answered has none), else its host.
-	nick := f.Nick
-	if nick == "" {
-		nick = v.Subs[f.ID].Nick
-	}
-	if nick == "" {
-		nick = HostOf(f.URL)
-	}
+	nick, own := n.nick(v, f.ID, f.Nick, f.URL)
+	others := n.others(v, f.ID, nick)
 	r := api.FeedRef{
-		ID: f.ID, URL: f.URL, Nick: nick, Handle: n.handle(f.ID, f.URL, nick),
-		Ambiguous: len(n.byNick[strings.ToLower(nick)]) > 1,
+		ID: f.ID, URL: f.URL, Nick: nick, OwnNick: own, Handle: handle(f.URL, others), Ambiguous: len(others) > 0,
 		ColorSeed: avatar.Seed(f.URL), Sub: v.Subs[f.ID].Kind,
 		Local: f.LocalUserID != 0, Bot: f.Bot(), Muted: v.Muted[f.ID],
 	}
@@ -207,9 +245,10 @@ func (p *Presenter) mentionRef(n *names, v Viewer, m twtxt.Mention, feeds map[in
 		if f, ok := feeds[fn.ID]; ok {
 			return p.ref(n, v, f)
 		}
-		nick := n.nickOf[fn.ID]
-		return api.FeedRef{ID: fn.ID, URL: fn.URL, Nick: nick, Handle: n.handle(fn.ID, fn.URL, nick),
-			Ambiguous: len(n.byNick[strings.ToLower(nick)]) > 1, ColorSeed: avatar.Seed(fn.URL), Sub: v.Subs[fn.ID].Kind, Local: fn.Local, Muted: v.Muted[fn.ID]}
+		nick, own := n.nick(v, fn.ID, fn.Nick, fn.URL)
+		others := n.others(v, fn.ID, nick)
+		return api.FeedRef{ID: fn.ID, URL: fn.URL, Nick: nick, OwnNick: own, Handle: handle(fn.URL, others),
+			Ambiguous: len(others) > 0, ColorSeed: avatar.Seed(fn.URL), Sub: v.Subs[fn.ID].Kind, Local: fn.Local, Muted: v.Muted[fn.ID]}
 	}
 	nick := m.Nick
 	if nick == "" {
@@ -465,8 +504,9 @@ func (p *Presenter) Unknown(nick, url string) api.FeedRef {
 	return api.FeedRef{URL: url, Nick: nick, Handle: HostOf(url), ColorSeed: avatar.Seed(url)}
 }
 
-// Nicks suggests feeds whose nick starts with q, for an @mention being
-// typed: those the viewer follows first.
+// Nicks suggests feeds whose nick, their own or the viewer's for them,
+// starts with q, for an @mention being typed: those the viewer follows
+// first.
 func (p *Presenter) Nicks(ctx context.Context, v Viewer, q string, limit int) ([]api.FeedRef, error) {
 	out := []api.FeedRef{}
 	q = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(q), "@"))
@@ -475,21 +515,38 @@ func (p *Presenter) Nicks(ctx context.Context, v Viewer, q string, limit int) ([
 		return nil, err
 	}
 	var followed, others []int64
-	for nick, fs := range n.byNick {
-		if !strings.HasPrefix(nick, q) {
-			continue
+	nickOf := map[int64]string{} // those found, as the viewer calls them
+	add := func(f store.FeedName) {
+		if _, ok := nickOf[f.ID]; ok {
+			return
 		}
-		for _, f := range fs {
-			if v.Subs[f.ID].Kind != "" {
-				followed = append(followed, f.ID)
-			} else {
-				others = append(others, f.ID)
+		nick, _ := n.nick(v, f.ID, f.Nick, f.URL)
+		nickOf[f.ID] = strings.ToLower(nick)
+		if v.Subs[f.ID].Kind != "" {
+			followed = append(followed, f.ID)
+		} else {
+			others = append(others, f.ID)
+		}
+	}
+	for nick, fs := range n.byNick {
+		if strings.HasPrefix(nick, q) {
+			for _, f := range fs {
+				add(f)
+			}
+		}
+	}
+	for nick, ids := range v.called {
+		if strings.HasPrefix(nick, q) {
+			for _, id := range ids {
+				if f, ok := n.byID[id]; ok {
+					add(f)
+				}
 			}
 		}
 	}
 	byNick := func(ids []int64) {
 		sort.Slice(ids, func(i, j int) bool {
-			a, b := strings.ToLower(n.nickOf[ids[i]]), strings.ToLower(n.nickOf[ids[j]])
+			a, b := nickOf[ids[i]], nickOf[ids[j]]
 			return a < b || (a == b && ids[i] < ids[j])
 		})
 	}
@@ -513,7 +570,8 @@ var plainMention = regexp.MustCompile(`(^|[\s(])@([A-Za-z0-9_][A-Za-z0-9_.-]*)\b
 
 // ExpandMentions turns @nick into @<nick url>, as twtxter's composer does:
 // for the nicks the author picked from autocomplete, then for feeds they
-// follow (and their own) whose nick no other feed shares.
+// follow (and their own) whose nick, or the author's name for them, no
+// other feed shares.
 func (p *Presenter) ExpandMentions(ctx context.Context, v Viewer, text string, picked map[string]string) (string, error) {
 	n, err := p.loadNames(ctx)
 	if err != nil {
@@ -521,10 +579,15 @@ func (p *Presenter) ExpandMentions(ctx context.Context, v Viewer, text string, p
 	}
 	known := map[string]string{}
 	for nick, fs := range n.byNick {
-		if len(fs) != 1 {
+		if len(fs) != 1 || slices.ContainsFunc(v.called[nick], func(id int64) bool { return id != fs[0].ID }) {
 			continue // ambiguous: only expanded when picked
 		}
 		if f := fs[0]; f.ID == v.Own.ID || v.Subs[f.ID].Kind == "follow" {
+			known[nick] = f.URL
+		}
+	}
+	for nick, ids := range v.called {
+		if f, ok := n.byID[ids[0]]; ok && len(n.others(v, f.ID, nick)) == 0 {
 			known[nick] = f.URL
 		}
 	}

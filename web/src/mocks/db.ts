@@ -97,6 +97,8 @@ export class MockDB {
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<(e: MockEvent) => void>();
   private nextFeedId = 1000;
+  // What the viewer calls the feeds they renamed.
+  private names = new Map<number, string>();
   // Uploads live in memory, as blobs served at /media/<id>.<ext>.
   private uploads = new Map<string, Upload & { blob: Blob }>();
 
@@ -161,11 +163,14 @@ export class MockDB {
   // Shaping twts for the viewer.
 
   ref(f: Feed | FeedRef): FeedRef {
-    const { id, url, nick, handle, ambiguous, avatar, colorSeed, local, bot } = f;
+    const { id, url, handle, ambiguous, avatar, colorSeed, local, bot } = f;
+    const own = this.feeds.get(id)?.nick ?? f.nick;
+    const nick = (this.subs.get(id) === "follow" && this.names.get(id)) || own;
     return {
       id,
       url,
       nick,
+      ownNick: nick === own ? undefined : own,
       handle,
       ambiguous,
       avatar,
@@ -768,12 +773,21 @@ export class MockDB {
       this.feeds.set(id, f);
     }
     this.subs.set(f.id, "follow");
+    if (req.nick) this.names.set(f.id, req.nick);
     this.emit("counts", this.counts());
+    return this.ref(f);
+  }
+
+  rename(id: number, name: string): FeedRef | undefined {
+    const f = this.feeds.get(id);
+    if (!f || this.subs.get(id) !== "follow") return undefined;
+    this.names.set(id, name.trim().split(/\s+/).join("_"));
     return this.ref(f);
   }
 
   unfollow(id: number) {
     this.subs.set(id, "");
+    this.names.delete(id);
     this.emit("counts", this.counts());
   }
 

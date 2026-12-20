@@ -4,7 +4,7 @@ import { useFollowEdit } from "@/lib/ui";
 import { fetchFeedNow } from "./admin";
 import { ApiError, api } from "./client";
 import { patchTwtEverywhere, refreshReleased } from "./queries";
-import type { Counts, EditRequest, FeedRef, FollowRequest, PostRequest, ReadRequest, Twt } from "./types.gen";
+import type { Counts, EditRequest, FeedRef, FollowRequest, PostRequest, ReadRequest, RenameRequest, Twt } from "./types.gen";
 
 const failed = (what: string) => (err: unknown) => {
   toast.error(err instanceof ApiError ? err.message : `Couldn't ${what}. Check your connection and try again.`);
@@ -152,6 +152,24 @@ export function useMute() {
     onError: failed("change that"),
   });
   return m;
+}
+
+/**
+ * Gives a feed you follow a name of your own; "" goes back to its nick. The
+ * form shows the pod's refusal by its field, so only a failure to reach the
+ * pod gets a toast.
+ */
+export function useRename() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ feed, nick }: { feed: FeedRef; nick: string }) =>
+      api<FeedRef>(`/api/follows/${feed.id}`, { method: "PATCH", json: { nick } satisfies RenameRequest }),
+    onSuccess: (f, { feed }) => {
+      if (f.nick !== feed.nick) toast(`Renamed ${feed.nick} to ${f.nick}`);
+      qc.invalidateQueries();
+    },
+    onError: (err) => (err instanceof ApiError ? undefined : failed("rename that feed")(err)),
+  });
 }
 
 /** An admin fetches a failing feed now, instead of waiting out its backoff. */

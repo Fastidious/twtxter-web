@@ -567,7 +567,16 @@ the client's mock layer implements the same contract.
 export interface FeedRef {
   id: number /* int64 */;
   url: string;
+  /**
+   * Nick is what the viewer calls the feed: the name they gave it, if they
+   * follow it and did, else its own.
+   */
   nick: string;
+  /**
+   * OwnNick is the feed's own nick, when the viewer calls it something
+   * else. Addresses on this pod (/~nick) have this one.
+   */
+  ownNick?: string;
   /**
    * Handle tells feeds with the same nick apart: the feed's domain
    * ("xuu.example"), or host and path when another feed with the same nick
@@ -1290,11 +1299,22 @@ export interface EditRequest {
   whole?: boolean;
 }
 /**
- * FollowRequest follows a feed by URL.
+ * FollowRequest follows a feed by URL. Nick is the viewer's name for it, as
+ * in RenameRequest; following a feed again without one keeps the name it has.
  */
 export interface FollowRequest {
   url: string;
   nick?: string;
+}
+/**
+ * RenameRequest gives a feed the viewer follows a name of their own: PATCH
+ * /api/follows/{id}, answered with the FeedRef. An empty one, or the feed's
+ * own nick, goes back to whatever the feed calls itself. Spaces become
+ * underscores, as in twtxter. Errors: 404 not_found (or not followed), 422
+ * bad_nick.
+ */
+export interface RenameRequest {
+  nick: string;
 }
 /**
  * ReplyPrefill is what the composer starts with when replying.

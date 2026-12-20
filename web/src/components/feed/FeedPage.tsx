@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Copy, Ellipsis, FileText, Link2, TriangleAlert, Volume2, VolumeX } from "lucide-react";
+import { Copy, Ellipsis, FileText, Link2, Pencil, TriangleAlert, Volume2, VolumeX } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useFollow, useMute } from "@/api/actions";
 import { feedQuery, sessionQuery } from "@/api/queries";
@@ -14,6 +14,7 @@ import { copy } from "@/components/twt/TwtActions";
 import { FeedTwtList } from "@/components/twt/TwtList";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Segmented, Spinner } from "@/components/ui/primitives";
 import { useReader } from "@/lib/reader";
+import { useUI } from "@/lib/ui";
 
 const problems: Record<string, string> = {
   error: "The last fetch of this feed failed. Its twts below may be out of date.",
@@ -92,6 +93,7 @@ function Header({ feed: f }: { feed: Feed }) {
   const mute = useMute();
   const reader = useReader();
   const following = f.sub === "follow";
+  const { setRenaming } = useUI();
   return (
     <section className="relative border-b border-line px-(--gutter) pt-6 pb-5">
       <div className="flex items-start gap-5">
@@ -100,6 +102,7 @@ function Header({ feed: f }: { feed: Feed }) {
           <h2 className="truncate text-display leading-tight font-semibold tracking-[-0.02em]" style={{ color: ink }}>
             {f.nick}
           </h2>
+          {f.ownNick && <p className="mt-1 truncate text-small text-muted">Calls themselves {f.ownNick}</p>}
           <p className="mt-1 truncate font-mono text-small text-muted" title={f.url}>
             {f.url.replace(/^https?:\/\//, "")}
           </p>
@@ -142,6 +145,11 @@ function Header({ feed: f }: { feed: Feed }) {
                 {f.sub !== "own" && !reader && (
                   <>
                     <MenuSeparator />
+                    {following && (
+                      <MenuItem icon={<Pencil />} onSelect={() => setRenaming(f)}>
+                        Rename {f.nick}
+                      </MenuItem>
+                    )}
                     <MenuItem icon={f.muted ? <Volume2 /> : <VolumeX />} onSelect={() => mute.mutate({ feed: f, on: !f.muted })}>
                       {f.muted ? "Unmute" : "Mute"} {f.nick}
                     </MenuItem>
