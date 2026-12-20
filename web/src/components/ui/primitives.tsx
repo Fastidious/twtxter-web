@@ -217,7 +217,12 @@ export function Dialog({
   const wasOpen = useRef(false);
   if (open !== wasOpen.current) {
     wasOpen.current = open;
-    if (open) back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (open) {
+      const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // A menu's item is gone by then: back to the button that opened the menu.
+      const menu = from?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
+      back.current = (menu && document.getElementById(menu)) || from;
+    }
   }
   // A portal still passes React events up the tree that rendered it, so a
   // click in a dialog opened from a twt row would open the twt as well.
