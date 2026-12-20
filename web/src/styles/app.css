@@ -179,8 +179,10 @@
     white-space: pre;
   }
   /* A block's code takes the block's look, not inline code's: its padding,
-     on a box that wraps every line, indented only the first. */
+     on a box that wraps every line, indented only the first, and its smaller
+     size would shrink the block's own a second time. */
   .twt-text pre code {
+    font-size: inherit;
     padding: 0;
     background: none;
     border-radius: 0;
