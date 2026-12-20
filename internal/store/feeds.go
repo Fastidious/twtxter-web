@@ -254,7 +254,8 @@ const HistoryUnread = 7 * 24 * time.Hour
 
 // fanOut makes new twts unread for those they reach: the feed's followers,
 // everyone for a pod feed, and whoever they mention or answer. Never the
-// author.
+// author. Those mentioned or answered were told already when the pod has
+// the twt from a copy of the feed at another address.
 const fanOut = `INSERT OR IGNORE INTO unread (user_id, twt_id)
 	SELECT x.user_id, x.twt_id FROM (
 		SELECT s.user_id, t.id AS twt_id FROM twts t JOIN subscriptions s ON s.feed_id = t.feed_id AND s.kind = 'follow'
@@ -265,9 +266,11 @@ const fanOut = `INSERT OR IGNORE INTO unread (user_id, twt_id)
 		UNION ALL
 		SELECT own.local_user_id, t.id FROM mentions m JOIN feeds own ON own.norm = m.norm JOIN twts t ON t.id = m.twt_id
 			WHERE own.local_user_id IS NOT NULL AND m.twt_id IN (SELECT value FROM json_each(:ids)) AND (NOT :first OR t.created > :recent)
+				AND NOT EXISTS (SELECT 1 FROM twts o WHERE o.hash = t.hash AND o.id != t.id AND o.held = 0)
 		UNION ALL
 		SELECT own.local_user_id, t.id FROM twts t JOIN twts p ON p.hash = t.parent JOIN feeds own ON own.id = p.feed_id
 			WHERE t.parent != '' AND own.local_user_id IS NOT NULL AND t.id IN (SELECT value FROM json_each(:ids)) AND (NOT :first OR t.created > :recent)
+				AND NOT EXISTS (SELECT 1 FROM twts o WHERE o.hash = t.hash AND o.id != t.id AND o.held = 0)
 	) x JOIN twts t ON t.id = x.twt_id JOIN feeds f ON f.id = t.feed_id
 	WHERE x.user_id IS NOT f.local_user_id`
 
@@ -522,21 +525,7 @@ func (s *Store) MergeFeed(ctx context.Context, from, into int64) ([]Merged, erro
 		case local.Valid:
 			return errors.New("store: a feed someone here has can't merge into another")
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT s.user_id, s.nick, EXISTS (SELECT 1 FROM subscriptions k WHERE k.user_id = s.user_id AND k.feed_id = ?2)
-			FROM subscriptions s WHERE s.feed_id = ?1 AND s.kind = 'follow' ORDER BY s.user_id`, from, into)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var m Merged
-			if err := rows.Scan(&m.UserID, &m.Nick, &m.Had); err != nil {
-				rows.Close()
-				return err
-			}
-			out = append(out, m)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
+		if out, err = mergedFollowers(ctx, tx, from, into); err != nil {
 			return err
 		}
 		if err := merge(ctx, tx, into, from); err != nil {
@@ -546,6 +535,62 @@ func (s *Store) MergeFeed(ctx context.Context, from, into int64) ([]Merged, erro
 			return err
 		}
 		return moveMentions(ctx, tx, norm, intoNorm)
+	})
+	return out, err
+}
+
+// mergedFollowers are the people here who follow a feed that's to become
+// another.
+func mergedFollowers(ctx context.Context, tx *sql.Tx, from, into int64) ([]Merged, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT s.user_id, s.nick, EXISTS (SELECT 1 FROM subscriptions k WHERE k.user_id = s.user_id AND k.feed_id = ?2)
+		FROM subscriptions s WHERE s.feed_id = ?1 AND s.kind = 'follow' ORDER BY s.user_id`, from, into)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Merged
+	for rows.Next() {
+		var m Merged
+		if err := rows.Scan(&m.UserID, &m.Nick, &m.Had); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// MoveFeed has the pod fetch a feed at another of its addresses, one it
+// has from a copy merged into it; the address it leaves still reaches it.
+// It returns the feed's followers here, whose feed files name the old
+// one, and ErrNotFound when that address isn't the feed's.
+func (s *Store) MoveFeed(ctx context.Context, feedID int64, norm string) ([]Merged, error) {
+	var out []Merged
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var url, oldURL, oldNorm string
+		err := tx.QueryRowContext(ctx, `SELECT a.url, f.url, f.norm FROM feed_aliases a JOIN feeds f ON f.id = a.feed_id
+			WHERE a.norm = ? AND f.id = ? AND f.local_user_id IS NULL`, norm, feedID).Scan(&url, &oldURL, &oldNorm)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if out, err = mergedFollowers(ctx, tx, feedID, 0); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM feed_aliases WHERE norm = ?", norm); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE feeds SET url = ?, norm = ?, redirect = '' WHERE id = ?", url, norm, feedID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO feed_aliases (norm, url, feed_id) VALUES (?, ?, ?)", oldNorm, oldURL, feedID); err != nil {
+			return err
+		}
+		if err := moveFollower(ctx, tx, oldNorm, feedID); err != nil {
+			return err
+		}
+		return moveMentions(ctx, tx, oldNorm, norm)
 	})
 	return out, err
 }

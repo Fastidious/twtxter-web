@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"git.mills.io/fastidious/twtxter/fetch"
+	"git.mills.io/fastidious/twtxter/twtxt"
 
 	"git.mills.io/fastidious/twtxter-web/internal/ingest"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
@@ -19,6 +20,9 @@ const lookTimeout = 15 * time.Second
 type Looked struct {
 	Changed bool // the person's followers changed
 	NotFeed bool // there's no feed at that address
+	// Elsewhere: the address redirects to a feed the pod has at another,
+	// which is the follower's.
+	Elsewhere bool
 }
 
 // LookAtFollower reads the feed of someone said to follow a person here.
@@ -57,6 +61,15 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 	res := p.fetcher.Fetch(fctx, fetch.Request{URL: c.URL, UserAgent: ClientName + "/" + p.cfg.Version})
 	if ctx.Err() != nil {
 		return out, ctx.Err()
+	}
+	if !has && res.PermanentRedirect != "" {
+		g, err := p.st.FeedByNorm(ctx, twtxt.NormalizeFeedURL(res.PermanentRedirect))
+		switch {
+		case err == nil:
+			return p.lookElsewhere(ctx, c, claimed, g)
+		case !errors.Is(err, store.ErrNotFound):
+			return out, err
+		}
 	}
 	found := store.FeedRead
 	meta, twts := ingest.Parse(c.URL, res.Body)
@@ -100,6 +113,24 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 		return p.addFollower(ctx, c, meta.Nick, named)
 	}
 	return out, p.st.FollowerChecked(ctx, c.UserID, c.Norm, found, p.now())
+}
+
+// lookElsewhere is LookAtFollower for a follower whose address redirects
+// to this feed, which the pod has already: a second feed for the address
+// would be a copy of it, and could take its place.
+func (p *Pod) lookElsewhere(ctx context.Context, c store.FollowerToCheck, claimed bool, f store.Feed) (Looked, error) {
+	if !claimed {
+		if f.LocalUserID != 0 {
+			return Looked{}, p.st.FollowerChecked(ctx, c.UserID, c.Norm, store.FeedGone, p.now())
+		}
+		if err := p.st.MoveFollower(ctx, c.Norm, f.ID); err != nil {
+			return Looked{}, err
+		}
+	}
+	c.Norm, c.URL = f.Norm, f.URL
+	out, err := p.LookAtFollower(ctx, c, claimed)
+	out.Elsewhere = true
+	return out, err
 }
 
 // addFollower adds a follower a request named, by the nick their feed

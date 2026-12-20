@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -26,10 +27,11 @@ type readerHost struct {
 	hits   map[string]int
 	agents map[string]string
 	tokens map[string]string // token: the list
+	moves  map[string]string // path: where it redirects for good
 }
 
 func newReaderHost(t *testing.T) *readerHost {
-	h := &readerHost{files: map[string]string{}, hits: map[string]int{}, agents: map[string]string{}, tokens: map[string]string{}}
+	h := &readerHost{files: map[string]string{}, hits: map[string]int{}, agents: map[string]string{}, tokens: map[string]string{}, moves: map[string]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -48,9 +50,19 @@ func newReaderHost(t *testing.T) *readerHost {
 			}
 			return
 		}
+		if to, ok := h.moves[r.URL.Path]; ok {
+			http.Redirect(w, r, to, http.StatusMovedPermanently)
+			return
+		}
 		body, ok := h.files[r.URL.Path]
 		if !ok {
 			http.NotFound(w, r)
+			return
+		}
+		etag := fmt.Sprintf("\"%x\"", sha256.Sum256([]byte(body)))
+		w.Header().Set("ETag", etag)
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
 			return
 		}
 		fmt.Fprint(w, body)
@@ -77,6 +89,12 @@ func (h *readerHost) page(path, body string) string {
 	defer h.mu.Unlock()
 	h.files[path] = body
 	return h.url + path
+}
+
+func (h *readerHost) move(path, to string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.moves[path] = to
 }
 
 func (h *readerHost) who(token, list string) string {
@@ -400,6 +418,157 @@ func TestFollowersFeedTurnedPage(t *testing.T) {
 	p.s.recheckFollowers(context.Background())
 	p.looks()
 	people["ada"].wantFollowers("with a page in its place", "")
+}
+
+// followLine is the one "# follow" line of someone's feed file.
+func (p *testPod) followLine(nick string) string {
+	p.t.Helper()
+	_, _, body := p.get("/~" + nick + "/twtxt.txt")
+	var out []string
+	for _, l := range strings.Split(body, "\n") {
+		if strings.HasPrefix(l, "# follow ") {
+			out = append(out, l[strings.LastIndex(l, " ")+1:])
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// amyFeed is a feed that gives this address as its own, and answers ada
+// in a twt of two days ago.
+func amyFeed(p *testPod, own string, more ...string) string {
+	at := func(d time.Duration) string { return p.s.now().Add(-d).UTC().Format(time.RFC3339) }
+	body := "# nick = amy\n# url = " + own + "\n# follow = ada " + adaFeed + "\n" +
+		at(48*time.Hour) + "\t@<ada " + adaFeed + "> Hello ada\n"
+	return body + strings.Join(more, "")
+}
+
+// A follower's client may name their feed by another address than the one
+// followed here. It's the same feed: what it says is no news, and it's
+// still followed at an address that works.
+func TestFollowersAtAnotherAddress(t *testing.T) {
+	for _, redirects := range []bool{true, false} {
+		t.Run(fmt.Sprintf("redirects=%v", redirects), func(t *testing.T) {
+			p, _, clk, people := syncPod(t)
+			ada, ctx := people["ada"], context.Background()
+			h := newReaderHost(t)
+			old := h.url + "/old/amy.txt"
+			body := amyFeed(p, old)
+			amy := h.page("/amy.txt", body)
+			want := amy
+			if redirects {
+				h.move("/old/amy.txt", amy)
+			} else {
+				h.page("/old/amy.txt", body)
+				want = old // served at both, it's followed where it says it is
+			}
+			ada.follow(amy)
+			p.sync()
+			tl, _ := ada.all("/api/timeline")
+			if len(tl) != 1 {
+				t.Fatalf("%d twts in ada's timeline, want 1", len(tl))
+			}
+			hash := tl[0].Hash
+			if code, prob := ada.do("PUT", "/api/twts/"+hash+"/read", nil, nil); code != 204 {
+				t.Fatalf("read: %d %v", code, prob)
+			}
+			before, err := p.s.st.TwtByHash(ctx, hash)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			clk.add(time.Minute)
+			p.read("/~ada/twtxt.txt", one(old, "amy"))
+			ada.wantFollowers("named at the other address", "amy!")
+			fl := ada.following()
+			if len(fl) != 1 || fl[0].Feed.URL != want || fl[0].Attention != "" {
+				t.Errorf("ada follows %+v, want only %s, with nothing amiss", fl, want)
+			}
+			if got := p.followLine("ada"); got != want {
+				t.Errorf("ada's feed follows %q, want %s", got, want)
+			}
+			tl, _ = ada.all("/api/timeline")
+			if len(tl) != 1 || !tl[0].State.Read {
+				t.Errorf("ada's timeline: %+v, want the one twt, still read", tl)
+			}
+			if after, err := p.s.st.TwtByHash(ctx, hash); err != nil || after.FirstSeen != before.FirstSeen {
+				t.Errorf("first seen %d, %v; want %d as before", after.FirstSeen, err, before.FirstSeen)
+			}
+
+			// The pod doesn't look there again at every request.
+			n := h.count("/old/amy.txt")
+			clk.add(6 * time.Minute)
+			p.read("/~ada/twtxt.txt", one(old, "amy"))
+			if got := h.count("/old/amy.txt"); got != n {
+				t.Errorf("looked at the other address %d times, want %d", got, n)
+			}
+		})
+	}
+}
+
+// A follower known by an address that now redirects to a feed the pod has
+// is that feed's, not a second follower.
+func TestFollowersMovedAway(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada := people["ada"]
+	h := newReaderHost(t)
+	p.read("/~ada/twtxt.txt", one(h.feed("amy"), "amy"))
+	ada.wantFollowers("at the old address", "amy?!")
+	neu := h.page("/new/amy.txt", "# nick = amy\n2026-12-01T10:00:00Z\thello from amy\n")
+	h.move("/amy.txt", neu)
+	ada.follow(neu)
+	p.sync()
+	clk.add(recheckEvery + time.Hour)
+	p.s.recheckFollowers(context.Background())
+	p.looks()
+	p.read("/~ada/twtxt.txt", one(neu, "amy"))
+	ada.wantFollowers("at both", "amy?!")
+}
+
+// A feed whose address redirects for good to another the pod knows as
+// its own is followed there from then on, in the feed files too.
+func TestFeedMovesToItsOtherAddress(t *testing.T) {
+	for _, fresh := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fresh=%v", fresh), func(t *testing.T) {
+			p, _, clk, people := syncPod(t)
+			ada := people["ada"]
+			h := newReaderHost(t)
+			old := h.url + "/old/amy.txt"
+			body := amyFeed(p, old)
+			h.page("/old/amy.txt", body)
+			amy := h.page("/amy.txt", body)
+			ada.follow(amy)
+			ada.follow(old)
+			p.sync()
+			fl := ada.following()
+			if len(fl) != 1 || fl[0].Feed.URL != old {
+				t.Fatalf("ada follows %+v, want only %s", fl, old)
+			}
+			id := fl[0].Feed.ID
+
+			want := 1
+			if fresh {
+				want = 2
+				h.page("/amy.txt", body+p.s.now().UTC().Format(time.RFC3339)+"\tFresh\n")
+			}
+			h.move("/old/amy.txt", amy)
+			clk.add(6 * time.Minute)
+			p.sync()
+			fl = ada.following()
+			if len(fl) != 1 || fl[0].Feed.ID != id || fl[0].Feed.URL != amy || fl[0].Attention != "" {
+				t.Errorf("ada follows %+v, want only %s, with nothing amiss", fl, amy)
+			}
+			if got := p.followLine("ada"); got != amy {
+				t.Errorf("ada's feed follows %q, want %s", got, amy)
+			}
+			if tl, _ := ada.all("/api/timeline"); len(tl) != want {
+				t.Errorf("%d twts in ada's timeline, want %d", len(tl), want)
+			}
+			if again := ada.follow(old); again.ID != id {
+				t.Errorf("following the old address: feed %d, want %d", again.ID, id)
+			}
+			ada.wantFollowers("after the move", "amy!")
+		})
+	}
 }
 
 // A follower's server that hangs never holds up the feed.

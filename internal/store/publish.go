@@ -188,6 +188,9 @@ func merge(ctx context.Context, tx *sql.Tx, into, from int64) error {
 			JOIN twts t ON t.id = x.twt_id JOIN twts k ON k.feed_id = :into AND k.hash = t.hash WHERE t.feed_id = :from`,
 		`INSERT OR IGNORE INTO bookmarks (user_id, twt_id, created_at) SELECT b.user_id, k.id, b.created_at FROM bookmarks b
 			JOIN twts t ON t.id = b.twt_id JOIN twts k ON k.feed_id = :into AND k.hash = t.hash WHERE t.feed_id = :from`,
+		// The pod has had each twt since the first of the copies brought it.
+		`UPDATE twts SET first_seen = (SELECT min(t.first_seen, twts.first_seen) FROM twts t WHERE t.feed_id = :from AND t.hash = twts.hash)
+			WHERE feed_id = :into AND EXISTS (SELECT 1 FROM twts t WHERE t.feed_id = :from AND t.hash = twts.hash)`,
 		"UPDATE OR IGNORE twts SET feed_id = :into WHERE feed_id = :from",
 		"UPDATE feed_aliases SET feed_id = :into WHERE feed_id = :from",
 		"DELETE FROM feeds WHERE id = :from",

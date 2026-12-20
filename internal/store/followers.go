@@ -314,6 +314,12 @@ func followLines(ctx context.Context, tx *sql.Tx, feedID int64, before map[int64
 	return changed, nil
 }
 
+// MoveFollower makes a follower known by an address the follower whose
+// feed this is: the address leads to it.
+func (s *Store) MoveFollower(ctx context.Context, from string, feedID int64) error {
+	return s.tx(ctx, func(tx *sql.Tx) error { return moveFollower(ctx, tx, from, feedID) })
+}
+
 // moveFollower makes a follower known at one address known by a feed's
 // main one, as when the two turn out to be one feed. No one follows
 // themselves.

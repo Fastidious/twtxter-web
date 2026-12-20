@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -230,13 +231,16 @@ func (p *Pod) take(ctx context.Context, f store.Feed, res fetch.Result) (int64, 
 		if err := p.st.FetchUnchanged(ctx, f.ID, res.PermanentRedirect, now, now.Add(every)); err != nil {
 			return f.ID, err
 		}
+		if err := p.followRedirect(ctx, f, res.PermanentRedirect); err != nil {
+			return f.ID, err
+		}
 		kept, merged, err := p.mergeCopies(ctx, f.ID)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			return f.ID, nil // merged into a copy of it meanwhile
 		case err != nil:
 			return f.ID, err
-		case merged:
+		case merged || kept.URL != f.URL:
 			p.notify.FeedChanged(kept)
 		}
 		return kept.ID, nil
@@ -262,6 +266,9 @@ func (p *Pod) take(ctx context.Context, f store.Feed, res fetch.Result) (int64, 
 	if len(applied.Followed) > 0 {
 		p.notify.FollowersChanged(ctx, applied.Followed)
 	}
+	if err := p.followRedirect(ctx, f, res.PermanentRedirect); err != nil {
+		return f.ID, err
+	}
 	kept, merged, err := p.mergeCopies(ctx, f.ID)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -274,7 +281,7 @@ func (p *Pod) take(ctx context.Context, f store.Feed, res fetch.Result) (int64, 
 		p.notify.FeedChanged(kept)
 		return kept.ID, nil
 	}
-	if first || kept.Nick != f.Nick || kept.Avatar != f.Avatar || kept.Status != f.Status || kept.HashURL != f.HashURL {
+	if first || kept.URL != f.URL || kept.Nick != f.Nick || kept.Avatar != f.Avatar || kept.Status != f.Status || kept.HashURL != f.HashURL {
 		p.notify.FeedChanged(kept)
 	}
 	if len(applied.Gone) > 0 {
@@ -284,6 +291,34 @@ func (p *Pod) take(ctx context.Context, f store.Feed, res fetch.Result) (int64, 
 		p.notify.NewTwts(ctx, kept, applied.New, first)
 	}
 	return f.ID, nil
+}
+
+// followRedirect moves a feed that redirects for good to another address
+// the pod knows as its own, one a copy merged into it had: it's fetched
+// and followed there from then on. Where any other redirect leads is for
+// its followers to decide.
+func (p *Pod) followRedirect(ctx context.Context, f store.Feed, to string) error {
+	if to == "" {
+		return nil
+	}
+	followers, err := p.st.MoveFeed(ctx, f.ID, twtxt.NormalizeFeedURL(to))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	moved, err := p.st.FeedByID(ctx, f.ID)
+	if err != nil {
+		return err
+	}
+	p.log.Info("a feed moved to its other address", "from", f.URL, "to", moved.URL)
+	for _, m := range followers {
+		if err := p.moveFollow(ctx, m, f, moved); err != nil {
+			p.log.Warn("moving a follow to the feed's other address", "user", m.UserID, "feed", moved.URL, "err", err)
+		}
+	}
+	return nil
 }
 
 // mergeCopies keeps one of the copies of a feed the pod knows, the feed
@@ -325,8 +360,9 @@ func (p *Pod) mergeCopies(ctx context.Context, feedID int64) (store.Feed, bool, 
 }
 
 // keepFirst tells which of two copies of a feed to keep: a feed someone
-// here has, then one that fetches, then the one at the address the feed
-// gives as its own, then the one the pod knew first.
+// here has, then one that fetches, then one that doesn't redirect, then
+// https over the same address in http, then the one at the address the
+// feed gives as its own, then the one the pod knew first.
 func keepFirst(a, b store.Feed) bool {
 	if (a.LocalUserID != 0) != (b.LocalUserID != 0) {
 		return a.LocalUserID != 0
@@ -334,10 +370,24 @@ func keepFirst(a, b store.Feed) bool {
 	if (a.Status == "ok") != (b.Status == "ok") {
 		return a.Status == "ok"
 	}
+	if (a.Redirect == "") != (b.Redirect == "") {
+		return a.Redirect == ""
+	}
+	if a.Norm == overHTTPS(b.Norm) || b.Norm == overHTTPS(a.Norm) {
+		return a.Norm == overHTTPS(b.Norm)
+	}
 	if atOwnAddress(a) != atOwnAddress(b) {
 		return atOwnAddress(a)
 	}
 	return a.ID < b.ID
+}
+
+// overHTTPS is an http address in https, and "" for any other.
+func overHTTPS(u string) string {
+	if rest, ok := strings.CutPrefix(u, "http://"); ok {
+		return "https://" + rest
+	}
+	return ""
 }
 
 // atOwnAddress: the feed is fetched from the address its twts are hashed

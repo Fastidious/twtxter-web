@@ -310,7 +310,7 @@ func (s *Server) sawFollower(ctx context.Context, c *store.FollowerToCheck) (boo
 	if changed {
 		s.FollowersChanged(ctx, []int64{c.UserID})
 	}
-	return known || s.followers.isHeld("no "+c.Norm, s.now()), nil
+	return known || s.followers.isHeld("no "+c.Norm, s.now()) || s.followers.isHeld(elsewhere(*c), s.now()), nil
 }
 
 func (s *Server) lookAtFollower(ctx context.Context, j followJob) error {
@@ -327,10 +327,20 @@ func (s *Server) lookAtFollower(ctx context.Context, j followJob) error {
 	if got.NotFeed {
 		s.followers.hold("no "+c.Norm, s.now(), rejectFor)
 	}
+	if got.Elsewhere {
+		s.followers.hold(elsewhere(c), s.now(), rejectFor)
+	}
 	if got.Changed {
 		s.FollowersChanged(ctx, []int64{c.UserID})
 	}
 	return nil
+}
+
+// elsewhere is the key that holds an address which redirects to a feed
+// the pod has. It's per person followed: the others may not have this
+// follower yet.
+func elsewhere(c store.FollowerToCheck) string {
+	return fmt.Sprintf("elsewhere %d %s", c.UserID, c.Norm)
 }
 
 // FollowersChanged implements pod.Notifier: a list that's open shows it.
