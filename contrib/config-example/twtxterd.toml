@@ -58,7 +58,9 @@ trusted_proxies = ["127.0.0.1", "::1"]
 # LANG and the variables in env. TWTXTER_ACTION is post, edit, delete,
 # release, follow, unfollow, metadata or import; or remove, once an admin
 # deleted the account, run in the folder above the feed's, which is gone
-# by then. Empty, the default, runs nothing.
+# by then. TWTXTER_CHANGED_FILES has a file per line, a new archive before
+# the feed that points at it: copy them all. Empty, the default, runs
+# nothing.
 #
 # This one pushes each feed's folder, a git repository with a remote,
 # after every change. Under the systemd unit, HOME is /var/lib/twtxterd,

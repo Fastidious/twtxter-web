@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { sessionQuery } from "@/api/queries";
 import {
+  Archives,
   Domains,
   FailingFeeds,
   Hook,
@@ -38,6 +39,9 @@ function AdminPage() {
         </Section>
         <Section title="Readers">
           <OpenReading />
+        </Section>
+        <Section title="Archives">
+          <Archives />
         </Section>
         <Section title="Certificates to review">
           <WaitingCerts />

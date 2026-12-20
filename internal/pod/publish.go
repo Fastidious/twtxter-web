@@ -43,6 +43,7 @@ type Change struct {
 	Files  []string // files that changed, besides the feed
 
 	history bool // the feed's past, as an import brings: no news to anyone
+	posted  int  // post: how many twts it publishes
 }
 
 // FeedDir is where a person's feed and its archives live.
@@ -194,6 +195,15 @@ var errUnchanged = errors.New("unchanged")
 // its owner would rather not, takes it in and, if hook, runs the publish
 // hook.
 func (p *Pod) write(ctx context.Context, o owner, ff *twtxt.FeedFile, ch Change, hook bool) error {
+	if ch.posted > 0 {
+		// The twt goes out whether or not the old ones can be archived:
+		// the next post tries again.
+		if path, err := p.archive(ctx, o, ff, ch.posted); err != nil {
+			p.log.Error("archiving old twts", "user", o.user.Nick, "err", err)
+		} else if path != "" {
+			ch.Files = append(ch.Files, path)
+		}
+	}
 	setFollowing(ff, o.user.FollowsPublic)
 	if o.user.StampClient {
 		ff.SetField("client", ClientName+"/"+p.cfg.Version)
@@ -323,7 +333,7 @@ func (p *Pod) Post(ctx context.Context, userID int64, text string, hold time.Dur
 	if _, err := p.mutateLocked(ctx, userID, func(o owner, ff *twtxt.FeedFile, hashURL string) (Change, error) {
 		tw := ff.AppendTwt(nextTime(ff, nil, p.now()), text)
 		hash, _ = twtxt.Hash(hashURL, tw.Created, tw.Text)
-		return Change{Action: "post", Hash: hash}, nil
+		return Change{Action: "post", Hash: hash, posted: 1}, nil
 	}); err != nil {
 		return store.Twt{}, err
 	}
@@ -468,7 +478,7 @@ func (p *Pod) releaseLocked(ctx context.Context, userID int64) (int, error) {
 			for _, t := range held {
 				ff.AppendTwt(time.UnixMilli(t.Created).UTC(), t.Text)
 			}
-			return Change{Action: "post", Hash: held[len(held)-1].Hash}, nil
+			return Change{Action: "post", Hash: held[len(held)-1].Hash, posted: len(held)}, nil
 		}); err != nil {
 			return 0, err
 		}

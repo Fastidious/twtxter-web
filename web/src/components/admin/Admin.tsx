@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { formErrors } from "@/api/account";
 import {
   addPodDomain,
+  adminArchivesQuery,
   adminCertsQuery,
   adminDomainsQuery,
   adminHookQuery,
@@ -17,13 +18,14 @@ import {
   failingFeedsQuery,
   makeResetLink,
   removeDomain,
+  setArchives,
   setOpenReading,
   setPodDescription,
   verifyDomain,
   withdrawAnyInvite,
 } from "@/api/admin";
 import { sessionQuery } from "@/api/queries";
-import type { AdminDomain, AdminUser, AdminUserChange, HookRun, Session } from "@/api/types.gen";
+import type { AdminDomain, AdminUser, AdminUserChange, ArchiveSettings, HookRun, Session } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
 import { fullTime, shortAgo } from "@/lib/time";
 import { FormError, TextField } from "../auth/AuthPage";
@@ -218,6 +220,88 @@ export function OpenReading() {
     >
       <Switch checked={on} disabled={!pod || m.isPending} onChange={(v) => m.mutate(v)} label="Anyone can read the pod signed out" />
     </Field>
+  );
+}
+
+/** When the pod moves the oldest twts of a long feed into an archive: a switch, and the two numbers. */
+export function Archives() {
+  const q = useQuery(adminArchivesQuery());
+  if (!q.data) return <Pending q={q} />;
+  return <ArchivesForm saved={q.data} />;
+}
+
+const digits = (s: string) => s.replace(/\D/g, "");
+
+function ArchivesForm({ saved }: { saved: ArchiveSettings }) {
+  const qc = useQueryClient();
+  const [past, setPast] = useState(String(saved.past));
+  const [keep, setKeep] = useState(String(saved.keep));
+  useEffect(() => {
+    setPast(String(saved.past));
+    setKeep(String(saved.keep));
+  }, [saved.past, saved.keep]);
+  const done = (a: ArchiveSettings) => qc.setQueryData(["admin", "archives"], a);
+  // The switch keeps the saved numbers, not those being typed.
+  const turn = useMutation({
+    mutationFn: (on: boolean) => setArchives({ ...saved, on }),
+    onSuccess: done,
+    onError: () => toast.error("Couldn't change it. Try again."),
+  });
+  const m = useMutation({
+    mutationFn: () => setArchives({ on: saved.on, past: Number(past), keep: Number(keep) }),
+    onSuccess: (a) => {
+      done(a);
+      toast("Archive limits saved");
+    },
+  });
+  const { message, fields } = formErrors(m.error);
+  const on = turn.isPending ? turn.variables : saved.on;
+  const same = Number(past) === saved.past && Number(keep) === saved.keep;
+  return (
+    <>
+      <Field
+        label="Archive long feeds"
+        hint="A post that takes someone's feed past the limit moves its oldest twts into a file beside it. They stay readable here and everywhere else, but can't be edited or deleted any more."
+      >
+        <Switch checked={on} disabled={turn.isPending || m.isPending} onChange={(v) => turn.mutate(v)} label="Archive long feeds" />
+      </Field>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate();
+        }}
+        className="flex flex-col gap-2"
+      >
+        <fieldset disabled={!on} className="grid grid-cols-2 items-start gap-4 disabled:opacity-50">
+          <TextField
+            label="Archive past"
+            hint="twts in the feed"
+            inputMode="numeric"
+            maxLength={7}
+            value={past}
+            onChange={(v) => setPast(digits(v))}
+            error={fields.past}
+          />
+          <TextField
+            label="Keep the newest"
+            hint="twts"
+            inputMode="numeric"
+            maxLength={7}
+            value={keep}
+            onChange={(v) => setKeep(digits(v))}
+            error={fields.keep}
+          />
+        </fieldset>
+        <FormError>{fields.past || fields.keep ? undefined : message}</FormError>
+        <div className="flex justify-end">
+          <Button type="submit" variant="primary" disabled={!on || same || m.isPending || turn.isPending}>
+            {m.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+            Save limits
+          </Button>
+        </div>
+      </form>
+    </>
   );
 }
 

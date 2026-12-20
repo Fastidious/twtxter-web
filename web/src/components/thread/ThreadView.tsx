@@ -22,7 +22,7 @@ import { Embeds } from "../twt/Embeds";
 import { useInks } from "../twt/ink";
 import { RichText } from "../twt/RichText";
 import { TimeAgo } from "../twt/TimeAgo";
-import { copy, permalink, TwtActions, useTwtCommands } from "../twt/TwtActions";
+import { canChange, copy, permalink, TwtActions, useTwtCommands } from "../twt/TwtActions";
 import { DIM, HeldNote } from "../twt/TwtRow";
 import { IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from "../ui/primitives";
 import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } from "./layout";
@@ -192,7 +192,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
           "Shift+R": () => t && ui.openCompose({ kind: "reply", twt: t, branch: true }),
           b: () => t && toggleBookmark(t),
           u: () => t && markRead(t, !t.state.read),
-          e: () => t?.state.own && ui.openCompose({ kind: "edit", twt: t }),
+          e: () => t && canChange(t) && ui.openCompose({ kind: "edit", twt: t }),
           d: () => t && askDelete(t),
           // Once per press, however long it's held.
           f: (e) => t && !e.repeat && toggleFollow(t),

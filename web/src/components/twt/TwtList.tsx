@@ -14,7 +14,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useReader } from "@/lib/reader";
 import { useOpenTwt, useUI } from "@/lib/ui";
 import { Spinner } from "../ui/primitives";
-import { copy, permalink, useTwtCommands } from "./TwtActions";
+import { canChange, copy, permalink, useTwtCommands } from "./TwtActions";
 import { ConversationRow, Divider, TwtRow } from "./TwtRow";
 
 type Item = { key: string; twt?: Twt; conv?: Conversation };
@@ -169,7 +169,7 @@ function ListBody({
           "Shift+R": () => twt && ui.openCompose({ kind: "reply", twt, branch: true }),
           b: () => twt && toggleBookmark(twt),
           u: () => twt && markRead(twt, !twt.state.read),
-          e: () => twt?.state.own && ui.openCompose({ kind: "edit", twt }),
+          e: () => twt && canChange(twt) && ui.openCompose({ kind: "edit", twt }),
           d: () => twt && askDelete(twt),
           // Once per press, however long it's held.
           f: (e) => twt && !e.repeat && toggleFollow(twt),

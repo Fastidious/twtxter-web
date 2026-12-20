@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"git.mills.io/fastidious/twtxter/fetch"
@@ -61,6 +62,8 @@ type Pod struct {
 	log     *slog.Logger
 	now     func() time.Time
 	wake    chan struct{}
+
+	archiving atomic.Pointer[Archiving] // nil for DefaultArchiving
 
 	locks    sync.Map // user id: *sync.Mutex, one writer per feed
 	holdWake chan struct{}

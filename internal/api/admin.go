@@ -116,6 +116,17 @@ type PodDescriptionRequest struct {
 	Description string `json:"description"`
 }
 
+// ArchiveSettings are when the pod archives the feeds of the people here:
+// with On, a post that takes a feed past Past twts moves all but the newest
+// Keep of them into an archive file beside it. GET and PUT
+// /api/admin/archives, both answered with them. Archives already made stay
+// as they are. Errors: 422 bad_archives, naming the fields.
+type ArchiveSettings struct {
+	On   bool `json:"on"`
+	Past int  `json:"past"` // 10 or more
+	Keep int  `json:"keep"` // 1 or more, and fewer than Past
+}
+
 // AdminStats count what the pod holds.
 type AdminStats struct {
 	Version   string `json:"version"`

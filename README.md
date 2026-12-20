@@ -28,6 +28,11 @@ people in.
   record, and it serves your feed. It can even be your feed's main
   address. An admin can also add pod domains that anyone on the pod may
   use, such as `example.com/~nick/twtxt.txt`.
+- **Long feeds are archived.** A post that takes a feed past 1000 twts
+  moves all but the newest 100 into `twtxt-YYYY-MM-DD.txt` beside it, which
+  the feed's `# prev` line points at, so a feed stays quick to fetch and
+  nothing is lost. Archived twts can't be edited or deleted. An admin
+  changes the numbers, or turns it off, on the admin page.
 - **Bring your feed along.** Import the feed you had elsewhere, with its
   archives and follows. Its address stays its identity, so its twts keep
   their hashes and conversations hold together.
@@ -183,10 +188,12 @@ elsewhere: a git push, an rsync. It runs in the feed's folder with
 `TWTXTER_CHANGED_FILES`, `TWTXTER_ACTION` and `TWTXTER_TWT_HASH`, and
 otherwise only `PATH`, `HOME`, `LANG` and the variables in `env`.
 `TWTXTER_ACTION` is `post`, `edit`, `delete`, `release`, `follow`,
-`unfollow`, `metadata` or `import`. When an admin deletes an account the
-hook runs once more with `remove`, in the folder above the feed's, which
-is gone by then. People on the pod never run commands. Keep the
-configuration file owned by root and read-only to the pod's user.
+`unfollow`, `metadata` or `import`. `TWTXTER_CHANGED_FILES` has a file per
+line, a new archive before the feed that points at it: a mirror must copy
+them all, or its feed's `# prev` leads nowhere. When an admin deletes an
+account the hook runs once more with `remove`, in the folder above the
+feed's, which is gone by then. People on the pod never run commands. Keep
+the configuration file owned by root and read-only to the pod's user.
 
 ## Command line
 

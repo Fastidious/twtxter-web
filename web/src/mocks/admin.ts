@@ -5,6 +5,7 @@ import type {
   AdminStats,
   AdminUser,
   AdminUserChange,
+  ArchiveSettings,
   CertReview,
   FailingFeed,
   Invite,
@@ -176,7 +177,20 @@ const failing = (): FailingFeed[] =>
 
 const allInvites = (): Invite[] => [...myInvites().map((i) => ({ ...i, by: "ada" })), ...others];
 
+let archives: ArchiveSettings = { on: true, past: 1000, keep: 100 };
+
 export const adminHandlers = [
+  http.get("/api/admin/archives", () => HttpResponse.json(archives)),
+  http.put("/api/admin/archives", async ({ request }) => {
+    const a = (await request.json()) as ArchiveSettings;
+    const fields: Record<string, string> = {};
+    if (a.past < 10) fields.past = "At least 10.";
+    if (a.keep < 1) fields.keep = "At least 1.";
+    else if (a.keep >= a.past) fields.keep = "Fewer than the number to archive past.";
+    if (Object.keys(fields).length) return problem(422, "bad_archives", "Those numbers don't work", undefined, fields);
+    archives = a;
+    return HttpResponse.json(archives);
+  }),
   http.put("/api/admin/reading", async ({ request }) => {
     setOpen(((await request.json()) as OpenReadingRequest).open);
     return HttpResponse.json(pod());

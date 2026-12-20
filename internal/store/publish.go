@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -600,6 +601,16 @@ func (s *Store) ApplyArchive(ctx context.Context, feedID int64, twts []NewTwt, n
 		return nil
 	})
 	return n, err
+}
+
+// MarkArchived records that twts of a feed moved out of it into one of its
+// archives, so that their leaving the feed isn't taken for a deletion.
+// What people marked on them stays.
+func (s *Store) MarkArchived(ctx context.Context, feedID int64, hashes []string) error {
+	b, _ := json.Marshal(hashes)
+	_, err := s.w.ExecContext(ctx, `UPDATE twts SET archived = 1
+		WHERE feed_id = ? AND present = 1 AND held = 0 AND hash IN (SELECT value FROM json_each(?))`, feedID, string(b))
+	return err
 }
 
 // HasTwts says whether a feed has anything in it, held twts included.

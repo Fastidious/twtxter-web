@@ -145,6 +145,9 @@ func (s *Server) Prepare(ctx context.Context) error {
 	if err := s.loadPodDescription(ctx); err != nil {
 		return err
 	}
+	if err := s.loadArchiving(ctx); err != nil {
+		return err
+	}
 	users, err := s.st.Users(ctx)
 	if err != nil {
 		return err

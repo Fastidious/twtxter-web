@@ -154,7 +154,18 @@ func (h *hooks) env(u store.User, feedFile string, ch Change) []string {
 	for _, k := range keys {
 		env = append(env, k+"="+h.cfg.Env[k])
 	}
-	files := append([]string{feedFile}, ch.Files...)
+	// An archive goes before the feed that points at it, so a mirror that
+	// copies the files in this order never serves a "# prev" to nothing.
+	var files []string
+	rest := []string{feedFile}
+	for _, f := range ch.Files {
+		if filepath.Ext(f) == ".txt" {
+			files = append(files, f)
+		} else {
+			rest = append(rest, f)
+		}
+	}
+	files = append(files, rest...)
 	return append(env,
 		"TWTXTER_USER="+u.Nick,
 		"TWTXTER_FEED_FILE="+feedFile,

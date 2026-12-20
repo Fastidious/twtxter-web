@@ -107,16 +107,20 @@ type List struct {
 	Limit    int
 }
 
-// where is what every list leaves out: twts gone from their feed or
-// archived, muted feeds and conversations and, if the user asks, bots.
+// where is what every list leaves out: twts gone from their feed, muted
+// feeds and conversations and, if the user asks, bots. Archived twts are
+// out of the lists that follow what's new, but stay where people look for
+// a twt they know of: mentions, bookmarks and search.
 func (l List) where() (string, []any) { return l.whereAs("t", "f") }
 
 // whereAs is where, for the twts and feeds tables named t and f.
 func (l List) whereAs(t, f string) (string, []any) {
 	w := []string{"{t}.present = 1", "({t}.held = 0 OR {f}.local_user_id IS :u)"}
-	if l.Archived && l.View == "feed" {
+	switch {
+	case l.View == "feed" && l.Archived:
 		w = append(w, "{t}.archived = 1")
-	} else {
+	case l.View == "mentions" || l.View == "bookmarks" || l.View == "search":
+	default:
 		w = append(w, "{t}.archived = 0")
 	}
 	args := []any{sql.Named("u", l.UserID)}
@@ -483,13 +487,14 @@ type FeedStats struct {
 	FollowsYou      bool
 }
 
-// StatsOf counts a feed's twts and the followers the pod knows of: feeds
+// StatsOf counts a feed's twts, with the archived ones of a feed hosted
+// here, all of which the pod has, and the followers the pod knows of: feeds
 // whose "# follow" lines name it, and pod users who follow it. Those who
 // keep their follows to themselves count, but aren't said to follow you.
 func (s *Store) StatsOf(ctx context.Context, f Feed, userID int64) (FeedStats, error) {
 	var st FeedStats
 	err := s.r.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM twts WHERE feed_id = :id AND present = 1 AND archived = 0),
+		(SELECT count(*) FROM twts WHERE feed_id = :id AND present = 1 AND (archived = 0 OR :local != 0)),
 		(SELECT count(*) FROM (SELECT feed_id FROM feed_follows WHERE norm = :norm OR norm IN (SELECT norm FROM feed_aliases WHERE feed_id = :id)
 			UNION SELECT lf.id FROM subscriptions s JOIN feeds lf ON lf.local_user_id = s.user_id WHERE s.feed_id = :id AND s.kind = 'follow')),
 		EXISTS (SELECT 1 FROM feed_follows ff WHERE ff.feed_id = :id AND ff.norm IN (SELECT norm FROM feeds WHERE local_user_id = :u

@@ -5,6 +5,7 @@ import type {
   AdminStats,
   AdminUser,
   AdminUserChange,
+  ArchiveSettings,
   CertReview,
   FailingFeed,
   Feed,
@@ -23,6 +24,7 @@ export const adminInvitesQuery = () => ({ queryKey: ["admin", "invites"], queryF
 export const adminCertsQuery = () => ({ queryKey: ["admin", "certs"], queryFn: () => api<CertReview[]>("/api/admin/certs") });
 export const failingFeedsQuery = () => ({ queryKey: ["admin", "feeds"], queryFn: () => api<FailingFeed[]>("/api/admin/feeds") });
 export const adminDomainsQuery = () => ({ queryKey: ["admin", "domains"], queryFn: () => api<AdminDomain[]>("/api/admin/domains") });
+export const adminArchivesQuery = () => ({ queryKey: ["admin", "archives"], queryFn: () => api<ArchiveSettings>("/api/admin/archives") });
 export const adminHookQuery = () => ({ queryKey: ["admin", "hook"], queryFn: () => api<AdminHook>("/api/admin/hook") });
 
 export const changeUser = (id: number, change: AdminUserChange) =>
@@ -35,6 +37,7 @@ export const removeDomain = (host: string) => api<void>(`/api/admin/domains/${en
 export const addPodDomain = (host: string) => api<AdminDomain>("/api/admin/domains", { method: "POST", json: { host } });
 export const setOpenReading = (open: boolean) => api<Pod>("/api/admin/reading", { method: "PUT", json: { open } });
 export const setPodDescription = (description: string) => api<Pod>("/api/admin/description", { method: "PUT", json: { description } });
+export const setArchives = (a: ArchiveSettings) => api<ArchiveSettings>("/api/admin/archives", { method: "PUT", json: a });
 export const fetchFeedNow = (id: number) => api<Feed>(`/api/admin/feeds/${id}/fetch`, { method: "POST" });
 
 export const resetInfo = (token: string) => api<ResetInfo>("/api/reset/check", { method: "POST", json: { token } });

@@ -120,6 +120,9 @@ function MemberActions({ twt, className }: { twt: Twt; className?: string }) {
   );
 }
 
+/** Whether you may edit or delete a twt: it's yours, and not in an archive, where twts stay as they are. */
+export const canChange = ({ state }: Twt) => state.own && !state.archived;
+
 /** What a twt's menu and the keys f, N, m and d do: the author's for others' twts, deleting for yours. */
 export function useTwtCommands() {
   const { setDeleting, setRenaming } = useUI();
@@ -137,7 +140,7 @@ export function useTwtCommands() {
       else toast("Only feeds you follow have a name of your own");
     },
     toggleMute: ({ feed, state }: Twt) => !state.own && mute.mutate({ feed, on: !feed.muted }),
-    askDelete: (t: Twt) => t.state.own && setDeleting(t),
+    askDelete: (t: Twt) => canChange(t) && setDeleting(t),
   };
 }
 
@@ -163,7 +166,7 @@ export function TwtMenu({ twt }: { twt: Twt }) {
         <MenuItem icon={<GitBranch />} keys="R" onSelect={() => ui.openCompose({ kind: "reply", twt, branch: true })}>
           Branch off a sub-thread
         </MenuItem>
-        {own && (
+        {canChange(twt) && (
           <>
             <MenuItem icon={<Pencil />} keys="e" onSelect={() => ui.openCompose({ kind: "edit", twt })}>
               Edit
