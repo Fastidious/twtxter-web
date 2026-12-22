@@ -54,7 +54,12 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 			case f.Status == "gone":
 				return Looked{NotFeed: true}, nil
 			}
-			// The pod keeps it fresh: had it named them, they'd be known.
+			// It may name them since the last fetch, and its server say that
+			// nothing changed. Reading it whole adds them if it does.
+			out, err := p.rereadFollower(ctx, c, f)
+			if err != nil || out.NotFeed {
+				return out, err
+			}
 			return p.addFollower(ctx, c, f.Nick, false)
 		}
 	}
@@ -121,7 +126,7 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 // rereadFollower looks again at a follower whose feed someone here
 // follows. It fetches the whole feed, even one its server says hasn't
 // changed: yarnd dates a feed by its last twt, so the usual fetches don't
-// see a "# follow" line go until the next one.
+// see a "# follow" line come or go until the next one.
 func (p *Pod) rereadFollower(ctx context.Context, c store.FollowerToCheck, f store.Feed) (Looked, error) {
 	f.ETag, f.LastModified = "", ""
 	id, err := p.fetch(ctx, f)

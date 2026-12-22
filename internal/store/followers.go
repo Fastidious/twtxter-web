@@ -18,7 +18,7 @@ const (
 	// follows no one.
 	FollowerLasts = 30 * 24 * time.Hour
 	// FollowerMemory is how long someone who left is remembered, so that
-	// coming back is no news.
+	// coming back isn't marked new.
 	FollowerMemory = 365 * 24 * time.Hour
 	// FollowersQuiet is how long the followers found after an upgrade, an
 	// import or a new domain are taken for old ones.
@@ -35,13 +35,19 @@ type Follower struct {
 	Norm, URL, Nick string
 	FeedID          int64 // their feed, when the pod has it; else 0
 	Confirmed       bool  // their feed's "# follow" lines name the person's
-	Since           int64 // when they were first seen following; 0 if before the pod kept track
+	Since           int64 // when they were first seen following, or back after they left; 0 if before the pod kept track
 	New             bool  // not shown in the list yet
 }
 
 // addressesOf are the normalized addresses of the feed of the user in x.
 const addressesOf = `(SELECT own.norm FROM feeds own WHERE own.local_user_id = x.user_id
 	UNION ALL SELECT a.norm FROM feeds own JOIN feed_aliases a ON a.feed_id = own.id WHERE own.local_user_id = x.user_id)`
+
+// sinceBack is when a followers row's person was first seen following, once
+// something names them again: now for one who had left, so that they're
+// among the latest in the list. A feed that was gone and is back never
+// stopped following.
+const sinceBack = `CASE WHEN left_at != 0 AND lost_at = 0 THEN :now ELSE first_seen END`
 
 // confirmedX is whether the followers row x is confirmed.
 const confirmedX = `EXISTS (SELECT 1 FROM feeds ff_f JOIN feed_follows ff ON ff.feed_id = ff_f.id
@@ -108,8 +114,8 @@ func (s *Store) SawFollower(ctx context.Context, userID int64, norm string, at t
 	if !back && ms(at)-last < seenEvery.Milliseconds() {
 		return true, false, nil
 	}
-	_, err = s.w.ExecContext(ctx, "UPDATE followers SET last_seen = ?, left_at = CASE WHEN lost_at = 0 THEN 0 ELSE left_at END WHERE user_id = ? AND norm = ?",
-		ms(at), userID, norm)
+	_, err = s.w.ExecContext(ctx, "UPDATE followers SET last_seen = :now, first_seen = "+sinceBack+", left_at = CASE WHEN lost_at = 0 THEN 0 ELSE left_at END WHERE user_id = :u AND norm = :norm",
+		sql.Named("now", ms(at)), sql.Named("u", userID), sql.Named("norm", norm))
 	return true, back && err == nil, err
 }
 
@@ -121,7 +127,7 @@ func (s *Store) AddFollower(ctx context.Context, userID int64, norm, url, nick s
 		SELECT u.id, :norm, :url, :nick, CASE WHEN u.followers_quiet_until > :now THEN 0 ELSE :now END, :now, :now,
 			CASE WHEN u.followers_quiet_until > :now THEN :now ELSE 0 END, CASE WHEN u.followers_quiet_until > :now THEN :now ELSE 0 END
 		FROM users u WHERE u.id = :u AND (:confirmed OR (SELECT count(*) FROM followers x WHERE x.user_id = u.id AND x.left_at = 0 AND NOT `+confirmedX+`) < :max)
-		ON CONFLICT (user_id, norm) DO UPDATE SET last_seen = excluded.last_seen, checked_at = excluded.checked_at, lost_at = 0, left_at = 0`,
+		ON CONFLICT (user_id, norm) DO UPDATE SET first_seen = `+sinceBack+`, last_seen = excluded.last_seen, checked_at = excluded.checked_at, lost_at = 0, left_at = 0`,
 		sql.Named("u", userID), sql.Named("norm", norm), sql.Named("url", url), sql.Named("nick", truncate(nick, 64)),
 		sql.Named("confirmed", confirmed), sql.Named("max", MaxUnconfirmed), sql.Named("now", ms(at)))
 	if err != nil {
@@ -299,7 +305,7 @@ func followLines(ctx context.Context, tx *sql.Tx, feedID int64, before map[int64
 			SELECT u.id, f.norm, f.url, f.nick, CASE WHEN u.followers_quiet_until > :now THEN 0 ELSE :now END, :now,
 				CASE WHEN u.followers_quiet_until > :now THEN :now ELSE 0 END, CASE WHEN u.followers_quiet_until > :now THEN :now ELSE 0 END
 			FROM feeds f, users u WHERE f.id = :id AND u.id = :u
-			ON CONFLICT (user_id, norm) DO UPDATE SET url = excluded.url, nick = excluded.nick, checked_at = excluded.checked_at, lost_at = 0, left_at = 0`,
+			ON CONFLICT (user_id, norm) DO UPDATE SET first_seen = `+sinceBack+`, url = excluded.url, nick = excluded.nick, checked_at = excluded.checked_at, lost_at = 0, left_at = 0`,
 			sql.Named("now", ms(at)), sql.Named("id", feedID), sql.Named("u", id)); err != nil {
 			return nil, err
 		}

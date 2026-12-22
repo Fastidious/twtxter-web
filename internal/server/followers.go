@@ -309,45 +309,50 @@ func (s *Server) askWhoFollows(ctx context.Context, j followJob) error {
 			continue
 		}
 		c := store.FollowerToCheck{UserID: j.follower.UserID, Norm: norm, URL: u, Nick: nick}
-		known, err := s.sawFollower(ctx, &c)
+		done, back, err := s.sawFollower(ctx, &c)
 		if err != nil {
 			return err
 		}
-		if !known {
-			s.queueFollow(followJob{follower: c, claimed: true}) // no room: at the next list
+		if !done {
+			s.queueFollow(followJob{follower: c, claimed: !back}) // no room: at the next list, or the daily look
 		}
 	}
 	return nil
 }
 
-// sawFollower notes a follower a request named, and tells whether the pod
-// is done with them: it knows them, or won't look at their address.
-func (s *Server) sawFollower(ctx context.Context, c *store.FollowerToCheck) (bool, error) {
+// sawFollower notes a follower a request named. done is whether that's all:
+// the pod knows them, or won't look at their address. back is whether they
+// had left: the pod has them again, and looks at their feed again, which
+// may name the person once more.
+func (s *Server) sawFollower(ctx context.Context, c *store.FollowerToCheck) (done, back bool, err error) {
 	f, err := s.st.FeedByNorm(ctx, c.Norm)
 	switch {
 	case err == nil && f.LocalUserID != 0:
-		return true, nil // their feed here says whom they follow
+		return true, false, nil // their feed here says whom they follow
 	case err == nil:
 		c.Norm = f.Norm
 	case !errors.Is(err, store.ErrNotFound):
-		return false, err
+		return false, false, err
 	}
-	known, changed, err := s.st.SawFollower(ctx, c.UserID, c.Norm, s.now())
+	known, back, err := s.st.SawFollower(ctx, c.UserID, c.Norm, s.now())
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	if changed {
+	if back {
 		s.FollowersChanged(ctx, []int64{c.UserID})
 	}
-	return known || s.followers.isHeld("no "+c.Norm, s.now()) || s.followers.isHeld(elsewhere(*c), s.now()), nil
+	done = known && !back || s.followers.isHeld("no "+c.Norm, s.now()) || s.followers.isHeld(elsewhere(*c), s.now())
+	return done, back, nil
 }
 
 func (s *Server) lookAtFollower(ctx context.Context, j followJob) error {
 	c := j.follower
 	if j.claimed {
-		if done, err := s.sawFollower(ctx, &c); err != nil || done {
+		done, back, err := s.sawFollower(ctx, &c)
+		if err != nil || done {
 			return err
 		}
+		j.claimed = !back
 	}
 	got, err := s.sync.LookAtFollower(ctx, c, j.claimed)
 	if err != nil {

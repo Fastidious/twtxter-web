@@ -93,13 +93,26 @@ func TestFollowers(t *testing.T) {
 		t.Errorf("bob's followers: %q", got)
 	}
 
-	// Taken out, they left; back, they're no news.
+	since := func(what string, at int64) {
+		t.Helper()
+		fs, err := s.Followers(ctx, ada.ID)
+		if err != nil || len(fs) == 0 {
+			t.Fatalf("%s: %v %v", what, fs, err)
+		}
+		if fs[0].Since != at {
+			t.Errorf("%s: since %d, want %d", what, fs[0].Since, at)
+		}
+	}
+
+	// Taken out, they left; back, they aren't new, but follow since now.
 	if got := apply(zed, "zed"); len(got) != 1 {
 		t.Errorf("a line taken out changed %v", got)
 	}
 	want("a line taken out", "")
+	now = now.Add(time.Minute)
 	apply(zed, "zed", adaURL)
 	want("the line back", "zed")
+	since("the line back", ms(now))
 
 	// Hiding their follows: their requests bring them back, unconfirmed.
 	apply(zed, "zed")
@@ -117,6 +130,7 @@ func TestFollowers(t *testing.T) {
 		t.Error("they came back, and the pod didn't know them")
 	}
 	want("back after a month", "zed?")
+	since("back after a month", ms(now))
 
 	// A year after they left, they're forgotten.
 	now = now.Add(FollowerLasts + time.Hour)
@@ -130,6 +144,7 @@ func TestFollowers(t *testing.T) {
 	// A feed gone for a month follows no one, whatever requests say; back,
 	// and fetched whole, it does again.
 	apply(zed, "zed", adaURL)
+	first := ms(now)
 	if err := s.FetchFailed(ctx, zed.ID, "gone", "404", now, now); err != nil {
 		t.Fatal(err)
 	}
@@ -146,6 +161,7 @@ func TestFollowers(t *testing.T) {
 	}
 	apply(zed, "zed", adaURL)
 	want("the feed back", "zed!")
+	since("the feed back", first)
 
 	// In a quiet week they're old news, since no one knows when.
 	if err := s.QuietFollowers(ctx, ada.ID, now.Add(FollowersQuiet)); err != nil {

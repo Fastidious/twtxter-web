@@ -636,6 +636,59 @@ func TestFollowersUnfollowUndated(t *testing.T) {
 	bob.wantFollowers("a day later", "")
 }
 
+// A yarnd feed doesn't look changed when its owner follows someone either.
+// A request that names one who's new, or had left, has the pod read their
+// feed whole, and whoever comes back is among the latest.
+func TestFollowersFollowUndated(t *testing.T) {
+	for _, list := range []bool{false, true} {
+		t.Run(fmt.Sprintf("list=%v", list), func(t *testing.T) {
+			p, _, clk, people := syncPod(t)
+			ada, ctx := people["ada"], context.Background()
+			h := newReaderHost(t)
+			h.dated["/amy.txt"] = "Thu, 10 Dec 2026 12:05:25 GMT"
+			amy := h.feed("amy")
+			ada.follow(amy)
+			p.sync()
+			tokens := 0
+			reads := func() {
+				if !list {
+					p.read("/~ada/twtxt.txt", one(amy, "amy"))
+					return
+				}
+				tokens++
+				p.read("/~ada/twtxt.txt", h.who(fmt.Sprint("t", tokens), fmt.Sprintf(`{"amy":%q}`, amy)))
+			}
+
+			h.feed("amy", adaFeed) // follows ada, and posts nothing
+			clk.add(time.Hour)
+			reads()
+			ada.wantFollowers("a first follow", "amy!")
+
+			clk.add(time.Hour)
+			p.read("/~ada/twtxt.txt", one(h.feed("bea", adaFeed), "bea"))
+			ada.do("POST", "/api/followers/seen", nil, nil)
+			ada.wantFollowers("bea is the latest", "bea amy")
+
+			h.feed("amy")
+			clk.add(recheckEvery + time.Hour)
+			p.s.recheckFollowers(ctx)
+			p.looks()
+			ada.wantFollowers("amy unfollows", "bea")
+
+			h.feed("amy", adaFeed)
+			clk.add(time.Hour)
+			reads()
+			ada.wantFollowers("amy is back", "amy bea")
+			before := h.count("/amy.txt")
+			clk.add(2 * time.Hour)
+			reads()
+			if n := h.count("/amy.txt") - before; n != 0 {
+				t.Errorf("looked at amy's feed %d more times once known", n)
+			}
+		})
+	}
+}
+
 // A follower known by an address that now redirects to a feed the pod has
 // is that feed's, not a second follower.
 func TestFollowersMovedAway(t *testing.T) {
