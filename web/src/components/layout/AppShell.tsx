@@ -68,9 +68,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     !outside,
   );
 
-  // Views with their own header on phones: a conversation, settings, a
-  // feed's page (a person's, for a reader).
-  const page = path.startsWith("/t/") || path.startsWith("/settings") || path.startsWith("/f/") || (reader && publicPage(path));
+  // Views with their own header on phones: a conversation, a feed's page (a
+  // person's, for a reader).
+  const page = path.startsWith("/t/") || path.startsWith("/f/") || (reader && publicPage(path));
   // The design gallery and the signed-out pages have the whole window: no
   // rail, column or tabs.
   const bare = outside || path.startsWith("/_design");

@@ -349,6 +349,18 @@ if (resetURL) await nav(new URL(resetURL).pathname + new URL(resetURL).hash);
 check("an admin's reset link opens a page for that person", !!resetURL && (await until(`document.querySelector("main")?.innerText.includes("For ${whose}.")`)), `${whose} ${resetURL || "no link"} ${await evaluate("location.pathname")}`);
 await nav("/");
 
+// Phones: settings have the bar with the menu, as every view but a
+// conversation and a feed's page does.
+await b.size(390, 844, true);
+await nav("/settings");
+await until(`document.querySelector("main h1")?.innerText === "Settings"`);
+await click(`document.querySelector('main button[aria-label="Menu"]')`);
+check("on a phone, settings open the menu", await until(`!!document.querySelector('[role=dialog] nav[aria-label="All views"]')`));
+await click(`document.querySelector('[role=dialog] a[href="/bookmarks"]')`);
+check("and it leads to another view", await until(`location.pathname === "/bookmarks" && !document.querySelector("[role=dialog]")`), await path());
+await b.size(1440, 1000);
+await nav("/");
+
 // New twts wait in a pill instead of moving the list.
 await b.go("/", dark);
 const top = await evaluate(`document.querySelector("main article[data-hash]")?.dataset.hash`);
