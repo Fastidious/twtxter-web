@@ -157,7 +157,7 @@ func TestUploads(t *testing.T) {
 // An avatar, uploaded: beside the feed, named in it, and shown by the pod
 // without fetching its own address.
 func TestAvatarUpload(t *testing.T) {
-	p, _, _, people := syncPod(t)
+	p, _, clk, people := syncPod(t)
 	ada := people["ada"]
 	var pr api.Profile
 	if code, prob := ada.send("PUT", "/api/me/avatar", "me.jpg", mediatest.WithExif(mediatest.Photo(600, 400), binary.BigEndian, 6), &pr); code != 200 {
@@ -206,6 +206,31 @@ func TestAvatarUpload(t *testing.T) {
 	}
 	if code, hdr, _ := p.get("/~ada/avatar.png"); code != 200 || hdr.Get("Content-Type") != "image/png" {
 		t.Errorf("avatar.png: %d %s", code, hdr.Get("Content-Type"))
+	}
+
+	// The same image again, over itself or after a removal, is a new
+	// address in the feed and on the pod: readers may have kept something
+	// else under the old one.
+	seen := map[string]bool{pr.Avatar: true}
+	f, _ = p.served("ada")
+	seen[f.Meta.Get("avatar")] = true
+	for _, removed := range []bool{false, true} {
+		if removed {
+			if code, prob := ada.do("DELETE", "/api/me/avatar", nil, nil); code != 200 {
+				t.Fatalf("remove: %d %v", code, prob)
+			}
+		}
+		clk.add(time.Second)
+		if code, prob := ada.send("PUT", "/api/me/avatar", "me.png", pngData.Bytes(), &pr); code != 200 {
+			t.Fatalf("the same avatar again: %d %v", code, prob)
+		}
+		f, _ := p.served("ada")
+		for _, u := range []string{f.Meta.Get("avatar"), pr.Avatar} {
+			if u == "" || seen[u] {
+				t.Errorf("the same avatar again (removed first: %v) is at %q, want a new address", removed, u)
+			}
+			seen[u] = true
+		}
 	}
 
 	// Removed: the file, the line, the profile's.

@@ -754,8 +754,9 @@ var AvatarFiles = []string{"avatar.jpg", "avatar.png"}
 
 // SetAvatar keeps an avatar beside a person's feed, as avatar.<ext>, and
 // points the feed's "# avatar" at it; with no data it removes both. The
-// address carries a short hash of the image, so readers that keep
-// avatars see a new one as new.
+// address carries a short hash of the image and the time, so readers that
+// keep avatars see each upload as new, even of the same image: they may
+// have kept something else under the old address.
 func (p *Pod) SetAvatar(ctx context.Context, userID int64, data []byte, ext string) error {
 	_, err := p.mutate(ctx, userID, func(o owner, ff *twtxt.FeedFile, _ string) (Change, error) {
 		dir := p.FeedDir(userID)
@@ -787,7 +788,7 @@ func (p *Pod) SetAvatar(ctx context.Context, userID int64, data []byte, ext stri
 			}
 			return Change{Action: "metadata", Files: files}, nil
 		}
-		sum := sha256.Sum256(data)
+		sum := sha256.Sum256(append([]byte(p.now().UTC().Format(time.RFC3339Nano)), data...))
 		u := strings.TrimSuffix(o.feed.URL, path.Base(o.feed.URL)) + name + "?v=" + hex.EncodeToString(sum[:4])
 		ff.SetField("avatar", u)
 		return Change{Action: "metadata", Files: files}, nil
