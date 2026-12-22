@@ -48,10 +48,13 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 			return out, err
 		}
 		if len(subs) > 0 && f.Status != "new" {
-			// The pod keeps it fresh: had it named them, they'd be known.
-			if !claimed || f.Status == "gone" {
-				return Looked{NotFeed: f.Status == "gone"}, nil
+			switch {
+			case !claimed:
+				return p.rereadFollower(ctx, c, f)
+			case f.Status == "gone":
+				return Looked{NotFeed: true}, nil
 			}
+			// The pod keeps it fresh: had it named them, they'd be known.
 			return p.addFollower(ctx, c, f.Nick, false)
 		}
 	}
@@ -113,6 +116,29 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 		return p.addFollower(ctx, c, meta.Nick, named)
 	}
 	return out, p.st.FollowerChecked(ctx, c.UserID, c.Norm, found, p.now())
+}
+
+// rereadFollower looks again at a follower whose feed someone here
+// follows. It fetches the whole feed, even one its server says hasn't
+// changed: yarnd dates a feed by its last twt, so the usual fetches don't
+// see a "# follow" line go until the next one.
+func (p *Pod) rereadFollower(ctx context.Context, c store.FollowerToCheck, f store.Feed) (Looked, error) {
+	f.ETag, f.LastModified = "", ""
+	id, err := p.fetch(ctx, f)
+	if err != nil {
+		return Looked{}, err
+	}
+	if f, err = p.st.FeedByID(ctx, id); err != nil {
+		return Looked{}, err
+	}
+	found := store.FeedFailed
+	switch f.Status {
+	case "ok":
+		found = store.FeedRead
+	case "gone":
+		found = store.FeedGone
+	}
+	return Looked{NotFeed: found == store.FeedGone}, p.st.FollowerChecked(ctx, c.UserID, f.Norm, found, p.now())
 }
 
 // lookElsewhere is LookAtFollower for a follower whose address redirects

@@ -28,10 +28,11 @@ type readerHost struct {
 	agents map[string]string
 	tokens map[string]string // token: the list
 	moves  map[string]string // path: where it redirects for good
+	dated  map[string]string // path: its Last-Modified, whatever it says
 }
 
 func newReaderHost(t *testing.T) *readerHost {
-	h := &readerHost{files: map[string]string{}, hits: map[string]int{}, agents: map[string]string{}, tokens: map[string]string{}, moves: map[string]string{}}
+	h := &readerHost{files: map[string]string{}, hits: map[string]int{}, agents: map[string]string{}, tokens: map[string]string{}, moves: map[string]string{}, dated: map[string]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -57,6 +58,15 @@ func newReaderHost(t *testing.T) *readerHost {
 		body, ok := h.files[r.URL.Path]
 		if !ok {
 			http.NotFound(w, r)
+			return
+		}
+		if at, ok := h.dated[r.URL.Path]; ok {
+			w.Header().Set("Last-Modified", at)
+			if r.Header.Get("If-Modified-Since") == at {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			fmt.Fprint(w, body)
 			return
 		}
 		etag := fmt.Sprintf("\"%x\"", sha256.Sum256([]byte(body)))
@@ -372,8 +382,7 @@ func TestFollowersOnThePod(t *testing.T) {
 	dan.wantFollowers("found later", "cat?! amy zed?")
 }
 
-// The pod looks again, once a day, at the followers whose feeds no one
-// here follows: that's how it learns they stopped, or started saying so.
+// The pod looks again, once a day, at the followers' feeds: that's how it learns they stopped, or started saying so.
 func TestFollowersRecheck(t *testing.T) {
 	p, _, clk, people := syncPod(t)
 	ada := people["ada"]
@@ -583,6 +592,48 @@ func TestFollowersGoneSilent(t *testing.T) {
 	hours(21)
 	looked("a day later", 2, 3, 2)
 	ada.wantFollowers("a day later", "bea zed?")
+}
+
+// yarnd dates a feed by its last twt, so when its owner unfollows, the
+// usual fetches of a feed followed here are told it hasn't changed. The
+// look a few hours later reads it whole, once for everyone it follows.
+func TestFollowersUnfollowUndated(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada, bob, ctx := people["ada"], people["bob"], context.Background()
+	const bobFeed = "http://pod.test/~bob/twtxt.txt"
+	h := newReaderHost(t)
+	h.dated["/amy.txt"] = "Thu, 10 Dec 2026 12:05:25 GMT"
+	amy := h.feed("amy", adaFeed, bobFeed)
+	ada.follow(amy)
+	p.sync()
+	for _, b := range []*browser{ada, bob} {
+		b.do("POST", "/api/followers/seen", nil, nil)
+	}
+	p.read("/~ada/twtxt.txt", one(amy, "amy"))
+	p.read("/~bob/twtxt.txt", one(amy, "amy"))
+	ada.wantFollowers("ada at first", "amy")
+	bob.wantFollowers("bob at first", "amy")
+
+	h.feed("amy", bobFeed) // unfollows ada, and posts nothing
+	clk.add(time.Hour)
+	p.sync()
+	ada.wantFollowers("after a fetch that says nothing changed", "amy")
+
+	before := h.count("/amy.txt")
+	clk.add(silentAfter)
+	p.s.recheckFollowers(ctx)
+	p.looks()
+	ada.wantFollowers("hours later", "")
+	bob.wantFollowers("still followed", "amy")
+	if n := h.count("/amy.txt") - before; n != 1 {
+		t.Errorf("looked at amy's feed %d times, want once", n)
+	}
+
+	h.feed("amy") // unfollows bob too, whose requests stopped long ago
+	clk.add(recheckEvery + time.Hour)
+	p.s.recheckFollowers(ctx)
+	p.looks()
+	bob.wantFollowers("a day later", "")
 }
 
 // A follower known by an address that now redirects to a feed the pod has

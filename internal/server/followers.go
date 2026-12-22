@@ -36,8 +36,7 @@ const (
 	lookEvery = time.Hour
 	// rejectFor is how long an address with no feed isn't looked at again.
 	rejectFor = 24 * time.Hour
-	// recheckEvery is how often the pod looks again at the followers whose
-	// feeds no one here follows.
+	// recheckEvery is how often the pod looks again at each follower.
 	recheckEvery = 24 * time.Hour
 	// silentAfter is how long after requests last named one of them it
 	// looks sooner: their client may have stopped because they unfollowed.

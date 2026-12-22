@@ -152,11 +152,12 @@ const (
 	FeedFailed = "failed" // for now: it says nothing about the follower
 )
 
-// FollowerChecked notes a look at a follower's feed and what it found.
+// FollowerChecked notes a look at a follower's feed and what it found. A
+// feed the pod has was read for everyone here it may follow.
 func (s *Store) FollowerChecked(ctx context.Context, userID int64, norm, found string, at time.Time) error {
 	_, err := s.w.ExecContext(ctx, `UPDATE followers SET checked_at = :now,
 		lost_at = CASE WHEN :found = 'read' THEN 0 WHEN :found = 'gone' AND lost_at = 0 THEN :now ELSE lost_at END
-		WHERE user_id = :u AND norm = :norm`, sql.Named("now", ms(at)), sql.Named("found", found), sql.Named("u", userID), sql.Named("norm", norm))
+		WHERE norm = :norm AND (user_id = :u OR EXISTS (SELECT 1 FROM feeds WHERE norm = :norm))`, sql.Named("now", ms(at)), sql.Named("found", found), sql.Named("u", userID), sql.Named("norm", norm))
 	return err
 }
 
@@ -167,17 +168,17 @@ type FollowerToCheck struct {
 }
 
 // FollowersToCheck lists followers to look at again, the longest ago
-// first, of those whose feeds no one here follows, which the pod doesn't
-// fetch otherwise: the ones not looked at for every, and, once, the ones
-// requests named until silent ago whose feed the pod has. The line that
-// feed had may be gone; those only requests name have none to lose.
+// first: the ones not looked at for every, and, once, the ones requests
+// named until silent ago whose feed the pod has. The line that feed had
+// may be gone; those only requests name have none to lose. A feed the pod
+// has is listed once, however many here it follows: one look does for all.
 func (s *Store) FollowersToCheck(ctx context.Context, now time.Time, every, silent time.Duration, limit int) ([]FollowerToCheck, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT x.user_id, x.norm, x.url, x.nick FROM followers x LEFT JOIN feeds f ON f.norm = x.norm
 		WHERE x.left_at = 0 AND f.local_user_id IS NULL
 		AND (x.checked_at < :now - :every
 			OR f.id IS NOT NULL AND x.last_seen > 0 AND x.last_seen <= :now - :silent AND x.checked_at < x.last_seen + :silent)
-		AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.feed_id = f.id AND s.kind = 'follow')
-		ORDER BY x.checked_at LIMIT :limit`, sql.Named("now", ms(now)), sql.Named("every", every.Milliseconds()),
+		GROUP BY x.norm, CASE WHEN f.id IS NULL THEN x.user_id END
+		ORDER BY min(x.checked_at) LIMIT :limit`, sql.Named("now", ms(now)), sql.Named("every", every.Milliseconds()),
 		sql.Named("silent", silent.Milliseconds()), sql.Named("limit", limit))
 	if err != nil {
 		return nil, err
