@@ -689,6 +689,56 @@ func TestFollowersFollowUndated(t *testing.T) {
 	}
 }
 
+// Someone who follows and unfollows before the pod reads the line that says
+// so was only ever named by requests. Once those stop, a feed that lists
+// others but not ada says they left; one that lists no one may hide it, and
+// a client that still asks for ada's feed follows her, whatever it lists.
+func TestFollowersUnfollowUnlisted(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada, bob, ctx := people["ada"], people["bob"], context.Background()
+	const bobFeed = "http://pod.test/~bob/twtxt.txt"
+	h := newReaderHost(t)
+	h.dated["/amy.txt"] = "Thu, 10 Dec 2026 12:05:25 GMT"
+	amy := one(h.feed("amy", bobFeed), "amy") // followed here
+	cat := one(h.feed("cat", "https://old.example/ada.txt"), "cat")
+	dan := one(h.feed("dan", "https://x.example/twtxt.txt"), "dan")
+	zed := one(h.feed("zed"), "zed")
+	ada.follow(h.url + "/amy.txt")
+	p.sync()
+	for _, ua := range []string{amy, cat, dan, zed} {
+		p.read("/~ada/twtxt.txt", ua)
+	}
+	p.read("/~bob/twtxt.txt", amy)
+	for _, b := range []*browser{ada, bob} {
+		b.do("POST", "/api/followers/seen", nil, nil)
+	}
+	ada.wantFollowers("at first", "amy? cat? dan? zed?")
+
+	hours := func(n int) {
+		for range n {
+			clk.add(time.Hour)
+			p.read("/~ada/twtxt.txt", cat)
+			p.read("/~bob/twtxt.txt", amy)
+			p.s.sweepFollowers(ctx)
+			p.s.recheckFollowers(ctx)
+			p.looks()
+		}
+	}
+	hours(20)
+	ada.wantFollowers("silent for less than a day", "amy? cat? dan? zed?")
+	ch, stop := p.s.hub.Subscribe(p.userID("ada"))
+	defer stop()
+	hours(30)
+	ada.wantFollowers("silent for over a day", "cat? zed?")
+	bob.wantFollowers("still followed", "amy")
+	if _, ok := waitFor(ch, time.Second, func(e events.Event) bool { return e.Name == api.EventFollowers }); !ok {
+		t.Error("no followers event")
+	}
+
+	p.read("/~ada/twtxt.txt", amy)
+	ada.wantFollowers("named again", "amy? cat? zed?")
+}
+
 // A follower known by an address that now redirects to a feed the pod has
 // is that feed's, not a second follower.
 func TestFollowersMovedAway(t *testing.T) {

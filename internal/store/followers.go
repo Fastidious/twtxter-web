@@ -17,6 +17,11 @@ const (
 	// without being named again, and how long a feed is gone before it
 	// follows no one.
 	FollowerLasts = 30 * 24 * time.Hour
+	// UnlistedLasts is that for one whose feed lists others they follow,
+	// but not the person: they don't hide it, so they stopped. Until then,
+	// their feed may only have the person at an address the pod doesn't
+	// know, which a client that still asks shows.
+	UnlistedLasts = 24 * time.Hour
 	// FollowerMemory is how long someone who left is remembered, so that
 	// coming back isn't marked new.
 	FollowerMemory = 365 * 24 * time.Hour
@@ -154,17 +159,51 @@ func (s *Store) NamesFeedOf(ctx context.Context, userID int64, follows []Follow)
 // What a look at a follower's feed found.
 const (
 	FeedRead   = "read"
+	FeedLists  = "lists" // read, and it has "# follow" lines
 	FeedGone   = "gone"
 	FeedFailed = "failed" // for now: it says nothing about the follower
 )
 
 // FollowerChecked notes a look at a follower's feed and what it found. A
-// feed the pod has was read for everyone here it may follow.
-func (s *Store) FollowerChecked(ctx context.Context, userID int64, norm, found string, at time.Time) error {
-	_, err := s.w.ExecContext(ctx, `UPDATE followers SET checked_at = :now,
-		lost_at = CASE WHEN :found = 'read' THEN 0 WHEN :found = 'gone' AND lost_at = 0 THEN :now ELSE lost_at END
-		WHERE norm = :norm AND (user_id = :u OR EXISTS (SELECT 1 FROM feeds WHERE norm = :norm))`, sql.Named("now", ms(at)), sql.Named("found", found), sql.Named("u", userID), sql.Named("norm", norm))
-	return err
+// feed the pod has was read for everyone here it may follow. It returns
+// whom they turn out to have stopped following: people the feed doesn't
+// list among those it does, and no request named them for lately.
+func (s *Store) FollowerChecked(ctx context.Context, userID int64, norm, found string, at time.Time) ([]int64, error) {
+	var left []int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		args := []any{sql.Named("now", ms(at)), sql.Named("found", found), sql.Named("u", userID), sql.Named("norm", norm), sql.Named("old", ms(at.Add(-UnlistedLasts)))}
+		if _, err := tx.ExecContext(ctx, `UPDATE followers SET checked_at = :now,
+			lost_at = CASE WHEN :found IN ('read', 'lists') THEN 0 WHEN :found = 'gone' AND lost_at = 0 THEN :now ELSE lost_at END
+			WHERE norm = :norm AND (user_id = :u OR EXISTS (SELECT 1 FROM feeds WHERE norm = :norm))`, args...); err != nil {
+			return err
+		}
+		if found != FeedLists {
+			return nil
+		}
+		rows, err := tx.QueryContext(ctx, `UPDATE followers AS x SET left_at = :now
+			WHERE norm = :norm AND (user_id = :u OR EXISTS (SELECT 1 FROM feeds WHERE norm = :norm))
+			AND left_at = 0 AND last_seen < :old AND NOT `+confirmedX+` RETURNING user_id`, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			left = append(left, id)
+		}
+		return rows.Err()
+	})
+	return left, err
+}
+
+// ListsFollows tells whether a feed has "# follow" lines.
+func (s *Store) ListsFollows(ctx context.Context, feedID int64) (bool, error) {
+	var ok bool
+	err := s.r.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM feed_follows WHERE feed_id = ?)", feedID).Scan(&ok)
+	return ok, err
 }
 
 // FollowerToCheck is a follower whose feed is due a look.

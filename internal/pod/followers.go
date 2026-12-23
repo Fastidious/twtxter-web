@@ -120,7 +120,20 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 		}
 		return p.addFollower(ctx, c, meta.Nick, named)
 	}
-	return out, p.st.FollowerChecked(ctx, c.UserID, c.Norm, found, p.now())
+	if found == store.FeedRead && len(meta.Follows) > 0 {
+		found = store.FeedLists
+	}
+	return out, p.followerChecked(ctx, c.UserID, c.Norm, found)
+}
+
+// followerChecked notes what a look at a follower's feed found, and tells
+// the people it shows they stopped following.
+func (p *Pod) followerChecked(ctx context.Context, userID int64, norm, found string) error {
+	left, err := p.st.FollowerChecked(ctx, userID, norm, found, p.now())
+	if err == nil && len(left) > 0 {
+		p.notify.FollowersChanged(ctx, left)
+	}
+	return err
 }
 
 // rereadFollower looks again at a follower whose feed someone here
@@ -140,10 +153,17 @@ func (p *Pod) rereadFollower(ctx context.Context, c store.FollowerToCheck, f sto
 	switch f.Status {
 	case "ok":
 		found = store.FeedRead
+		lists, err := p.st.ListsFollows(ctx, f.ID)
+		if err != nil {
+			return Looked{}, err
+		}
+		if lists {
+			found = store.FeedLists
+		}
 	case "gone":
 		found = store.FeedGone
 	}
-	return Looked{NotFeed: found == store.FeedGone}, p.st.FollowerChecked(ctx, c.UserID, f.Norm, found, p.now())
+	return Looked{NotFeed: found == store.FeedGone}, p.followerChecked(ctx, c.UserID, f.Norm, found)
 }
 
 // lookElsewhere is LookAtFollower for a follower whose address redirects
@@ -152,7 +172,7 @@ func (p *Pod) rereadFollower(ctx context.Context, c store.FollowerToCheck, f sto
 func (p *Pod) lookElsewhere(ctx context.Context, c store.FollowerToCheck, claimed bool, f store.Feed) (Looked, error) {
 	if !claimed {
 		if f.LocalUserID != 0 {
-			return Looked{}, p.st.FollowerChecked(ctx, c.UserID, c.Norm, store.FeedGone, p.now())
+			return Looked{}, p.followerChecked(ctx, c.UserID, c.Norm, store.FeedGone)
 		}
 		if err := p.st.MoveFollower(ctx, c.Norm, f.ID); err != nil {
 			return Looked{}, err

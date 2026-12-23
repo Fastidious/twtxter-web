@@ -233,8 +233,9 @@ twtxterd version               print the version
   hours after their client stops asking for yours, as it does when they
   unfollow. It keeps their nick, address and dates. Anyone can make up a
   User-Agent, so those whose feed doesn't list yours are marked unconfirmed
-  and not counted. A follower not heard of for a month is off the list, and
-  forgotten after a year.
+  and not counted. One of those whose client stops asking is off the list
+  after a day or two when their feed lists others they follow, or else after
+  a month. Whoever left is forgotten after a year.
 
 ## Development
 
