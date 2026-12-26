@@ -233,6 +233,21 @@ try {
   await key("j");
   await step("d on someone else's does nothing", () => key("d"), (s) => (s.dialog ? "it asks" : null));
   await step("/ goes to search", () => key("/"), (s) => (s.path.startsWith("/search") && s.focus.startsWith("input") ? null : "search input not focused"));
+  // A twt on its own: Esc shows the conversation again before it leaves.
+  await b.go("/t/kxajm5ta34ro", dark);
+  const alone = () => evaluate(`!!document.querySelector('nav[aria-label="Where this branch starts"]')`);
+  const on = () => evaluate(`document.activeElement === document.querySelector('main article[aria-current="true"]') ? document.activeElement.innerText : ""`);
+  let zoomed, twt;
+  const look = async () => { await sleep(400); zoomed = await alone(); twt = await on(); };
+  await step("z shows a reply on its own", async () => { await key("z"); await look(); }, () => (!zoomed ? "not zoomed" : twt.includes("Latest master") ? null : "focus not on it"));
+  await step("Esc shows the conversation again", async () => { await key("Escape"); await look(); }, (s) => (zoomed ? "still zoomed" : !s.path.startsWith("/t/") ? "left the conversation" : twt.includes("Latest master") ? null : "focus not on it"));
+  await step("its menu does as z does", async () => {
+    await evaluate(`document.activeElement.querySelector('[aria-label="More actions"]').focus(); true`);
+    await key("Enter");
+    await key("Enter");
+    await look();
+  }, () => (!zoomed ? "not zoomed" : twt.includes("Latest master") ? null : "focus not on it"));
+  await step("Esc works from there too", async () => { await key("Escape"); await look(); }, (s) => (zoomed ? "still zoomed" : s.path.startsWith("/t/") ? null : "left the conversation"));
   // A dialog that closes on Escape is gone before the thread's own Escape
   // sees the key: it must close the image, not leave the conversation.
   await b.go("/", dark);

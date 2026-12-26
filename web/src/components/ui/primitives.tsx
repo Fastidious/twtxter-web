@@ -111,13 +111,23 @@ export function Menu(props: ComponentProps<typeof DM.Root>) {
 }
 export const MenuTrigger = DM.Trigger;
 
-export function MenuContent({ children, align = "end" }: { children: ReactNode; align?: "start" | "end" | "center" }) {
+/** onCloseAutoFocus: closed, a menu gives the focus back to its button, unless the event's default is prevented. */
+export function MenuContent({
+  children,
+  align = "end",
+  onCloseAutoFocus,
+}: {
+  children: ReactNode;
+  align?: "start" | "end" | "center";
+  onCloseAutoFocus?: (e: Event) => void;
+}) {
   return (
     <DM.Portal>
       <DM.Content
         align={align}
         sideOffset={6}
         collisionPadding={12}
+        onCloseAutoFocus={onCloseAutoFocus}
         className="z-50 min-w-[220px] rounded-[12px] border border-line-strong bg-surface p-1.5 shadow-pop outline-none"
       >
         {children}

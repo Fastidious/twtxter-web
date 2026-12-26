@@ -12,7 +12,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { threadQuery } from "@/api/queries";
-import type { FeedRef, Twt } from "@/api/types.gen";
+import type { FeedRef, Thread, Twt } from "@/api/types.gen";
+import { noteEdit, rehash } from "./edits";
 
 /** What the composer is for. A new twt can start with a mention of someone. */
 export type ComposeTarget =
@@ -130,26 +131,21 @@ export function useOpenTwt() {
 }
 
 /**
- * An edit gives a twt a new hash, since the hash covers its text, and the
- * pod forgets the old one. A conversation open at the old hash moves to the
- * new one, drawn from what was on screen until the pod answers.
+ * Moves a twt to the hash an edit gave it, in every conversation loaded; one
+ * open at the old hash (ThreadView) goes on at the new one, drawn from what
+ * was on screen until the pod answers.
  */
 export function useFollowEdit() {
-  const router = useRouter();
   const qc = useQueryClient();
   return useCallback(
     (from: string, to: string) => {
-      if (from === to || router.state.location.pathname !== `/t/${from}`) return;
+      if (from === to) return;
+      noteEdit(from, to);
       const was = qc.getQueryData(threadQuery(from).queryKey);
-      if (was && !qc.getQueryData(threadQuery(to).queryKey)) {
-        const re = (h: string) => (h === from ? to : h);
-        const nodes = was.nodes.map((n) => ({ ...n, hash: re(n.hash), parent: n.parent && re(n.parent) }));
-        qc.setQueryData(threadQuery(to).queryKey, { ...was, root: re(was.root), nodes });
-      }
-      // The edited twt stays where it was on screen.
-      router.navigate({ to: "/t/$hash", params: { hash: to }, replace: true, resetScroll: false });
+      if (was && !qc.getQueryData(threadQuery(to).queryKey)) qc.setQueryData(threadQuery(to).queryKey, rehash(was, from, to));
+      qc.setQueriesData<Thread>({ queryKey: ["thread"] }, (t) => t && rehash(t, from, to));
     },
-    [router, qc],
+    [qc],
   );
 }
 

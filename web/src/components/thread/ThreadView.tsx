@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Bell, BellOff, ChevronRight, CornerDownRight, Ellipsis, FoldVertical, ListTree, Rows3, ZoomIn } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useTwtState } from "@/api/actions";
@@ -8,6 +8,7 @@ import { sessionQuery, threadQuery } from "@/api/queries";
 import { useMuteThread } from "@/api/reading";
 import type { Thread, ThreadNode, Twt } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
+import { latest } from "@/lib/edits";
 import { useGap } from "@/lib/gap";
 import { useKeys } from "@/lib/keys";
 import { usePrefs } from "@/lib/prefs";
@@ -26,6 +27,7 @@ import { canChange, copy, permalink, TwtActions, useTwtCommands } from "../twt/T
 import { DIM, HeldNote } from "../twt/TwtRow";
 import { IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from "../ui/primitives";
 import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } from "./layout";
+import { useZoom } from "./zoom";
 
 // Geometry, in px. The rail for level k runs through the center of the
 // avatars at depth k.
@@ -47,7 +49,14 @@ const elbowW = `calc(var(--ind) - ${AV / 2 + 4}px + var(--rail) / 2)`;
  * place of the view it was opened from.
  */
 export function ThreadView({ hash }: { hash: string }) {
-  const q = useQuery(threadQuery(hash));
+  const now = latest(hash);
+  const q = useQuery(threadQuery(now));
+  const navigate = useNavigate();
+  // Edited since it was opened, or since the entry Back led to: the address
+  // follows, and the twt stays where it was on screen.
+  useEffect(() => {
+    if (now !== hash) navigate({ to: "/t/$hash", params: { hash: now }, state: true, replace: true, resetScroll: false });
+  }, [now, hash, navigate]);
   if (q.isPending) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -79,11 +88,12 @@ export function ThreadView({ hash }: { hash: string }) {
       </div>
     );
   }
-  // Keyed by thread so fold and zoom state start fresh for each one.
-  return <ThreadBody key={q.data.root} thread={q.data} target={hash} />;
+  // Keyed by thread so fold state starts fresh for each one.
+  return <ThreadBody key={q.data.root} thread={q.data} hash={hash} />;
 }
 
-function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
+function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
+  const target = latest(hash);
   const { settings, update } = usePrefs();
   const flat = settings.threadView === "flat";
   const ui = useUI();
@@ -98,20 +108,30 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
 
   const nodes = thread.nodes;
   const byHash = useMemo(() => new Map(nodes.map((n) => [n.hash, n])), [nodes]);
-  const [focus, setFocus] = useState(target);
   const [hover, setHover] = useState<string>();
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
-  // Open deep replies zoomed in far enough to draw them.
-  const [zoom, setZoom] = useState<string | undefined>(() => {
-    const t = byHash.get(target);
-    if (!t || t.depth < MAX_DEPTH) return undefined;
-    const path = pathTo(nodes, target);
-    return path[t.depth - (MAX_DEPTH - 1)]?.hash;
-  });
-
-  useEffect(() => setFocus(target), [target]);
+  const { zoom, zoomTo: goTo, over, asked } = useZoom(thread, hash);
 
   const rows = useMemo(() => (flat ? [] : layout(nodes, { zoom, folded })), [flat, nodes, zoom, folded]);
+  // A twt, or the nearest one above it that's drawn.
+  const drawn = (h: string) => {
+    const at = new Set(rows.map((r) => r.node.hash));
+    return pathTo(nodes, h).findLast((n) => at.has(n.hash))?.hash ?? zoom;
+  };
+  const [picked, setFocus] = useState(() => (flat ? target : asked && zoom !== thread.root ? zoom : drawn(target)));
+  const focus = latest(picked);
+  // Which twt a zoom in this view was for: Back and Forward weren't.
+  const went = useRef<string>(undefined);
+  const [was, setWas] = useState({ target, zoom });
+  const opened = latest(was.target) !== target;
+  const zoomed = latest(was.zoom) !== zoom;
+  if (opened || zoomed) {
+    setWas({ target, zoom });
+    if (opened) setFocus(target);
+    // Zoomed out, the twt it was zoomed into, where it is in the conversation.
+    else if (!flat) setFocus(went.current === zoom ? zoom : drawn(latest(was.zoom)));
+  }
+
   const ordered = useMemo(() => (flat ? [...nodes].sort((a, b) => (a.twt?.createdAt ?? 0) - (b.twt?.createdAt ?? 0)) : []), [flat, nodes]);
   const visible: ThreadNode[] = flat ? ordered : rows.flatMap((r) => (r.kind === "twt" ? [r.node] : []));
   const lit = useMemo(() => litRails(rows, hover ?? focus), [rows, hover, focus]);
@@ -134,6 +154,19 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
     el.scrollIntoView({ block: first.current ? "center" : "nearest", behavior: first.current ? "instant" : "smooth" });
     first.current = false;
   }, [focus, flat, zoom]);
+  // Back scrolls to where the page was left, once it's drawn; the focused
+  // twt may have been elsewhere.
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+  const router = useRouter();
+  useEffect(
+    () =>
+      router.subscribe("onRendered", ({ fromLocation: from, toLocation: to }) => {
+        if (from?.pathname !== to.pathname || from.state.zoom === to.state.zoom) return;
+        refs.current.get(focusRef.current)?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }),
+    [router],
+  );
 
   const gap = useGap(
     visible.map((n) => n.hash),
@@ -152,11 +185,16 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
       return next;
     });
   const hasKids = (h: string) => nodes.some((n) => n.parent === h);
-  const zoomTo = (h: string | undefined) => {
-    setZoom(h && h !== thread.root ? h : undefined);
-    if (h) setFocus(h);
+  const zoomTo = (h: string) => {
+    went.current = h === thread.root ? undefined : h;
+    goTo(h);
   };
-  const toggleFlat = () => update({ threadView: flat ? "tree" : "flat" });
+  const zoomOut = () => zoomTo(byHash.get(zoom)?.parent ?? thread.root);
+  const toggleFlat = () => {
+    update({ threadView: flat ? "tree" : "flat" });
+    // Flat, nothing is zoomed, and Back would seem to do nothing.
+    if (!flat && over !== undefined) router.history.back();
+  };
 
   const t = focusTwt;
   useKeys({
@@ -176,10 +214,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
     l: () => folded.has(focus) && fold(focus, false),
     ArrowRight: () => folded.has(focus) && fold(focus, false),
     z: () => !flat && zoomTo(focus),
-    "Shift+Z": () => {
-      if (!zoom) return;
-      zoomTo(byHash.get(zoom)?.parent);
-    },
+    "Shift+Z": () => !flat && zoomOut(),
     t: toggleFlat,
     y: () => t && copy(permalink(t), "link"),
     x: () => t && ui.setRaw(t),
@@ -211,7 +246,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
   // The twts here that aren't the root: a root the pod never saw counts for nothing.
   const replies = nodes.filter((n) => n.twt && n.hash !== thread.root).length;
   const replyTo = t ?? root;
-  const crumbs = zoom ? pathTo(nodes, zoom) : [];
+  const crumbs = zoom === thread.root ? [] : pathTo(nodes, zoom);
 
   return (
     <div
@@ -253,14 +288,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
         {!reader && <MarkReadButton view="thread" hash={thread.root} />}
       </header>
 
-      {crumbs.length > 0 && !flat && (
-        <Crumbs
-          ancestors={crumbs.slice(0, -1)}
-          inks={inks}
-          onZoom={(c, i) => zoomTo(i === 0 ? undefined : c.hash)}
-          onUp={() => zoomTo(byHash.get(zoom ?? "")?.parent)}
-        />
-      )}
+      {crumbs.length > 0 && !flat && <Crumbs ancestors={crumbs.slice(0, -1)} inks={inks} onZoom={(c) => zoomTo(c.hash)} onUp={zoomOut} />}
 
       <div className={cn("flex-1 pb-4", !flat && "rails-draw", replyTo && me && "max-md:pb-24")} onPointerLeave={() => setHover(undefined)}>
         {flat
@@ -291,6 +319,7 @@ function ThreadBody({ thread, target }: { thread: Thread; target: string }) {
                   onFocus={() => setFocus(r.node.hash)}
                   onHover={(on) => setHover(on ? r.node.hash : undefined)}
                   onFold={(on) => fold(r.node.hash, on)}
+                  onView={r.depth > 0 ? () => zoomTo(r.node.hash) : undefined}
                   refs={refs.current}
                 />
               ),
@@ -339,17 +368,17 @@ function Crumbs({
 }: {
   ancestors: Crumb[];
   inks: (seed: number) => string;
-  onZoom: (c: Crumb, i: number) => void;
+  onZoom: (c: Crumb) => void;
   onUp: () => void;
 }) {
   const n = ancestors.length;
   // Indexes folded into "…": the middle ones, keeping the first and the last (phones) or last two.
   const phone = n > 2 ? range(1, n - 1) : [];
   const wide = n > 3 ? range(1, n - 2) : [];
-  const crumb = (c: Crumb, i: number) => (
+  const crumb = (c: Crumb) => (
     <button
       type="button"
-      onClick={() => onZoom(c, i)}
+      onClick={() => onZoom(c)}
       className="tap flex min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
     >
       {c.twt ? <Avatar feed={c.twt.feed} size={18} /> : null}
@@ -377,7 +406,7 @@ function Crumbs({
             {hidden.map((i) => {
               const c = ancestors[i] as Crumb;
               return (
-                <MenuItem key={c.hash} icon={c.twt ? <Avatar feed={c.twt.feed} size={18} /> : undefined} onSelect={() => onZoom(c, i)}>
+                <MenuItem key={c.hash} icon={c.twt ? <Avatar feed={c.twt.feed} size={18} /> : undefined} onSelect={() => onZoom(c)}>
                   <span style={{ color: c.twt ? inks(c.twt.feed.colorSeed) : undefined }}>{c.twt?.feed.nick ?? "unknown"}</span>
                 </MenuItem>
               );
@@ -405,7 +434,7 @@ function Crumbs({
             )}
           >
             {i > 0 && sep}
-            {crumb(c, i)}
+            {crumb(c)}
             {i === 0 && more(phone, "md:hidden")}
             {i === 0 && more(wide, "max-md:hidden")}
           </span>
@@ -517,6 +546,7 @@ function TreeRow({
   onFocus,
   onHover,
   onFold,
+  onView,
   refs,
 }: RowCommon & {
   row: Extract<Row, { kind: "twt" }>;
@@ -525,6 +555,7 @@ function TreeRow({
   onFocus: () => void;
   onHover: (on: boolean) => void;
   onFold: (on: boolean) => void;
+  onView?: () => void;
   refs: Map<string, HTMLElement>;
 }) {
   const t = row.node.twt;
@@ -562,7 +593,7 @@ function TreeRow({
           )}
           {t && (
             <div className="flex items-center gap-1 max-[359px]:gap-0">
-              <TwtActions twt={t} className="mt-0.5 max-[359px]:gap-0" />
+              <TwtActions twt={t} onView={onView} className="mt-0.5 max-[359px]:gap-0" />
               {row.childCount > 0 && !row.folded && (
                 <IconButton
                   label="Hide replies"

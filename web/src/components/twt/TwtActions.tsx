@@ -16,7 +16,9 @@ import {
   UserPlus,
   Volume2,
   VolumeX,
+  ZoomIn,
 } from "lucide-react";
+import { useRef } from "react";
 import { toast } from "sonner";
 import { useFollow, useMute, useTwtState } from "@/api/actions";
 import { useMuteThread } from "@/api/reading";
@@ -50,9 +52,16 @@ export function copy(text: string, what: string): Promise<boolean> {
   );
 }
 
-/** Reply, bookmark, its link and the rest of what can be done with a twt. */
-export function TwtActions({ twt, className }: { twt: Twt; className?: string }) {
-  return useReader() ? <ReaderActions twt={twt} className={className} /> : <MemberActions twt={twt} className={className} />;
+/**
+ * Reply, bookmark, its link and the rest of what can be done with a twt.
+ * onView, for a reply in a conversation's tree, shows it at full width.
+ */
+export function TwtActions({ twt, onView, className }: { twt: Twt; onView?: () => void; className?: string }) {
+  return useReader() ? (
+    <ReaderActions twt={twt} className={className} />
+  ) : (
+    <MemberActions twt={twt} onView={onView} className={className} />
+  );
 }
 
 /**
@@ -80,7 +89,7 @@ function ReaderActions({ twt, className }: { twt: Twt; className?: string }) {
   );
 }
 
-function MemberActions({ twt, className }: { twt: Twt; className?: string }) {
+function MemberActions({ twt, onView, className }: { twt: Twt; onView?: () => void; className?: string }) {
   const ui = useUI();
   const { toggleBookmark } = useTwtState();
   return (
@@ -115,7 +124,7 @@ function MemberActions({ twt, className }: { twt: Twt; className?: string }) {
       <IconButton label="Copy link" keys="y" onClick={() => copy(permalink(twt), "link")}>
         <Link2 className="size-[17px]" strokeWidth={1.75} />
       </IconButton>
-      <TwtMenu twt={twt} />
+      <TwtMenu twt={twt} onView={onView} />
     </div>
   );
 }
@@ -144,13 +153,14 @@ export function useTwtCommands() {
   };
 }
 
-export function TwtMenu({ twt }: { twt: Twt }) {
+export function TwtMenu({ twt, onView }: { twt: Twt; onView?: () => void }) {
   const ui = useUI();
   const { markRead } = useTwtState();
   const { toggleFollow, rename, toggleMute, askDelete } = useTwtCommands();
   const muteThread = useMuteThread();
   const own = twt.state.own;
   const following = twt.feed.sub === "follow";
+  const viewing = useRef(false);
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -162,7 +172,25 @@ export function TwtMenu({ twt }: { twt: Twt }) {
           <Ellipsis className="size-[17px]" strokeWidth={1.75} />
         </button>
       </MenuTrigger>
-      <MenuContent>
+      <MenuContent
+        // Viewing a twt moves the focus to it, where the keys go on working.
+        onCloseAutoFocus={(e) => {
+          if (viewing.current) e.preventDefault();
+          viewing.current = false;
+        }}
+      >
+        {onView && (
+          <MenuItem
+            icon={<ZoomIn />}
+            keys="z"
+            onSelect={() => {
+              viewing.current = true;
+              onView();
+            }}
+          >
+            View twt by {twt.feed.nick}
+          </MenuItem>
+        )}
         <MenuItem icon={<GitBranch />} keys="R" onSelect={() => ui.openCompose({ kind: "reply", twt, branch: true })}>
           Branch off a sub-thread
         </MenuItem>

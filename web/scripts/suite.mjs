@@ -81,6 +81,29 @@ check("it shows the branch the twt is on", branch);
 await b.key("Escape");
 check("Back returns to the list", await until(`location.pathname === "/search"`));
 
+// A reply on its own, from its menu: as wide as the twt that starts the
+// conversation. Back shows the conversation again, then the list.
+await b.go(`/search?q=${encodeURIComponent("Which version?")}`, dark);
+await click(`${articleWith("Which version?")}?.querySelector("p")`);
+const threadTwt = (words) => `[...document.querySelectorAll("main article")].find((a) => a.innerText.includes(${JSON.stringify(words)}))`;
+const zoomedIn = `!!document.querySelector('nav[aria-label="Where this branch starts"]')`;
+const topTwt = `document.querySelector("main article")`;
+const width = (el) => evaluate(`Math.round(${el}?.querySelector(".twt-text")?.getBoundingClientRect().width ?? 0)`);
+await until(`location.pathname.startsWith("/t/") && !!${threadTwt("Which version?")}`);
+await sleep(500);
+const [full, narrow] = [await width(topTwt), await width(threadTwt("Which version?"))];
+await evaluate(`${threadTwt("Which version?")}.querySelector('[aria-label="More actions"]').focus(); true`);
+await b.key("Enter");
+const viewItem = `[...document.querySelectorAll("[role=menuitem]")].find((x) => x.textContent.startsWith("View twt by lyse"))`;
+await until(`!!${viewItem}`);
+await click(viewItem);
+const viewed = await until(`${zoomedIn} && ${topTwt}?.innerText.includes("Which version?")`);
+check("a reply's menu shows it at full width", viewed && narrow < full && (await width(topTwt)) === full, `${narrow} → ${await width(topTwt)} of ${full}`);
+await b.key("Escape");
+const whole = await until(`location.pathname.startsWith("/t/") && !${zoomedIn} && !!${threadTwt("Which version?")}`);
+await b.key("Escape");
+check("Back shows the conversation, then the list", whole && (await until(`location.pathname === "/search"`)));
+
 // Back keeps the list where it was.
 await b.go("/", dark);
 await evaluate("window.scrollTo(0, 1400)");
@@ -273,6 +296,21 @@ const typed = await evaluate(`${box}.value`);
 check("a reply starts with its mention", lead === "@lyse " && typed === written, JSON.stringify(typed));
 await click(dialogButton("Reply"));
 check("a reply joins the thread", replying && (await until(`document.querySelector("main").innerText.includes(${JSON.stringify(written)})`)));
+
+// Edited while on its own: a pod gives it a new hash, and it stays there.
+await click(threadTwt(written));
+await sleep(300);
+await b.key("z");
+await until(`${topTwt}?.innerText.includes(${JSON.stringify(written)})`);
+await b.key("e");
+await compose(`${written}, edited`, "Save");
+await until(`!document.querySelector("[role=dialog]") && ${topTwt}?.innerText.includes(${JSON.stringify(`${written}, edited`)})`);
+await sleep(1000); // the pod's word of the edit, and what it has fetched again
+const stayed = await evaluate(`${zoomedIn} && ${topTwt}?.innerText.includes(${JSON.stringify(`${written}, edited`)})`);
+await b.key("Escape");
+const around = await until(`location.pathname.startsWith("/t/") && !${topTwt}?.innerText.includes(${JSON.stringify(written)})`);
+const kept = await evaluate(`document.querySelector('main article[aria-current="true"]')?.innerText.includes(${JSON.stringify(`${written}, edited`)}) ?? false`);
+check("an edited twt stays on its own, and is selected on the way back", stayed && around && kept, JSON.stringify({ stayed, around, kept }));
 
 // A mention, from the menu on someone's page: a new twt that starts with it.
 await b.go(`/f/${feeds.lyse?.id}`, { ...dark, extra: { holdSeconds: 0 } });
