@@ -1,17 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Clock, GitBranch, ImagePlus, Reply, X } from "lucide-react";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useEditTwt, usePost } from "@/api/actions";
 import { nicksQuery, replyPrefillQuery, sessionQuery } from "@/api/queries";
 import type { FeedRef, Twt } from "@/api/types.gen";
 import { IMAGE_TYPES, MaxImagesPerTwt } from "@/lib/attach";
+import { lineAt } from "@/lib/caret";
 import { cn } from "@/lib/cn";
 import { editableText } from "@/lib/editable";
 import { loadEmoji, type Match, searchEmoji } from "@/lib/emoji/search";
 import { collapseMentions } from "@/lib/mentions";
 import { usePrefs } from "@/lib/prefs";
-import { type ComposeTarget, useFullScreenDialogs, useUI, useVisibleViewport } from "@/lib/ui";
+import { type ComposeTarget, useFullScreenDialogs, useUI, useVisibleViewport, type VisibleViewport } from "@/lib/ui";
 import { writtenBody } from "@/lib/written";
 import { Author } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
@@ -34,7 +35,7 @@ export function ComposerDialog() {
       className="top-[9vh] max-sm:top-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0"
       style={view ? { top: view.top, height: view.height } : undefined}
     >
-      {target && <Composer key={key(target)} target={target} onDone={ui.closeCompose} keyboard={!!view?.keyboard} />}
+      {target && <Composer key={key(target)} target={target} onDone={ui.closeCompose} view={view} />}
     </Dialog>
   );
 }
@@ -50,9 +51,14 @@ function holdLabel(seconds: number) {
   return `${whole || ""}${halves % 2 ? "½" : ""} min`;
 }
 
+/** Between the line being typed and its suggestions, and around both. */
+const GAP = 6;
+/** The room this many suggestions take, each 36px tall. */
+const rows = (n: number) => n * 36 + 10;
+
 type Suggest = { kind: "nick"; start: number; query: string } | { kind: "emoji"; start: number; query: string };
 
-function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone: () => void; keyboard: boolean }) {
+function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () => void; view: VisibleViewport | null }) {
   const me = useQuery(sessionQuery()).data?.user;
   const { settings } = usePrefs();
   const replyTo = target.kind === "reply" ? target.twt : undefined;
@@ -92,6 +98,8 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
     return () => window.removeEventListener("keydown", onKey, true);
   }, [suggest]);
   const [active, setActive] = useState(0);
+  const frame = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const post = usePost();
   const edit = useEditTwt();
@@ -114,14 +122,28 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
     el.setSelectionRange(pos, pos);
   }, [text]);
 
-  // Grow with the text.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measures again whenever the text changes
-  useEffect(() => {
+  // The box is as tall as its text, so only the composer's body scrolls, not
+  // the text inside it as well. The line being typed stays in sight, also
+  // when the keyboard comes up.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures again whenever the text or the room for it changes
+  useLayoutEffect(() => {
     const el = area.current;
-    if (!el) return;
+    const pane = body.current;
+    if (!el || !pane) return;
+    const at = pane.scrollTop;
+    el.style.flexGrow = "0";
     el.style.height = "0px";
-    el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.5)}px`;
-  }, [text]);
+    el.style.height = `${el.scrollHeight}px`;
+    // Again where the body's scrollbar just took some of the width.
+    if (el.scrollHeight > el.clientHeight) el.style.height = `${el.scrollHeight}px`;
+    el.style.flexGrow = "";
+    pane.scrollTop = at;
+    if (document.activeElement !== el) return;
+    const line = lineAt(el, el.selectionEnd);
+    const seen = pane.getBoundingClientRect();
+    if (line.bottom > seen.bottom - 2 * GAP) pane.scrollTop += line.bottom - seen.bottom + 2 * GAP;
+    else if (line.top < seen.top + 2 * GAP) pane.scrollTop -= seen.top - line.top + 2 * GAP;
+  }, [text, view?.height]);
 
   const nicks = useQuery({ ...nicksQuery(suggest?.kind === "nick" ? suggest.query : ""), enabled: suggest?.kind === "nick" });
   const [emoji, setEmoji] = useState<Match[]>([]);
@@ -137,6 +159,54 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
     suggest?.kind === "nick"
       ? (nicks.data ?? []).map((feed) => ({ kind: "nick" as const, feed }))
       : emoji.map((match) => ({ kind: "emoji" as const, match }));
+
+  // The suggestions float by the line being typed: under it, or over it when
+  // the keyboard or the window's end leaves less than four of them room. How
+  // many there are doesn't matter, so they don't change sides as a name
+  // narrows. Over it they cover the text, so no more than five and a half.
+  const listed = !!suggest && options.length > 0;
+  const from = suggest?.start ?? 0;
+  const [spot, setSpot] = useState<CSSProperties>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the line moves with the text and the room for it
+  useLayoutEffect(() => {
+    const el = area.current;
+    const pane = body.current;
+    if (!listed || !el || !pane) return;
+    const place = () => {
+      const box = frame.current?.getBoundingClientRect();
+      if (!box) return;
+      const seen = pane.getBoundingClientRect();
+      const inside = (y: number) => Math.min(Math.max(y, seen.top), seen.bottom);
+      const line = lineAt(el, from);
+      const top = inside(line.top);
+      const bottom = inside(line.bottom);
+      const vv = window.visualViewport;
+      const end = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const under = end - bottom - 2 * GAP;
+      const over = top - seen.top - 2 * GAP;
+      const column = el.getBoundingClientRect();
+      setSpot({
+        left: column.left - box.left,
+        width: column.width,
+        ...(under >= rows(4) || under >= over
+          ? { top: bottom - box.top + GAP, maxHeight: under }
+          : { bottom: box.bottom - top + GAP, maxHeight: Math.min(over, rows(5.5)) }),
+      });
+    };
+    place();
+    pane.addEventListener("scroll", place);
+    window.addEventListener("resize", place);
+    return () => {
+      pane.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+    };
+  }, [listed, from, text, view]);
+
+  // The arrow keys can move past the ones in sight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new query starts at the top
+  useEffect(() => {
+    if (listed) document.getElementById(`composer-option-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [listed, active, suggest?.query]);
 
   const scan = (value: string, caret: number) => {
     const before = value.slice(0, caret);
@@ -175,13 +245,10 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
     const next = text.slice(0, suggest.start) + insert + text.slice(caret);
     if (mention) setPicked((p) => ({ ...p, ...mention.picked }));
     soft.current = o.kind === "nick" ? suggest.start + insert.length - 1 : null;
+    caretTo.current = suggest.start + insert.length;
     setText(next);
     setSuggest(null);
-    requestAnimationFrame(() => {
-      const pos = suggest.start + insert.length;
-      el.focus();
-      el.setSelectionRange(pos, pos);
-    });
+    el.focus();
   };
 
   const quote = replyTo && keepQuote ? prefill.data?.quote : undefined;
@@ -265,7 +332,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
   const phone = useFullScreenDialogs();
 
   return (
-    <div className="relative flex max-h-[80vh] flex-col max-sm:h-full max-sm:max-h-none">
+    <div ref={frame} className="relative flex max-h-[80vh] flex-col max-sm:h-full max-sm:max-h-none">
       {dragging && canAttach && (
         <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-[12px] border-2 border-dashed border-accent bg-surface/90 text-small font-medium text-accent">
           {att.full ? `A twt can carry ${MaxImagesPerTwt} images` : "Drop images to attach them"}
@@ -297,11 +364,12 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
         )}
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* On phones the text takes all the room there is, so a tap anywhere under it goes on writing. */}
+      <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {replyTo && <Parent twt={replyTo} branch={branch} />}
-        <div className="flex gap-3 px-4 pt-4">
+        <div className="flex shrink-0 grow gap-3 px-4 pt-4">
           {me && <Avatar feed={me.feed} size={40} />}
-          <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
             {quote && <QuoteChip quote={quote} onDrop={() => setKeepQuote(false)} />}
             <textarea
               ref={area}
@@ -320,49 +388,14 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
               }}
               onBlur={() => setTimeout(() => setSuggest(null), 120)}
               aria-autocomplete="list"
-              aria-controls={suggest && options.length > 0 ? "composer-suggest" : undefined}
-              aria-activedescendant={suggest && options.length > 0 ? `composer-option-${active}` : undefined}
-              className="block min-h-[84px] w-full resize-none bg-transparent pt-2 text-lead leading-relaxed text-fg outline-none placeholder:text-faint"
+              aria-controls={listed ? "composer-suggest" : undefined}
+              aria-activedescendant={listed ? `composer-option-${active}` : undefined}
+              className={cn(
+                "block min-h-[84px] w-full shrink-0 resize-none overflow-hidden bg-transparent pt-2 pb-3 text-lead leading-relaxed text-fg outline-none placeholder:text-faint",
+                // Images stay right under the text.
+                !att.items.length && "grow",
+              )}
             />
-            {suggest && options.length > 0 && (
-              <div
-                id="composer-suggest"
-                role="listbox"
-                className="mt-1 mb-2 overflow-hidden rounded-[10px] border border-line-strong bg-surface p-1 shadow-pop"
-              >
-                {options.map((o, i) => (
-                  <div
-                    key={o.kind === "nick" ? o.feed.url : o.match.emoji.c}
-                    id={`composer-option-${i}`}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={i === active}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      choose(i);
-                    }}
-                    onMouseEnter={() => setActive(i)}
-                    className={cn(
-                      "flex h-9 cursor-pointer items-center gap-2.5 rounded-[7px] px-2 text-small",
-                      i === active && "bg-surface-2",
-                    )}
-                  >
-                    {o.kind === "nick" ? (
-                      <>
-                        <Avatar feed={o.feed} size={22} />
-                        <Author feed={{ ...o.feed, ambiguous: true }} card={false} link={false} />
-                      </>
-                    ) : (
-                      <>
-                        <span className="w-6 text-center text-lg leading-none">{o.match.emoji.c}</span>
-                        <span className="font-mono text-meta text-muted">:{o.match.code}:</span>
-                        <span className="truncate text-faint">{o.match.emoji.n}</span>
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
             <AttachmentList items={att.items} onAlt={att.setAlt} onRemove={att.remove} onRetry={att.retry} onSend={send} />
           </div>
         </div>
@@ -372,7 +405,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
         className={cn(
           "flex shrink-0 items-center gap-3 border-t border-line px-4 py-3",
           // Clear of the home indicator, unless the keyboard covers it.
-          !keyboard && "max-sm:pb-[max(12px,var(--safe-bottom))]",
+          !view?.keyboard && "max-sm:pb-[max(12px,var(--safe-bottom))]",
         )}
       >
         {canAttach && (
@@ -424,6 +457,45 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
           </Button>
         )}
       </footer>
+
+      {listed && (
+        <div
+          id="composer-suggest"
+          role="listbox"
+          aria-label={suggest.kind === "nick" ? "People to mention" : "Emoji"}
+          style={spot}
+          className="absolute z-10 overflow-y-auto overscroll-contain rounded-[10px] border border-line-strong bg-surface p-1 shadow-pop"
+        >
+          {options.map((o, i) => (
+            <div
+              key={o.kind === "nick" ? o.feed.url : o.match.emoji.c}
+              id={`composer-option-${i}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(i);
+              }}
+              onMouseEnter={() => setActive(i)}
+              className={cn("flex h-9 cursor-pointer items-center gap-2.5 rounded-[7px] px-2 text-small", i === active && "bg-surface-2")}
+            >
+              {o.kind === "nick" ? (
+                <>
+                  <Avatar feed={o.feed} size={22} />
+                  <Author feed={{ ...o.feed, ambiguous: true }} card={false} link={false} />
+                </>
+              ) : (
+                <>
+                  <span className="w-6 text-center text-lg leading-none">{o.match.emoji.c}</span>
+                  <span className="font-mono text-meta text-muted">:{o.match.code}:</span>
+                  <span className="truncate text-faint">{o.match.emoji.n}</span>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -432,7 +504,7 @@ function Composer({ target, onDone, keyboard }: { target: ComposeTarget; onDone:
 function Parent({ twt, branch }: { twt: Twt; branch: boolean }) {
   const ink = useInk(twt.feed.colorSeed);
   return (
-    <div className="relative flex gap-3 px-4 pt-4">
+    <div className="relative flex shrink-0 gap-3 px-4 pt-4">
       <span
         aria-hidden
         className="absolute top-[60px] bottom-[-14px] left-[35px] w-[2px] rounded-full"

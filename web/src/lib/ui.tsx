@@ -89,14 +89,17 @@ export const useMobile = () => useMedia("(max-width: 767px)");
 /** Below sm, dialogs such as the composer take the whole screen. */
 export const useFullScreenDialogs = () => useMedia("(max-width: 639px)");
 
+/** keyboard: whether an on-screen one is up. */
+export type VisibleViewport = { top: number; height: number; keyboard: boolean };
+
 /**
  * The part of the window the on-screen keyboard leaves. iOS covers the
  * bottom of the page with its keyboard rather than resizing it, so a
  * full-screen dialog sized to this keeps its bottom bar just above the
- * keyboard. keyboard: whether one is up.
+ * keyboard.
  */
 export function useVisibleViewport(on: boolean) {
-  const [box, setBox] = useState<{ top: number; height: number; keyboard: boolean } | null>(null);
+  const [box, setBox] = useState<VisibleViewport | null>(null);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!on || !vv) return setBox(null);
