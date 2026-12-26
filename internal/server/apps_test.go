@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"git.mills.io/fastidious/twtxter-web/internal/api"
+	"git.mills.io/fastidious/twtxter-web/internal/media/mediatest"
 )
 
 type bearerTransport string
@@ -158,6 +159,27 @@ func TestAppsMayOnlyReadAndWrite(t *testing.T) {
 	if code >= 300 {
 		t.Errorf("delete: %d %v", code, prob)
 	}
+}
+
+// An app uploads images for its twts, as the composer does, and only
+// attaches those of whoever approved it.
+func TestAppsUploadImages(t *testing.T) {
+	p, _, _, people := syncPod(t)
+	script, other := people["ada"].connect("script"), people["bob"].connect("script")
+
+	var up api.Upload
+	code, prob := script.send("POST", "/api/uploads", "lake.jpg", mediatest.Photo(64, 48), &up)
+	expect(t, "upload", code, prob, 201, "")
+	code, prob = other.do("POST", "/api/twts", api.PostRequest{Text: "Mine now", Images: []api.PostImage{{UploadID: up.ID}}}, nil)
+	expect(t, "someone else's upload", code, prob, 422, "bad_images")
+	script.post(api.PostRequest{Text: "Morning walk", Images: []api.PostImage{{UploadID: up.ID, Alt: "The lake"}}})
+	if _, feed := p.served("ada"); !strings.Contains(feed, "![The lake]("+up.URL+")") {
+		t.Errorf("the feed lacks the image:\n%s", feed)
+	}
+
+	// The avatar is part of the account, not of a twt.
+	code, prob = script.send("PUT", "/api/me/avatar", "me.jpg", mediatest.Photo(64, 64), nil)
+	expect(t, "avatar", code, prob, 403, "app_not_allowed")
 }
 
 func TestDisconnectApps(t *testing.T) {

@@ -66,6 +66,9 @@ people in.
 - **In your terminal too.** twtxter can connect to your account and keep
   timeline, read marks, bookmarks and follows in step with the web. You
   approve it in the browser, and can disconnect it in Settings.
+- **An API for scripts and apps**, with a token of their own that you
+  approve the same way: post, attach images, read, follow. See
+  [docs/api.md](docs/api.md).
 - **Four themes**, light and dark each, keyboard shortcuts (`?` lists them)
   and a command palette (`⌘K`).
 - **An admin page:** people (admins, invite quotas, password reset links,

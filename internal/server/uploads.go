@@ -27,7 +27,7 @@ import (
 // avatars, kept beside the feed.
 
 func (s *Server) uploads(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/uploads", s.authed(s.upload))
+	mux.HandleFunc("POST /api/uploads", s.forApps(s.authed(s.upload)))
 	mux.HandleFunc("PUT /api/me/avatar", s.authed(s.putAvatar))
 	mux.HandleFunc("DELETE /api/me/avatar", s.authed(s.deleteAvatar))
 	mux.HandleFunc("GET /media/{name}", s.media)

@@ -3,9 +3,10 @@ package api
 // Connected apps: a program, such as twtxter in a terminal, uses the pod
 // as someone who approved it. It shows a link and a code, waits, and gets
 // a token, which it sends as "Authorization: Bearer <token>" from then on.
-// A token reads and writes twts, follows and marks; it can't change how
-// people sign in, invite, administer the pod or connect more apps (403
-// app_not_allowed). Once disconnected it's answered 401 app_disconnected.
+// A token reads and writes twts, uploads images for them, follows and
+// marks; it can't change how people sign in, invite, administer the pod or
+// connect more apps (403 app_not_allowed). Once disconnected it's answered
+// 401 app_disconnected.
 
 // ConnectRequest asks to connect an app: POST /api/connect, answered with
 // ConnectCode. Name says what's asking, and where: "twtxter on laptop".
