@@ -62,6 +62,7 @@ type Pod struct {
 	log     *slog.Logger
 	now     func() time.Time
 	wake    chan struct{}
+	unkept  unkept
 
 	archiving atomic.Pointer[Archiving] // nil for DefaultArchiving
 
@@ -202,12 +203,14 @@ func (p *Pod) fetch(ctx context.Context, f store.Feed) (int64, error) {
 	if ctx.Err() != nil {
 		return f.ID, ctx.Err()
 	}
-	return p.take(ctx, f, res)
+	return p.take(ctx, f, res, false)
 }
 
 // take stores what fetching a feed found, and returns the feed's id
-// afterwards, as fetch does.
-func (p *Pod) take(ctx context.Context, f store.Feed, res fetch.Result) (int64, error) {
+// afterwards, as fetch does. reader is true for the feed of someone who
+// reads a feed here and nobody here follows: what they wrote lately is
+// news, even in the feed's first fetch.
+func (p *Pod) take(ctx context.Context, f store.Feed, res fetch.Result, reader bool) (int64, error) {
 	now := p.now()
 	every := p.interval(f)
 	if res.Err != nil {
@@ -292,6 +295,11 @@ func (p *Pod) take(ctx context.Context, f store.Feed, res fetch.Result) (int64, 
 	}
 	if len(applied.New) > 0 {
 		p.notify.NewTwts(ctx, kept, applied.New, first)
+		if first && reader {
+			if late := since(applied.New, now.Add(-readerNews)); len(late) > 0 {
+				p.notify.NewTwts(ctx, kept, late, false)
+			}
+		}
 	}
 	return f.ID, nil
 }

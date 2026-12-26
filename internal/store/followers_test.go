@@ -315,3 +315,43 @@ func TestFollowersMigration(t *testing.T) {
 		t.Errorf("in the week after it: %q", got)
 	}
 }
+
+// A feed speaks to the people here when it mentions one of them, at any of
+// their addresses, or answers a twt of theirs.
+func TestSpeaksHere(t *testing.T) {
+	s, ada, _ := twoUsers(t)
+	ctx := context.Background()
+	now := time.Now().Truncate(time.Second)
+	own, zed := mustFeed(t, s, ada.ID), "https://zed.example/twtxt.txt"
+	if err := s.AddAlias(ctx, own.ID, "https://ada.example/twtxt.txt", "https://ada.example/twtxt.txt"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.EnsureFeed(ctx, zed, zed, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, hash := range map[int64]string{own.ID: "adaown", other.ID: "zedown"} {
+		if _, err := s.ApplyFeed(ctx, id, FeedMeta{}, []NewTwt{newTwt(hash, now, "hello", "")}, Fetched{At: now, Next: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for what, c := range map[string]struct {
+		twt  NewTwt
+		want bool
+	}{
+		"to no one":          {newTwt("a", now, "hi", ""), false},
+		"mentions her":       {newTwt("b", now, "hi", "", zed, "https://pod.test/~ada/twtxt.txt"), true},
+		"at another address": {newTwt("c", now, "hi", "", "https://ada.example/twtxt.txt"), true},
+		"mentions another":   {newTwt("d", now, "hi", "", zed), false},
+		"answers her":        {newTwt("e", now, "hi", "adaown"), true},
+		"answers another":    {newTwt("f", now, "hi", "zedown"), false},
+		"answers the unseen": {newTwt("g", now, "hi", "nothere"), false},
+	} {
+		if got, err := s.SpeaksHere(ctx, []NewTwt{newTwt("x", now, "first", ""), c.twt}); err != nil || got != c.want {
+			t.Errorf("%s: %v, %v; want %v", what, got, err, c.want)
+		}
+	}
+	if got, err := s.SpeaksHere(ctx, nil); err != nil || got {
+		t.Errorf("an empty feed: %v, %v", got, err)
+	}
+}

@@ -34,6 +34,10 @@ const (
 	// lookEvery is how long the same follower, or the same server's list,
 	// isn't looked at again.
 	lookEvery = time.Hour
+	// readEvery is that for reading what a known follower wrote, whomever
+	// of the people here they follow. It's shorter than lookEvery, which
+	// already holds back each one's requests, so as not to skip a turn.
+	readEvery = lookEvery / 2
 	// rejectFor is how long an address with no feed isn't looked at again.
 	rejectFor = 24 * time.Hour
 	// recheckEvery is how often the pod looks again at each follower.
@@ -54,6 +58,7 @@ type followJob struct {
 	who      string // the list's URL; "" for a follower
 	follower store.FollowerToCheck
 	claimed  bool // a request named them just now
+	known    bool // the pod has them: it's only for what they wrote since
 }
 
 type followers struct {
@@ -308,53 +313,63 @@ func (s *Server) askWhoFollows(ctx context.Context, j followJob) error {
 		if !ok {
 			continue
 		}
-		c := store.FollowerToCheck{UserID: j.follower.UserID, Norm: norm, URL: u, Nick: nick}
-		done, back, err := s.sawFollower(ctx, &c)
+		job, ok, err := s.sawFollower(ctx, store.FollowerToCheck{UserID: j.follower.UserID, Norm: norm, URL: u, Nick: nick})
 		if err != nil {
 			return err
 		}
-		if !done {
-			s.queueFollow(followJob{follower: c, claimed: !back}) // no room: at the next list, or the daily look
+		if ok {
+			s.queueFollow(job) // no room: at the next list, or the daily look
 		}
 	}
 	return nil
 }
 
-// sawFollower notes a follower a request named. done is whether that's all:
-// the pod knows them, or won't look at their address. back is whether they
-// had left: the pod has them again, and looks at their feed again, which
-// may name the person once more.
-func (s *Server) sawFollower(ctx context.Context, c *store.FollowerToCheck) (done, back bool, err error) {
+// sawFollower notes a follower a request named, and returns what to do
+// about them, if anything. One the pod doesn't know gets a look. So does
+// one who's back after they left: their feed may name the person once
+// more. One it knows is read, since they may have written to someone here.
+func (s *Server) sawFollower(ctx context.Context, c store.FollowerToCheck) (job followJob, ok bool, err error) {
 	f, err := s.st.FeedByNorm(ctx, c.Norm)
 	switch {
 	case err == nil && f.LocalUserID != 0:
-		return true, false, nil // their feed here says whom they follow
+		return job, false, nil // their feed here says whom they follow
 	case err == nil:
 		c.Norm = f.Norm
 	case !errors.Is(err, store.ErrNotFound):
-		return false, false, err
+		return job, false, err
 	}
 	known, back, err := s.st.SawFollower(ctx, c.UserID, c.Norm, s.now())
 	if err != nil {
-		return false, false, err
+		return job, false, err
 	}
 	if back {
 		s.FollowersChanged(ctx, []int64{c.UserID})
 	}
-	done = known && !back || s.followers.isHeld("no "+c.Norm, s.now()) || s.followers.isHeld(elsewhere(*c), s.now())
-	return done, back, nil
+	switch {
+	case s.followers.isHeld("no "+c.Norm, s.now()) || s.followers.isHeld(elsewhere(c), s.now()):
+		return job, false, nil
+	case known && !back:
+		return followJob{follower: c, known: true}, s.followers.hold("read "+c.Norm, s.now(), readEvery), nil
+	}
+	return followJob{follower: c, claimed: !back}, true, nil
 }
 
 func (s *Server) lookAtFollower(ctx context.Context, j followJob) error {
-	c := j.follower
 	if j.claimed {
-		done, back, err := s.sawFollower(ctx, &c)
-		if err != nil || done {
+		var ok bool
+		var err error
+		if j, ok, err = s.sawFollower(ctx, j.follower); err != nil || !ok {
 			return err
 		}
-		j.claimed = !back
 	}
-	got, err := s.sync.LookAtFollower(ctx, c, j.claimed)
+	c := j.follower
+	var got pod.Looked
+	var err error
+	if j.known {
+		got, err = s.sync.ReadFollower(ctx, c)
+	} else {
+		got, err = s.sync.LookAtFollower(ctx, c, j.claimed)
+	}
 	if err != nil {
 		return err
 	}

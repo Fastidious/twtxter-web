@@ -239,6 +239,12 @@ twtxterd version               print the version
   and not counted. One of those whose client stops asking is off the list
   after a day or two when their feed lists others they follow, or else after
   a month. Whoever left is forgotten after a year.
+- **What your readers write to you reaches you,** whether or not anyone here
+  follows them. When their client asks for your feed, the pod reads theirs,
+  about once an hour, and their mentions and replies are in Mentions, with
+  a notification if you have those on. The pod keeps the feed of someone
+  unconfirmed only once it mentions or answers someone here. People whose
+  client doesn't name them stay unseen unless someone here follows them.
 
 ## Development
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"time"
 
 	"git.mills.io/fastidious/twtxter/fetch"
@@ -13,8 +14,14 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/store"
 )
 
-// lookTimeout is how long a follower's feed has to answer.
-const lookTimeout = 15 * time.Second
+const (
+	// lookTimeout is how long a follower's feed has to answer.
+	lookTimeout = 15 * time.Second
+	// readerNews is how far back a follower's feed, new to the pod, brings
+	// notifications of mentions and replies: as long as it may take the
+	// pod to look at a follower's feed again.
+	readerNews = 24 * time.Hour
+)
 
 // Looked is what a look at a follower's feed came to.
 type Looked struct {
@@ -25,14 +32,44 @@ type Looked struct {
 	Elsewhere bool
 }
 
-// LookAtFollower reads the feed of someone said to follow a person here.
-// When its "# follow" lines name the person's, the pod keeps the feed,
-// which makes them a confirmed follower; else it keeps only their nick and
-// address, so that made-up followers don't fill the pod with feeds.
+// ReadFollower reads what a follower the pod has already wrote since it
+// last did, now that a request named them. It's how what they say to the
+// people here arrives when nobody here follows them: the pod doesn't
+// fetch their feed otherwise, but for the daily look.
+func (p *Pod) ReadFollower(ctx context.Context, c store.FollowerToCheck) (Looked, error) {
+	f, err := p.st.FeedByNorm(ctx, c.Norm)
+	if errors.Is(err, store.ErrNotFound) || err == nil && f.Status == "new" {
+		return p.look(ctx, c, false, true)
+	}
+	if err != nil || f.LocalUserID != 0 {
+		return Looked{}, err
+	}
+	// Followed here, it's fetched anyway. Its next fetch is later than now
+	// when its server fails, or the feed asks to be read less often.
+	subs, err := p.st.Subscribers(ctx, f.ID)
+	if err != nil || len(subs) > 0 || p.now().UnixMilli() < f.NextFetch {
+		return Looked{}, err
+	}
+	return Looked{}, p.Fetch(ctx, f)
+}
+
+// LookAtFollower reads the whole feed of someone said to follow a person
+// here. When its "# follow" lines name the person's, the pod keeps the
+// feed, which makes them a confirmed follower. It also keeps the feed of
+// one who mentions or answers someone here, which brings them what it
+// says. Else it keeps only their nick and address, so that made-up
+// followers don't fill the pod with feeds.
 // claimed is true when a request named them just now, and false for a
 // follower the pod has already and looks at again.
 func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claimed bool) (Looked, error) {
+	return p.look(ctx, c, claimed, false)
+}
+
+// look is LookAtFollower. With changes, a feed the pod reads but doesn't
+// keep is only read if its server says it changed since.
+func (p *Pod) look(ctx context.Context, c store.FollowerToCheck, claimed, changes bool) (Looked, error) {
 	var out Looked
+	followed := false
 	f, err := p.st.FeedByNorm(ctx, c.Norm)
 	has := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -47,7 +84,8 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 		if err != nil {
 			return out, err
 		}
-		if len(subs) > 0 && f.Status != "new" {
+		followed = len(subs) > 0
+		if followed && f.Status != "new" {
 			switch {
 			case !claimed:
 				return p.rereadFollower(ctx, c, f)
@@ -66,9 +104,16 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 
 	fctx, cancel := context.WithTimeout(ctx, lookTimeout)
 	defer cancel()
-	res := p.fetcher.Fetch(fctx, fetch.Request{URL: c.URL, UserAgent: ClientName + "/" + p.cfg.Version})
+	req := fetch.Request{URL: c.URL, UserAgent: ClientName + "/" + p.cfg.Version}
+	if changes && !has {
+		req.ETag, req.LastModified = p.unkept.get(c.Norm)
+	}
+	res := p.fetcher.Fetch(fctx, req)
 	if ctx.Err() != nil {
 		return out, ctx.Err()
+	}
+	if res.NotModified {
+		return out, nil
 	}
 	if !has && res.PermanentRedirect != "" {
 		g, err := p.st.FeedByNorm(ctx, twtxt.NormalizeFeedURL(res.PermanentRedirect))
@@ -91,21 +136,24 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 	}
 	out.NotFeed = found == store.FeedGone
 
-	named := false
+	named, speaks := false, false
 	if found == store.FeedRead {
 		if named, err = p.st.NamesFeedOf(ctx, c.UserID, meta.Follows); err != nil {
+			return out, err
+		}
+		if speaks, err = p.st.SpeaksHere(ctx, twts); err != nil {
 			return out, err
 		}
 	}
 	// One the pod has is read like any fetch: its follow lines may have
 	// changed for others too.
-	if has || named {
+	if has || named || speaks {
 		if !has {
 			if f, err = p.st.EnsureFeed(ctx, c.URL, c.Norm, p.now()); err != nil {
 				return out, err
 			}
 		}
-		id, err := p.take(ctx, f, res)
+		id, err := p.take(ctx, f, res, !followed)
 		if err != nil {
 			return out, err
 		}
@@ -113,6 +161,8 @@ func (p *Pod) LookAtFollower(ctx context.Context, c store.FollowerToCheck, claim
 			return out, err
 		}
 		c.Norm, c.URL = f.Norm, f.URL
+	} else if found == store.FeedRead {
+		p.unkept.set(c.Norm, res.ETag, res.LastModified)
 	}
 	if claimed {
 		if found != store.FeedRead {
@@ -192,4 +242,42 @@ func (p *Pod) addFollower(ctx context.Context, c store.FollowerToCheck, nick str
 	}
 	added, err := p.st.AddFollower(ctx, c.UserID, c.Norm, c.URL, nick, confirmed, p.now())
 	return Looked{Changed: added}, err
+}
+
+// since are the twts written after this.
+func since(twts []store.Twt, at time.Time) []store.Twt {
+	var out []store.Twt
+	for _, t := range twts {
+		if t.Created > at.UnixMilli() {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// maxUnkept is how many feeds unkept remembers.
+const maxUnkept = 5000
+
+// unkept remembers what the servers of feeds the pod reads and doesn't
+// keep said of their version, so that reading one again costs little when
+// nothing changed. A restart forgets it.
+type unkept struct {
+	mu sync.Mutex
+	m  map[string][2]string // normalized URL: ETag, Last-Modified
+}
+
+func (u *unkept) get(norm string) (etag, modified string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	v := u.m[norm]
+	return v[0], v[1]
+}
+
+func (u *unkept) set(norm, etag, modified string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.m == nil || len(u.m) >= maxUnkept {
+		u.m = map[string][2]string{}
+	}
+	u.m[norm] = [2]string{etag, modified}
 }

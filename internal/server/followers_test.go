@@ -25,6 +25,7 @@ type readerHost struct {
 	mu     sync.Mutex
 	files  map[string]string
 	hits   map[string]int
+	whole  map[string]int // of them, those answered with the file
 	agents map[string]string
 	tokens map[string]string // token: the list
 	moves  map[string]string // path: where it redirects for good
@@ -32,7 +33,7 @@ type readerHost struct {
 }
 
 func newReaderHost(t *testing.T) *readerHost {
-	h := &readerHost{files: map[string]string{}, hits: map[string]int{}, agents: map[string]string{}, tokens: map[string]string{}, moves: map[string]string{}, dated: map[string]string{}}
+	h := &readerHost{files: map[string]string{}, hits: map[string]int{}, whole: map[string]int{}, agents: map[string]string{}, tokens: map[string]string{}, moves: map[string]string{}, dated: map[string]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -66,6 +67,7 @@ func newReaderHost(t *testing.T) *readerHost {
 				w.WriteHeader(http.StatusNotModified)
 				return
 			}
+			h.whole[r.URL.Path]++
 			fmt.Fprint(w, body)
 			return
 		}
@@ -75,6 +77,7 @@ func newReaderHost(t *testing.T) *readerHost {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
+		h.whole[r.URL.Path]++
 		fmt.Fprint(w, body)
 	}))
 	t.Cleanup(srv.Close)
@@ -118,6 +121,13 @@ func (h *readerHost) count(path string) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.hits[path]
+}
+
+// read is how often a file was asked for, and how often it was sent.
+func (h *readerHost) read(path string) (asked, sent int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.hits[path], h.whole[path]
 }
 
 func one(u, nick string) string { return fmt.Sprintf("jenny/1.0 (+%s; @%s)", u, nick) }
@@ -219,15 +229,16 @@ func TestFollowersFromRequests(t *testing.T) {
 	}
 	bob.wantFollowers("bob's", "")
 
-	// Seen, and the same follower again: no news, and no second look.
+	// Seen, and the same follower again: no news. Their feed is only asked
+	// whether it changed.
 	if code, _ := ada.do("POST", "/api/followers/seen", nil, nil); code != 204 {
 		t.Errorf("seen: %d", code)
 	}
 	clk.add(2 * time.Hour)
 	p.read("/~ada/twtxt.txt", one(zed, "zed"))
 	ada.wantFollowers("once seen", "zed? amy")
-	if n := h.count("/zed.txt"); n != 1 {
-		t.Errorf("looked at zed's feed %d times", n)
+	if asked, sent := h.read("/zed.txt"); asked != 2 || sent != 1 {
+		t.Errorf("asked for zed's feed %d times and got it %d, want 2 and 1", asked, sent)
 	}
 
 	// A list, as a pod with several followers links to. Someone on this
@@ -550,7 +561,8 @@ func TestFollowersAtAnotherAddress(t *testing.T) {
 
 // Nothing says that someone unfollowed, but their client no longer asks
 // for the feed: the pod looks at theirs a few hours later, once, and not
-// when only requests named them, since it has nothing to find there.
+// when only requests named them, since it has nothing to find there. While
+// they ask, it reads theirs once an hour, for what they write.
 func TestFollowersGoneSilent(t *testing.T) {
 	p, _, clk, people := syncPod(t)
 	ada, ctx := people["ada"], context.Background()
@@ -578,19 +590,19 @@ func TestFollowersGoneSilent(t *testing.T) {
 	ada.do("POST", "/api/followers/seen", nil, nil)
 	hours(5, readers...)
 	ada.wantFollowers("while they read", "amy bea zed?")
-	looked("while they read", 1, 1, 1)
+	looked("while they read", 6, 6, 6)
 
 	h.feed("amy") // unfollows
 	hours(2)
 	ada.wantFollowers("two hours later", "amy bea zed?")
-	looked("two hours later", 1, 1, 1)
+	looked("two hours later", 6, 6, 6)
 	hours(1)
 	ada.wantFollowers("three hours later", "bea zed?")
-	looked("three hours later", 2, 2, 1)
+	looked("three hours later", 7, 7, 6)
 	hours(5)
-	looked("still silent", 2, 2, 1)
+	looked("still silent", 7, 7, 6)
 	hours(21)
-	looked("a day later", 2, 3, 2)
+	looked("a day later", 7, 8, 7)
 	ada.wantFollowers("a day later", "bea zed?")
 }
 
@@ -828,5 +840,161 @@ func TestFollowersDontHoldUpTheFeed(t *testing.T) {
 	}
 	if d := time.Since(start); d > 10*time.Second {
 		t.Errorf("serving the feed took %v", d)
+	}
+}
+
+// wrote is a feed at /nick.txt with these twts, each how long ago it was
+// written and what it says, and returns its URL.
+func (h *readerHost) wrote(p *testPod, nick, meta string, twts ...any) string {
+	body := "# nick = " + nick + "\n" + meta
+	for i := 0; i < len(twts); i += 2 {
+		body += p.s.now().Add(-twts[i].(time.Duration)).UTC().Format(time.RFC3339) + "\t" + twts[i+1].(string) + "\n"
+	}
+	return h.page("/"+nick+".txt", body)
+}
+
+// mentions are the texts in b's Mentions, the unread ones with a "*".
+func (b *browser) mentions() string {
+	b.p.t.Helper()
+	items, _ := b.all("/api/mentions")
+	var out []string
+	for _, tw := range items {
+		s := tw.Snippet
+		if !tw.State.Read {
+			s += "*"
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "|")
+}
+
+// What someone writes to a person here arrives though no one here follows
+// them: their client asks for the person's feed, so the pod reads theirs.
+func TestReadersWriteToPeople(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada, ctx := people["ada"], context.Background()
+	h := newReaderHost(t)
+	ps := newPushService(t)
+	if code, prob := ada.do("POST", "/api/push/subscriptions", ps.registration("/push/ada"), nil); code != 204 {
+		t.Fatalf("subscribe: %d %v", code, prob)
+	}
+	want := func(what, mentions string, pushes ...string) {
+		t.Helper()
+		if got := ada.mentions(); got != mentions {
+			t.Errorf("%s: ada's mentions %q, want %q", what, got, mentions)
+		}
+		var got []string
+		for _, d := range ps.take(p) {
+			got = append(got, d.n.Title)
+		}
+		if strings.Join(got, "|") != strings.Join(pushes, "|") {
+			t.Errorf("%s: pushed %q, want %q", what, got, pushes)
+		}
+	}
+	const at = "@<ada " + adaFeed + "> "
+	kept := func(u string) bool {
+		_, err := p.st.FeedByNorm(ctx, u)
+		return err == nil
+	}
+
+	// Zed's feed says nothing of ada, so the pod doesn't keep it.
+	hers := ada.post(api.PostRequest{Text: "Anyone up for a walk?"})
+	zed := h.wrote(p, "zed", "", time.Hour, "Good morning")
+	p.read("/~ada/twtxt.txt", one(zed, "zed"))
+	want("zed wrote to no one", "")
+	if kept(zed) {
+		t.Error("the pod keeps the feed of one who wrote to no one here")
+	}
+
+	// He answers her, with no mention, and his client asks again.
+	clk.add(time.Hour)
+	h.wrote(p, "zed", "", 2*time.Hour, "Good morning", 5*time.Minute, "(#"+hers.Hash+") Me!")
+	p.read("/~ada/twtxt.txt", one(zed, "zed"))
+	want("zed answers", "Me!*", "zed replied")
+	ada.wantFollowers("and is still unconfirmed", "zed?!")
+	if tl, _ := ada.all("/api/timeline"); len(tl) != 1 {
+		t.Errorf("%d twts in ada's timeline, want only her own", len(tl))
+	}
+
+	// Then he mentions her. The feed is the pod's now, and read like any,
+	// but no more than once an hour.
+	clk.add(time.Hour)
+	h.wrote(p, "zed", "", 3*time.Hour, "Good morning", 65*time.Minute, "(#"+hers.Hash+") Me!", 10*time.Minute, at+"where to?")
+	p.read("/~ada/twtxt.txt", one(zed, "zed"))
+	want("zed mentions her", "@ada where to?*|Me!*", "zed mentioned you")
+	n := h.count("/zed.txt")
+	clk.add(20 * time.Minute)
+	p.read("/~ada/twtxt.txt", one(zed, "zed"))
+	if got := h.count("/zed.txt"); got != n {
+		t.Errorf("read zed's feed %d more times within the hour", got-n)
+	}
+
+	// He takes one back.
+	clk.add(time.Hour)
+	h.wrote(p, "zed", "", 5*time.Hour, "Good morning", 90*time.Minute, at+"where to?")
+	p.read("/~ada/twtxt.txt", one(zed, "zed"))
+	if got := ada.mentions(); strings.Contains(got, "Me!") {
+		t.Errorf("deleted, and still in ada's mentions: %q", got)
+	}
+	ps.take(p)
+}
+
+// One the pod reads for the first time has a past. What they wrote to
+// someone here in the last day is news, in the last week is unread, and
+// before that is only there.
+func TestReadersPast(t *testing.T) {
+	const at = "@<ada " + adaFeed + "> "
+	for _, list := range []bool{false, true} {
+		t.Run(fmt.Sprintf("list=%v", list), func(t *testing.T) {
+			p, _, _, people := syncPod(t)
+			ada := people["ada"]
+			h := newReaderHost(t)
+			ps := newPushService(t)
+			ada.do("POST", "/api/push/subscriptions", ps.registration("/push/ada"), nil)
+			ch, stop := p.s.hub.Subscribe(p.userID("ada"))
+			defer stop()
+			amy := h.wrote(p, "amy", "# follow = ada "+adaFeed+"\n", 30*24*time.Hour, at+"a month ago", 50*time.Hour, at+"two days ago", time.Hour, at+"an hour ago")
+			ua := one(amy, "amy")
+			if list {
+				ua = h.who("t1", fmt.Sprintf(`{"amy":%q}`, amy))
+			}
+			p.read("/~ada/twtxt.txt", ua)
+			if got, want := ada.mentions(), "@ada an hour ago*|@ada two days ago*|@ada a month ago"; got != want {
+				t.Errorf("mentions %q, want %q", got, want)
+			}
+			if got := ps.take(p); len(got) != 1 || got[0].n.Title != "amy mentioned you" || !strings.Contains(got[0].n.Body, "an hour ago") {
+				t.Errorf("pushed %+v, want the one of an hour ago", got)
+			}
+			if e, ok := waitFor(ch, time.Second, func(e events.Event) bool { return e.Name == api.EventMention }); !ok || !strings.Contains(e.Data.(api.Mention).Raw, "an hour ago") {
+				t.Errorf("heard %+v", e)
+			}
+		})
+	}
+}
+
+// A feed that's followed here is fetched anyway, and one that asks to be
+// read less often is. Neither is read when its owner's client asks.
+func TestReadersReadElsewhere(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	h := newReaderHost(t)
+	amy := h.feed("amy", adaFeed)
+	bob.follow(amy)
+	p.sync()
+	slow := h.wrote(p, "slow", "# refresh = 86400\n# follow = ada "+adaFeed+"\n", time.Hour, "hello")
+	p.read("/~ada/twtxt.txt", one(amy, "amy"))
+	p.read("/~ada/twtxt.txt", one(slow, "slow"))
+	ada.wantFollowers("at first", "amy! slow!")
+	a, s := h.count("/amy.txt"), h.count("/slow.txt")
+	for range 3 {
+		clk.add(time.Hour)
+		p.read("/~ada/twtxt.txt", one(amy, "amy"))
+		p.read("/~ada/twtxt.txt", one(slow, "slow"))
+	}
+	if n := h.count("/amy.txt") - a; n != 0 {
+		t.Errorf("read a feed followed here %d times", n)
+	}
+	if n := h.count("/slow.txt") - s; n != 0 {
+		t.Errorf("read a feed that asks for once a day %d times in three hours", n)
 	}
 }

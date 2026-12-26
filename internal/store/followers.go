@@ -156,6 +156,26 @@ func (s *Store) NamesFeedOf(ctx context.Context, userID int64, follows []Follow)
 	return ok, err
 }
 
+// SpeaksHere tells whether any of a feed's twts mentions someone here or
+// answers a twt of theirs.
+func (s *Store) SpeaksHere(ctx context.Context, twts []NewTwt) (bool, error) {
+	var norms, parents []string
+	for _, t := range twts {
+		norms = append(norms, t.Mentions...)
+		if t.Parent != "" {
+			parents = append(parents, t.Parent)
+		}
+	}
+	m, _ := json.Marshal(norms)
+	a, _ := json.Marshal(parents)
+	var ok bool
+	err := s.r.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM json_each(?1) j CROSS JOIN feeds f ON f.norm = j.value WHERE f.local_user_id IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM json_each(?1) j CROSS JOIN feed_aliases a ON a.norm = j.value JOIN feeds f ON f.id = a.feed_id WHERE f.local_user_id IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM json_each(?2) j CROSS JOIN twts t ON t.hash = j.value JOIN feeds f ON f.id = t.feed_id WHERE f.local_user_id IS NOT NULL)`,
+		string(m), string(a)).Scan(&ok)
+	return ok, err
+}
+
 // What a look at a follower's feed found.
 const (
 	FeedRead   = "read"
