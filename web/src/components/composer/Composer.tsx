@@ -40,8 +40,11 @@ export function ComposerDialog() {
   );
 }
 
+// Drafts are kept by it, so a twt begun from someone's page leaves the one
+// begun with n alone.
 function key(t: ComposeTarget) {
-  return t.kind === "new" ? "new" : `${t.kind}:${t.twt.hash}:${t.kind === "reply" && t.branch ? "R" : "r"}`;
+  if (t.kind === "new") return t.mention ? `new:${t.mention.url}` : "new";
+  return `${t.kind}:${t.twt.hash}:${t.kind === "reply" && t.branch ? "R" : "r"}`;
 }
 
 /** A hold in minutes, to the nearest half: "1 min", "2½ min", "½ min". */
@@ -69,17 +72,19 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
   const [editing] = useState(() => (target.kind === "edit" ? editableText(target.twt.raw) : undefined));
   // A reply starts with the mention that addresses it, as it will read: of
   // the answered twt's author, unless that's the viewer (twtxter's ReplyText).
-  const [lead] = useState(() =>
-    replyTo && !replyTo.state.own ? collapseMentions(`@<${replyTo.feed.nick} ${replyTo.feed.url}> `) : undefined,
-  );
+  // So does a new twt that's to mention someone.
+  const [lead] = useState(() => {
+    const to = target.kind === "new" ? target.mention : replyTo && !replyTo.state.own ? replyTo.feed : undefined;
+    return to && collapseMentions(`@<${to.nick} ${to.url}> `);
+  });
   const [text, setText] = useState(
-    () => editing?.text ?? sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? (target.text ?? "") : (lead?.text ?? "")),
+    () => editing?.text ?? sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? target.text : undefined) ?? lead?.text ?? "",
   );
   const [keepQuote, setKeepQuote] = useState(true);
   const [picked, setPicked] = useState<Record<string, string>>(() => editing?.picked ?? lead?.picked ?? {});
   // Where the caret goes once the text is drawn: at the end to begin with.
   const caretTo = useRef<number | null>(text.length);
-  // The space the composer put after a mention, the reply's or one picked
+  // The space the composer put after a mention, the first one or one picked
   // from the suggestions: punctuation typed right after it takes its place,
   // so "@jdoe " and "," read "@jdoe,".
   const soft = useRef<number | null>(lead && text === lead.text ? text.length - 1 : null);

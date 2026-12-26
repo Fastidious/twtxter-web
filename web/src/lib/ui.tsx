@@ -14,8 +14,11 @@ import {
 import { threadQuery } from "@/api/queries";
 import type { FeedRef, Twt } from "@/api/types.gen";
 
-/** What the composer is for. */
-export type ComposeTarget = { kind: "new"; text?: string } | { kind: "reply"; twt: Twt; branch: boolean } | { kind: "edit"; twt: Twt };
+/** What the composer is for. A new twt can start with a mention of someone. */
+export type ComposeTarget =
+  | { kind: "new"; text?: string; mention?: FeedRef }
+  | { kind: "reply"; twt: Twt; branch: boolean }
+  | { kind: "edit"; twt: Twt };
 
 type UI = {
   compose: ComposeTarget | null;

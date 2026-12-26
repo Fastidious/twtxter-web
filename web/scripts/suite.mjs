@@ -274,6 +274,28 @@ check("a reply starts with its mention", lead === "@lyse " && typed === written,
 await click(dialogButton("Reply"));
 check("a reply joins the thread", replying && (await until(`document.querySelector("main").innerText.includes(${JSON.stringify(written)})`)));
 
+// A mention, from the menu on someone's page: a new twt that starts with it.
+await b.go(`/f/${feeds.lyse?.id}`, { ...dark, extra: { holdSeconds: 0 } });
+const pageMenu = `document.querySelector('main section button[aria-label="More"]')`;
+await until(`!!${pageMenu}`);
+await evaluate(`${pageMenu}.focus(); true`);
+await b.key("Enter");
+const mentionItem = `[...document.querySelectorAll("[role=menuitem]")].find((x) => x.textContent.trim() === "Mention lyse")`;
+await until(`!!${mentionItem}`);
+await click(mentionItem);
+await until(`!!${box} && document.activeElement === ${box}`);
+const first = await evaluate(`${box}?.selectionStart === ${box}?.value.length ? ${box}?.value : ""`);
+await b.send("Input.insertText", { text: `mentioned by the suite ${stamp}` });
+await click(dialogButton("Post"));
+await until(`!document.querySelector("[role=dialog]")`);
+await nav("/");
+const mentioned = `${articleWith(`mentioned by the suite ${stamp}`)}`;
+check(
+  "a feed's menu starts a twt with their mention",
+  first === "@lyse " && (await until(`!!${mentioned}?.querySelector('a[href="/f/${feeds.lyse?.id}"]')`)),
+  JSON.stringify(first),
+);
+
 // Your feed, in settings.
 await b.go("/settings", dark);
 const address = await evaluate(`[...document.querySelectorAll("main h2")].some((h) => h.textContent === "Your feed") && document.querySelector("main code")?.textContent`);

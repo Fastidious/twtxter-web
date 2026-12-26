@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Copy, Ellipsis, FileText, Link2, Pencil, TriangleAlert, Volume2, VolumeX } from "lucide-react";
+import { AtSign, Copy, Ellipsis, FileText, Link2, Pencil, TriangleAlert, Volume2, VolumeX } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useFollow, useMute } from "@/api/actions";
 import { feedQuery, sessionQuery } from "@/api/queries";
@@ -93,7 +93,7 @@ function Header({ feed: f }: { feed: Feed }) {
   const mute = useMute();
   const reader = useReader();
   const following = f.sub === "follow";
-  const { setRenaming } = useUI();
+  const { openCompose, setRenaming } = useUI();
   return (
     <section className="relative border-b border-line px-(--gutter) pt-6 pb-5">
       <div className="flex items-start gap-5">
@@ -145,6 +145,9 @@ function Header({ feed: f }: { feed: Feed }) {
                 {f.sub !== "own" && !reader && (
                   <>
                     <MenuSeparator />
+                    <MenuItem icon={<AtSign />} onSelect={() => openCompose({ kind: "new", mention: f })}>
+                      Mention {f.nick}
+                    </MenuItem>
                     {following && (
                       <MenuItem icon={<Pencil />} onSelect={() => setRenaming(f)}>
                         Rename {f.nick}
