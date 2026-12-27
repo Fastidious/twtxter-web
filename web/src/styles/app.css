@@ -19,6 +19,8 @@
   --color-line-card-strong: var(--tx-border-card-strong);
   --color-focus: var(--tx-border-focus);
   --color-sel: var(--tx-surface-sel);
+  /* Under the pointer: a twt in a list, a line of the nav rail. */
+  --color-hover: color-mix(in oklab, var(--tx-surface-sel) 55%, transparent);
   --color-unread: var(--tx-unread);
   --color-mention: var(--tx-mention);
   --color-warn: var(--tx-warn);

@@ -68,7 +68,7 @@ export function NavRail() {
               aria-current={on ? "page" : undefined}
               className={cn(
                 "group/nav relative flex h-11 items-center gap-3.5 rounded-[10px] px-3 transition-colors min-[1440px]:w-full",
-                on ? "text-fg" : "text-muted hover:bg-surface hover:text-fg",
+                on ? "text-fg" : "text-muted hover:bg-hover hover:text-fg",
               )}
             >
               <span className="relative">
@@ -127,7 +127,7 @@ export function NavRail() {
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="flex items-center gap-3 rounded-[12px] p-2 text-left transition-colors hover:bg-surface data-[state=open]:bg-surface"
+                className="flex items-center gap-3 rounded-[12px] p-2 text-left transition-colors hover:bg-hover data-[state=open]:bg-hover"
               >
                 <span className="relative shrink-0">
                   <Avatar feed={me.feed} size={36} />
