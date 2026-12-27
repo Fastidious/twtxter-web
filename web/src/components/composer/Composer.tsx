@@ -14,7 +14,7 @@ import { collapseMentions } from "@/lib/mentions";
 import { usePrefs } from "@/lib/prefs";
 import { type ComposeTarget, useFullScreenDialogs, useUI, useVisibleViewport, type VisibleViewport } from "@/lib/ui";
 import { writtenBody } from "@/lib/written";
-import { Author } from "../twt/Author";
+import { Author, Mention } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
 import { useInk } from "../twt/ink";
 import { RichText } from "../twt/RichText";
@@ -72,15 +72,26 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
   const [editing] = useState(() => (target.kind === "edit" ? editableText(target.twt.raw) : undefined));
   // A reply starts with the mention that addresses it, as it will read: of
   // the answered twt's author, unless that's the viewer (twtxter's ReplyText).
-  // So does a new twt that's to mention someone.
+  // So does a new twt that's to mention someone. In a reply that quotes, the
+  // quote comes between the mention and the text, so the mention is above
+  // the quote and the box starts empty, where a sentence starts.
   const [lead] = useState(() => {
     const to = target.kind === "new" ? target.mention : replyTo && !replyTo.state.own ? replyTo.feed : undefined;
     return to && collapseMentions(`@<${to.nick} ${to.url}> `);
   });
+  // A draft nothing was written in yet is none: the composer starts over.
+  const [draft] = useState(() => {
+    const saved = sessionStorage.getItem(draftKey) ?? "";
+    return saved.trim() && saved.trim() !== lead?.text.trim() ? saved : undefined;
+  });
+  // The pod quotes a twt mid-conversation, unless there's nothing in it to
+  // quote; a sub-thread names the twt it answers (Prefill in internal/view).
+  const quotable = !!replyTo?.parent && replyTo.parent !== replyTo.hash && !branch;
+  const unquotedKey = `${draftKey}.unquoted`;
+  const [keepQuote, setKeepQuote] = useState(() => quotable && !(draft && sessionStorage.getItem(unquotedKey)));
   const [text, setText] = useState(
-    () => editing?.text ?? sessionStorage.getItem(draftKey) ?? (target.kind === "new" ? target.text : undefined) ?? lead?.text ?? "",
+    () => editing?.text ?? draft ?? (target.kind === "new" ? target.text : undefined) ?? (keepQuote ? undefined : lead?.text) ?? "",
   );
-  const [keepQuote, setKeepQuote] = useState(true);
   const [picked, setPicked] = useState<Record<string, string>>(() => editing?.picked ?? lead?.picked ?? {});
   // Where the caret goes once the text is drawn: at the end to begin with.
   const caretTo = useRef<number | null>(text.length);
@@ -115,8 +126,11 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
   const dragging = useFileDrag((files) => canAttach && att.add(files));
 
   useEffect(() => {
-    if (target.kind !== "edit") sessionStorage.setItem(draftKey, text);
-  }, [text, draftKey, target.kind]);
+    if (target.kind === "edit") return;
+    sessionStorage.setItem(draftKey, text);
+    if (quotable && !keepQuote) sessionStorage.setItem(unquotedKey, "1");
+    else sessionStorage.removeItem(unquotedKey);
+  }, [text, draftKey, target.kind, quotable, keepQuote, unquotedKey]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new text is drawn
   useLayoutEffect(() => {
@@ -256,8 +270,29 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
     el.focus();
   };
 
-  const quote = replyTo && keepQuote ? prefill.data?.quote : undefined;
-  const typed = useMemo(() => [...text.trim()].length + (quote ? [...quote].length + 2 : 0), [text, quote]);
+  // Without its quote a reply reads "@nick text", so the mention goes back
+  // to the start of the box, and the caret stays where it was in the text.
+  const unquote = () => {
+    setKeepQuote(false);
+    setSuggest(null);
+    if (!lead) return;
+    caretTo.current = lead.text.length + (area.current?.selectionStart ?? text.length);
+    soft.current = lead.text.length - 1;
+    setText(lead.text + text);
+  };
+  const noQuote = keepQuote && (prefill.isError || (prefill.isSuccess && !prefill.data.quote));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the pod has answered
+  useLayoutEffect(() => {
+    if (noQuote) unquote();
+  }, [noQuote]);
+
+  const quote = keepQuote ? prefill.data?.quote : undefined;
+  // The mention above the quote, which the box doesn't hold.
+  const above = keepQuote ? lead?.text.trimEnd() : undefined;
+  const typed = useMemo(() => {
+    const start = quote ? `${above ? `${above}, re:\n` : ""}${quote.trim()}\n\n` : above ? `${above} ` : "";
+    return [...(start + text.trim())].length;
+  }, [text, quote, above]);
   const length = typed + att.extraLength;
   const over = settings.softLimit > 0 && length > settings.softLimit;
   const busy = post.isPending || edit.isPending;
@@ -281,7 +316,9 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
     }
     post.mutate(
       {
-        text,
+        // On a line of its own the mention goes before the quote by itself:
+        // one the box starts with stays under it.
+        text: above ? `${above}${quote ? "\n" : " "}${text}` : text,
         picked,
         replyTo: replyTo?.hash,
         branch,
@@ -293,6 +330,7 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
       {
         onSuccess: (t) => {
           sessionStorage.removeItem(draftKey);
+          sessionStorage.removeItem(unquotedKey);
           att.forget();
           toast(t.state.held ? "Posted. It goes out when the hold ends." : "Posted");
           onDone();
@@ -375,7 +413,16 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
         <div className="flex shrink-0 grow gap-3 px-4 pt-4">
           {me && <Avatar feed={me.feed} size={40} />}
           <div className="flex min-w-0 flex-1 flex-col">
-            {quote && <QuoteChip quote={quote} onDrop={() => setKeepQuote(false)} />}
+            {replyTo && keepQuote && (
+              <QuoteChip
+                to={lead && replyTo.feed}
+                quote={quote}
+                onDrop={() => {
+                  unquote();
+                  area.current?.focus();
+                }}
+              />
+            )}
             <textarea
               ref={area}
               autoFocus
@@ -529,24 +576,35 @@ function Parent({ twt, branch }: { twt: Twt; branch: boolean }) {
   );
 }
 
-/** The "> " excerpt a reply carries when it answers a twt mid-conversation. */
-function QuoteChip({ quote, onDrop }: { quote: string; onDrop: () => void }) {
-  const lines = quote
+/**
+ * What a reply to a twt mid-conversation starts with, as it will read: whom
+ * it answers, unless that's the viewer, and the "> " excerpt of their twt.
+ */
+function QuoteChip({ to, quote, onDrop }: { to?: FeedRef; quote?: string; onDrop: () => void }) {
+  // One empty line until the pod has answered.
+  const lines = (quote ?? "\u00a0")
     .split(/\u2028|\n/)
     .map((l) => l.replace(/^>\s?/, ""))
-    .filter((l) => l && !/^@\S+,? re:$/.test(l));
+    .filter(Boolean);
   return (
     <figure className="mb-1 rounded-[8px] border border-line bg-surface-2/50 py-2 pr-2 pl-3">
       <figcaption className="flex items-center gap-2 text-meta text-faint">
-        <span className="flex-1">Quoted in your reply, so it reads on its own</span>
+        <span className="flex-1">
+          Starts your reply<span className="max-sm:hidden">, so it reads on its own</span>
+        </span>
         <button
           type="button"
           onClick={onDrop}
           className="rounded-[5px] px-1.5 py-0.5 font-medium text-muted hover:bg-surface hover:text-fg"
         >
-          Remove
+          Remove quote
         </button>
       </figcaption>
+      {to && (
+        <p className="mt-1 text-small text-fg">
+          <Mention nick={to.nick} />, re:
+        </p>
+      )}
       <blockquote className="mt-1 line-clamp-3 border-l-2 border-line-strong pl-2.5 text-small whitespace-pre-line text-muted">
         {lines.join("\n")}
       </blockquote>

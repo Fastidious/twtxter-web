@@ -1236,9 +1236,10 @@ export interface PostRequest {
   /**
    * Whole says a reply's Text starts with the mentions that address it,
    * as the composer shows them: the pod adds only the "(#hash)", and a
-   * kept Quote goes after those mentions. Pages from before it leave it
-   * out and send the text without them: the pod adds a mention of the
-   * answered twt's author, as ReplyPrefill's Prefix has it.
+   * kept Quote goes after those mentions. A line break ends them, so a
+   * mention that starts the next line stays under the quote. Pages from
+   * before it leave it out and send the text without them: the pod adds a
+   * mention of the answered twt's author, as ReplyPrefill's Prefix has it.
    */
   whole?: boolean;
   /**
@@ -1338,7 +1339,7 @@ export interface ReplyPrefill {
   prefix: string;
   /**
    * Quote is the "> " excerpt when answering a twt that doesn't start
-   * the conversation, introduced by "@nick, re:".
+   * the conversation. In the reply it follows the mention and ", re:".
    */
   quote?: string;
 }

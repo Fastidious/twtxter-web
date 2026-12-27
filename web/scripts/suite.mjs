@@ -285,9 +285,28 @@ await until(`location.pathname.startsWith("/t/") && !!document.querySelector("ma
 await sleep(500);
 await b.key("r");
 const replying = await until(`/^Reply to /.test(document.querySelector("[role=dialog] textarea")?.placeholder ?? "")`);
-// The box starts with whom the reply addresses, the caret after it, and a
-// comma typed there takes the place of the space after the mention.
+// It quotes the twt it answers, as it will read: whom it addresses, the
+// quote, then the text, so the box starts empty. A draft reopens that way.
 const box = `document.querySelector("[role=dialog] textarea")`;
+const chip = `document.querySelector("[role=dialog] figure")`;
+const quoted = `/@lyse, re:\\s+Deep threads are fun/.test(${chip}?.innerText ?? "") && document.activeElement === ${box}`;
+const starts = (await until(quoted)) && (await evaluate(`${box}.value === ""`));
+await b.send("Input.insertText", { text: `Under the quote ${stamp}` });
+await b.key("Escape");
+await until(`!document.querySelector("[role=dialog]")`);
+await b.key("r");
+const reopened = (await until(quoted)) && (await evaluate(`${box}.value === "Under the quote ${stamp}"`));
+await click(dialogButton("Reply"));
+const under = await until(`${threadTwt(`Under the quote ${stamp}`)}?.innerText.replace(/\\s+/g, " ").includes("@lyse, re: Deep threads are fun")`);
+check("a reply that quotes shows its mention above the quote", starts && reopened && under, JSON.stringify({ starts, reopened, under }));
+// Without the quote the box starts with whom the reply addresses, the caret
+// after it, and a comma typed there takes the place of the space after it.
+await click(threadTwt("Deep threads are fun"));
+await sleep(300);
+await b.key("r");
+await until(quoted);
+await click(dialogButton("Remove quote"));
+await until(`!${chip} && ${box}?.value !== ""`);
 const lead = await evaluate(`${box}.selectionStart === ${box}.value.length ? ${box}.value : ""`);
 await b.key(",");
 await b.send("Input.insertText", { text: ` a reply from the suite ${stamp}` });

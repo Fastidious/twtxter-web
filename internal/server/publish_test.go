@@ -542,6 +542,8 @@ func TestWholeReply(t *testing.T) {
 		{"mention onto a comma", bob, api.PostRequest{Text: "@ada, I think so", ReplyTo: root.Hash}, subject + " " + mention + ", I think so", 0},
 		{"mention dropped", bob, api.PostRequest{Text: "I think so", ReplyTo: root.Hash}, subject + " I think so", 0},
 		{"quote after the mention", bob, api.PostRequest{Text: "@ada Yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + " " + mention + ", re:" + quoted + "Yes!", 1},
+		{"quote after the mention's own line", bob, api.PostRequest{Text: "@ada\nYes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + " " + mention + ", re:" + quoted + "Yes!", 1},
+		{"a second mention, under the quote", bob, api.PostRequest{Text: "@ada\n@ada yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + " " + mention + ", re:" + quoted + mention + " yes!", 1},
 		{"quote, mention dropped", bob, api.PostRequest{Text: "Yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + quoted + "Yes!", 0},
 		{"quote before a mention onto a comma", bob, api.PostRequest{Text: "@ada, yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + quoted + mention + ", yes!", 0},
 		{"own twt", ada, api.PostRequest{Text: "Yes!", ReplyTo: more.Hash, Quote: pre.Quote}, subject + quoted + "Yes!", 0},

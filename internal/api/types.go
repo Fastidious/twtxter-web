@@ -500,9 +500,10 @@ type PostRequest struct {
 	Quote string `json:"quote,omitempty"`
 	// Whole says a reply's Text starts with the mentions that address it,
 	// as the composer shows them: the pod adds only the "(#hash)", and a
-	// kept Quote goes after those mentions. Pages from before it leave it
-	// out and send the text without them: the pod adds a mention of the
-	// answered twt's author, as ReplyPrefill's Prefix has it.
+	// kept Quote goes after those mentions. A line break ends them, so a
+	// mention that starts the next line stays under the quote. Pages from
+	// before it leave it out and send the text without them: the pod adds a
+	// mention of the answered twt's author, as ReplyPrefill's Prefix has it.
 	Whole bool `json:"whole,omitempty"`
 	// Images are the author's uploads to append to the text, in order.
 	Images []PostImage `json:"images,omitempty"`
@@ -575,7 +576,7 @@ type ReplyPrefill struct {
 	// Prefix is the "(#hash) @<nick url> " the reply starts with.
 	Prefix string `json:"prefix"`
 	// Quote is the "> " excerpt when answering a twt that doesn't start
-	// the conversation, introduced by "@nick, re:".
+	// the conversation. In the reply it follows the mention and ", re:".
 	Quote string `json:"quote,omitempty"`
 }
 
