@@ -75,7 +75,7 @@ export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, s
       className={cn(
         "group/row relative flex scroll-mt-16 scroll-mb-4 cursor-pointer gap-3.5 px-(--gutter) pt-3.5 pb-2 outline-none transition-colors duration-150",
         "focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_oklab,var(--tx-border-focus)_55%,transparent)]",
-        "hover:bg-hover",
+        "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_55%,transparent)]",
         selected && "bg-sel hover:bg-sel",
       )}
     >
