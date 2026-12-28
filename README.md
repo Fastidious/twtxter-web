@@ -90,6 +90,10 @@ make web build    # bin/twtxterd, with the web client embedded
 `make snapshot` builds release archives for Linux and macOS (amd64 and
 arm64) into `dist/`.
 
+After publishing a release, `make prune-releases` deletes the downloadable
+files of releases older than the newest five (tags and notes stay); it
+needs `GITEA_TOKEN`.
+
 ### First run
 
 ```sh
