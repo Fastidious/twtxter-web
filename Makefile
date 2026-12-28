@@ -14,7 +14,7 @@ TWTXTER   ?= ../twtxter
 GORELEASER ?= $(GO) run github.com/goreleaser/goreleaser/v2@v2.20.2
 
 .DEFAULT_GOAL := build
-.PHONY: help work web-deps web types mocksnap emoji build devpod dev-mock dev-phone prototype snapshot check test vet fmt fmt-check lint suite smoke ui-check clean
+.PHONY: help work web-deps web types mocksnap emoji build devpod dev-mock dev-phone prototype snapshot prune-releases check test vet fmt fmt-check lint suite smoke ui-check clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -56,6 +56,9 @@ prototype: web-deps ## Build the static clickable prototype into web/dist-protot
 
 snapshot: ## Build every release archive into dist/, web client included, publishing nothing
 	$(GORELEASER) release --snapshot --clean
+
+prune-releases: ## After publishing: delete the files of releases older than the newest five (needs GITEA_TOKEN)
+	tools/prune-release-files.sh 5
 
 test: ## Run the Go and web tests
 	$(GO) test -race ./...
