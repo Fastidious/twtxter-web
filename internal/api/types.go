@@ -315,6 +315,8 @@ type Counts struct {
 	Timeline int `json:"timeline"`
 	Mentions int `json:"mentions"`
 	Pod      int `json:"pod"`
+	// Unread counts the twts of all three, each once.
+	Unread int `json:"unread"`
 	// Admin counts what waits for an admin: certificates to review. Only
 	// admins have it.
 	Admin int `json:"admin,omitempty"`

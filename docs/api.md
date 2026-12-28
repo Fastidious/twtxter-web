@@ -143,6 +143,7 @@ deleted.
 | Request | Answer |
 |---|---|
 | `GET /api/timeline` | Twts of the feeds you follow |
+| `GET /api/unread` | Those you haven't read in your timeline, your mentions and the pod's list |
 | `GET /api/mentions` | Twts that mention you or answer yours |
 | `GET /api/bookmarks` | Your bookmarks |
 | `GET /api/pod` | Twts of everyone on the pod |

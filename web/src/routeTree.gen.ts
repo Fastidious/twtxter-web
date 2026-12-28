@@ -24,6 +24,7 @@ import { Route as ResetRouteImport } from './routes/reset'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SetupRouteImport } from './routes/setup'
+import { Route as UnreadRouteImport } from './routes/unread'
 import { Route as FFeedIdRouteImport } from './routes/f.$feedId'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as THashRouteImport } from './routes/t.$hash'
@@ -105,6 +106,11 @@ const SetupRoute = SetupRouteImport.update({
   path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UnreadRoute = UnreadRouteImport.update({
+  id: '/unread',
+  path: '/unread',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FFeedIdRoute = FFeedIdRouteImport.update({
   id: '/f/$feedId',
   path: '/f/$feedId',
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
+  '/unread': typeof UnreadRoute
   '/f/$feedId': typeof FFeedIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/t/$hash': typeof THashRoute
@@ -171,6 +178,7 @@ export interface FileRoutesByTo {
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
+  '/unread': typeof UnreadRoute
   '/f/$feedId': typeof FFeedIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/t/$hash': typeof THashRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
+  '/unread': typeof UnreadRoute
   '/f/$feedId': typeof FFeedIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/t/$hash': typeof THashRoute
@@ -218,6 +227,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/setup'
+    | '/unread'
     | '/f/$feedId'
     | '/join/$code'
     | '/t/$hash'
@@ -240,6 +250,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/setup'
+    | '/unread'
     | '/f/$feedId'
     | '/join/$code'
     | '/t/$hash'
@@ -262,6 +273,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/setup'
+    | '/unread'
     | '/f/$feedId'
     | '/join/$code'
     | '/t/$hash'
@@ -285,6 +297,7 @@ export interface RootRouteChildren {
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
   SetupRoute: typeof SetupRoute
+  UnreadRoute: typeof UnreadRoute
   FFeedIdRoute: typeof FFeedIdRoute
   JoinCodeRoute: typeof JoinCodeRoute
   THashRoute: typeof THashRoute
@@ -399,6 +412,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/unread': {
+      id: '/unread'
+      path: '/unread'
+      fullPath: '/unread'
+      preLoaderRoute: typeof UnreadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/f/$feedId': {
       id: '/f/$feedId'
       path: '/f/$feedId'
@@ -453,6 +473,7 @@ const rootRouteChildren: RootRouteChildren = {
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
   SetupRoute: SetupRoute,
+  UnreadRoute: UnreadRoute,
   FFeedIdRoute: FFeedIdRoute,
   JoinCodeRoute: JoinCodeRoute,
   THashRoute: THashRoute,

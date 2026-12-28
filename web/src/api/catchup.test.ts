@@ -37,6 +37,15 @@ describe("mergeFresh", () => {
     expect(mergeFresh(convs, [theirs, mine]).added).toBe(1);
   });
 
+  it("doesn't count twts further down than the list has loaded", () => {
+    const old = (hash: string, createdAt: number) => ({ ...twt(hash), createdAt });
+    const page = { items: [old("b", 20), old("c", 10)] };
+    const fresh = [old("a", 30), old("c", 10), old("d", 5)];
+    expect(mergeFresh({ pages: [{ ...page, next: "10:c" }] }, fresh).added).toBe(1);
+    // With nothing further down, one written long ago is new too.
+    expect(mergeFresh({ pages: [page] }, fresh).added).toBe(2);
+  });
+
   it("counts a conversation with new replies as new", () => {
     const data = { pages: [{ items: [conv("x", 10), conv("y", 5)] }] };
     const { data: out, added } = mergeFresh(data, [conv("y", 20), conv("x", 10)]);

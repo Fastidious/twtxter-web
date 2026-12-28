@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useFollowEdit } from "@/lib/ui";
 import { fetchFeedNow } from "./admin";
 import { ApiError, api } from "./client";
-import { patchTwtEverywhere, refreshReleased } from "./queries";
+import { patchTwtEverywhere, refetchLists, refreshReleased } from "./queries";
 import type { Counts, EditRequest, FeedRef, FollowRequest, PostRequest, ReadRequest, RenameRequest, Twt } from "./types.gen";
 
 const failed = (what: string) => (err: unknown) => {
@@ -62,7 +62,7 @@ export function usePost() {
   return useMutation({
     mutationFn: (req: PostRequest) => api<Twt>("/api/twts", { method: "POST", json: req }),
     onSuccess: (t) => {
-      qc.invalidateQueries({ queryKey: ["list"] });
+      refetchLists(qc);
       qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
       qc.invalidateQueries({ queryKey: ["feed", t.feed.id] });
     },
@@ -90,7 +90,7 @@ export function useDeleteTwt() {
     mutationFn: (t: Twt) => api(`/api/twts/${t.hash}`, { method: "DELETE" }),
     onSuccess: (_d, t) => {
       toast(t.state.held ? "Deleted before anyone saw it" : "Deleted from your feed");
-      qc.invalidateQueries({ queryKey: ["list"] });
+      refetchLists(qc);
       qc.invalidateQueries({ queryKey: ["thread"] });
     },
     onError: failed("delete the twt"),

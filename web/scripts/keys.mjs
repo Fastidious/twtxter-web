@@ -130,7 +130,7 @@ try {
   // of conversations, which count the twts of people not followed too.
   const unread = () => evaluate(`document.querySelectorAll("main article .bg-unread").length`);
   const said = () => evaluate(`[...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent.trim()).join(" | ")`);
-  for (const view of ["/", "/conversations", "/mentions", "/pod", "/bookmarks", "/search?q=the", "/f/2"]) {
+  for (const view of ["/", "/conversations", "/unread", "/mentions", "/pod", "/bookmarks", "/search?q=the", "/f/2"]) {
     await b.go(view, dark);
     await evaluate("document.activeElement.blur(); true"); // the search box
     const had = await unread();

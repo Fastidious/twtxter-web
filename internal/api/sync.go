@@ -118,7 +118,7 @@ const MaxLookup = 500
 // changed as {"marked": n}. Either View, every twt in it; or Hashes, at
 // most MaxLookup, read, or unread when Unread.
 //
-// The views are the lists timeline, mentions, pod and bookmarks;
+// The views are the lists timeline, unread, mentions, pod and bookmarks;
 // conversations, all of every conversation in the timeline, the twts of
 // people the viewer doesn't follow too; feed, the twts and archive of the
 // feed FeedID; and thread, the conversation Hash is in. Errors: 404

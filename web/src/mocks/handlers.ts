@@ -78,6 +78,10 @@ export const handlers = [
     await wait();
     return HttpResponse.json(db.conversations(before(request)));
   }),
+  http.get("/api/unread", async ({ request }) => {
+    await wait();
+    return HttpResponse.json(db.list("unread", before(request)));
+  }),
   http.get("/api/mentions", async ({ request }) => {
     await wait();
     return HttpResponse.json(db.list("mentions", before(request)));

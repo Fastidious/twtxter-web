@@ -63,7 +63,7 @@ function savedSettings(): Partial<Settings> {
 }
 
 export type MockEvent = { event: string; data: unknown };
-type View = "timeline" | "mentions" | "pod" | "bookmarks";
+type View = "timeline" | "unread" | "mentions" | "pod" | "bookmarks";
 
 const norm = (u: string) => u.toLowerCase().replace(/\/+$/, "");
 const b32 = "abcdefghijklmnopqrstuvwxyz234567";
@@ -266,6 +266,8 @@ export class MockDB {
         const sub = this.subs.get(t.feed.id);
         return (sub === "own" || sub === "follow") && !t.state.archived;
       }
+      case "unread":
+        return !t.state.own && !this.read.has(t.hash) && (["timeline", "mentions", "pod"] as const).some((v) => this.inView(v, t));
       case "mentions":
         return this.mentionsMe(t);
       case "pod":
@@ -665,7 +667,13 @@ export class MockDB {
   counts(): Counts {
     const unread = (v: View) => this.sorted((t) => this.inView(v, t) && !this.read.has(t.hash)).length;
     const certs = new Set([...this.feeds.values()].flatMap((f) => (f.cert ? [f.cert.server] : []))).size;
-    return { timeline: unread("timeline"), mentions: unread("mentions"), pod: unread("pod"), admin: certs || undefined };
+    return {
+      timeline: unread("timeline"),
+      unread: unread("unread"),
+      mentions: unread("mentions"),
+      pod: unread("pod"),
+      admin: certs || undefined,
+    };
   }
 
   // Feeds.
@@ -966,7 +974,7 @@ export class MockDB {
       }
     }
     const t = this.write(raw, text, { parent, root, to, feed });
-    const views = ["timeline"];
+    const views = ["timeline", "unread"];
     if (this.mentionsMe(t)) views.push("mentions");
     if (feed.local) views.push("pod");
     this.emit("twts.new", { count: 1, feedIds: [feed.id], views });

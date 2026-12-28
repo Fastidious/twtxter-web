@@ -4,7 +4,7 @@ import { LogIn, PenLine, Settings } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { Toaster, toast } from "sonner";
 import { signedOutPage } from "@/api/account";
-import { useCatchUpWhenBack, useLiveEvents, usePillsFollowLists } from "@/api/events";
+import { useCatchUpWhenBack, useLiveEvents, usePillsFollowLists, useUnreadStartsOver } from "@/api/events";
 import { publicPage } from "@/api/public";
 import { countsQuery, sessionQuery } from "@/api/queries";
 import { useAppBadge } from "@/lib/badge";
@@ -46,6 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useLiveEvents(undefined, !!me);
   useCatchUpWhenBack(reader);
   usePillsFollowLists();
+  useUnreadStartsOver();
   useOfflineNotice();
   usePresence(!!me);
   useAppBadge();
@@ -151,8 +152,8 @@ function BottomTabs() {
   const counts = useQuery({ ...countsQuery(), enabled: !reader }).data;
   const ui = useUI();
   const toTop = useToTop();
-  // Only where people read twts as they come: the timeline, mentions and the pod.
-  const writes = !reader && ["/", "/conversations", "/mentions", "/pod"].includes(path);
+  // Only where people read twts as they come: the timeline, Unread, mentions and the pod.
+  const writes = !reader && ["/", "/unread", "/conversations", "/mentions", "/pod"].includes(path);
   const tabs = reader
     ? readerNav
     : [

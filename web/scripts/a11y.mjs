@@ -17,6 +17,7 @@ const looks = ["twtxter", "catppuccin", "tokyonight", "gruvbox"]
 const routes = [
   "/",
   "/conversations",
+  "/unread",
   "/mentions",
   "/pod",
   "/bookmarks",

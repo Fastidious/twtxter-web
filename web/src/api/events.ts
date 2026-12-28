@@ -1,4 +1,5 @@
 import { type InfiniteData, type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { reportPresence, TAB } from "@/lib/presence";
@@ -6,7 +7,7 @@ import { useFollowEdit } from "@/lib/ui";
 import { mergeFresh } from "./catchup";
 import { api } from "./client";
 import { setImportProgress } from "./feed";
-import { listPath, patchTwtEverywhere, refreshReleased } from "./queries";
+import { dropFromUnread, listPath, patchTwtEverywhere, refetchLists, refreshReleased } from "./queries";
 import type {
   Conversation,
   Counts,
@@ -93,6 +94,23 @@ export function usePillsFollowLists() {
   );
 }
 
+/**
+ * Unread keeps the twts read since it was opened, so that no row goes while
+ * someone reads the list, nor on the way back from a conversation. Opened
+ * anew, from the menu or by its key, it starts over with what's unread.
+ */
+export function useUnreadStartsOver() {
+  const qc = useQueryClient();
+  const router = useRouter();
+  useEffect(
+    () =>
+      router.history.subscribe(({ location, action }) => {
+        if (action.type === "PUSH" && location.pathname === "/unread") void qc.resetQueries({ queryKey: ["list", "unread"] });
+      }),
+    [qc, router],
+  );
+}
+
 // Never stale: the session, @nick suggestions, a reply's prefilled text.
 const keep = new Set(["session", "nicks", "reply"]);
 
@@ -102,17 +120,19 @@ let caughtUp = 0;
  * After the stream was down, what it missed. A list on screen keeps its
  * rows, which change in place, and the twts it doesn't show yet grow its
  * pill; everything else asks the pod again (only what's on screen at once,
- * the rest when next shown).
+ * the rest when next shown). Unread keeps its rows off screen too, for the
+ * way back from a conversation.
  */
 export async function catchUp(qc: QueryClient) {
   if (Date.now() - caughtUp < 5_000) return; // back and reconnected: one catch-up
   caughtUp = Date.now();
-  void qc.invalidateQueries({ queryKey: ["list"], refetchType: "none" });
+  void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "list" && q.queryKey[1] !== "unread", refetchType: "none" });
   void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "list" && !keep.has(String(q.queryKey[0])) });
   await Promise.all(
     qc
       .getQueryCache()
-      .findAll({ queryKey: ["list"], type: "active" })
+      .findAll({ queryKey: ["list"] })
+      .filter((q) => q.isActive() || q.queryKey[1] === "unread")
       .map(async (q) => {
         const list = String(q.queryKey[1]);
         if (!q.state.data) return;
@@ -252,9 +272,10 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
         }
         qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
       });
-      on<TwtChanged>("twt.deleted", () => {
+      on<TwtChanged>("twt.deleted", (d) => {
         qc.invalidateQueries({ queryKey: ["thread"] }); // opened at any twt of it
-        qc.invalidateQueries({ queryKey: ["list"] });
+        refetchLists(qc);
+        dropFromUnread(qc, d.hash);
       });
       on<ReadChange>("read", (d) => {
         for (const h of d.hashes) patchTwtEverywhere(qc, h, (t) => ({ ...t, state: { ...t.state, read: d.read } }));

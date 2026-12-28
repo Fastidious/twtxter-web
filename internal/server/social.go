@@ -242,7 +242,7 @@ var errBadView = errors.New("no such view")
 func (s *Server) markViewRead(ctx context.Context, v view.Viewer, req api.ReadRequest) ([]string, error) {
 	l := store.List{UserID: v.UserID, View: req.View, HideBots: v.HideBots}
 	switch req.View {
-	case "timeline", "mentions", "pod", "bookmarks":
+	case "timeline", "unread", "mentions", "pod", "bookmarks":
 		return s.st.MarkListRead(ctx, l)
 	case "conversations":
 		l.View = "timeline"
@@ -311,13 +311,9 @@ func (s *Server) pushCounts(ctx context.Context, userID int64) {
 	if err != nil {
 		return
 	}
-	var c api.Counts
-	for view, dst := range map[string]*int{"timeline": &c.Timeline, "mentions": &c.Mentions, "pod": &c.Pod} {
-		n, err := s.st.Unread(ctx, store.List{UserID: userID, View: view, HideBots: set.HideBots})
-		if err != nil {
-			return
-		}
-		*dst = n
+	c, err := s.unreadCounts(ctx, userID, set.HideBots)
+	if err != nil {
+		return
 	}
 	s.hub.Publish(userID, events.Event{Name: api.EventCounts, Data: c})
 }
@@ -351,6 +347,9 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 		keptFor[uid] = k
 		return k
 	}
+	// Those whose Unread list was told of the twts with their timeline's or
+	// the pod's: a mention among them isn't one more.
+	told := map[int64]bool{}
 	if !first {
 		views := map[int64][]string{}
 		for _, uid := range subs {
@@ -374,8 +373,9 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 				continue
 			}
 			touched[uid] = true
+			told[uid] = true
 			if n := len(kept(uid)); n > 0 {
-				s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: n, FeedIDs: []int64{feed.ID}, Views: vs}})
+				s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: n, FeedIDs: []int64{feed.ID}, Views: append(vs, "unread")}})
 			}
 		}
 	}
@@ -439,7 +439,11 @@ func (s *Server) NewTwts(ctx context.Context, feed store.Feed, twts []store.Twt,
 				pushes[uid] = append(pushes[uid], mentionPush{twt: tw, reply: reply})
 			}
 			if listening {
-				s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: 1, FeedIDs: []int64{feed.ID}, Views: []string{"mentions"}}})
+				vs := []string{"mentions"}
+				if !told[uid] {
+					vs = append(vs, "unread")
+				}
+				s.hub.Publish(uid, events.Event{Name: api.EventTwtsNew, Data: api.TwtsNew{Count: 1, FeedIDs: []int64{feed.ID}, Views: vs}})
 				s.hub.Publish(uid, events.Event{Name: api.EventMention, Data: api.Mention{Twt: tw, Reply: reply}})
 			}
 		}

@@ -11,6 +11,7 @@ const widths = only.length ? only.map(Number) : [320, 360, 390, 430, 600, 767, 7
 const routes = [
   "/",
   "/conversations",
+  "/unread",
   "/mentions",
   "/pod",
   "/bookmarks",

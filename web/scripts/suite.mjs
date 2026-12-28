@@ -147,6 +147,65 @@ await sleep(1500);
 const marks = await evaluate(`[...document.querySelectorAll("main article[data-hash]")].filter((a) => /\\bUnread\\b/.test(a.innerText)).length`);
 check("and they stay read", !/unread/.test(await navText("/mentions")) && marks === 0, `${marks} marked unread`);
 
+// Unread: what every badge counts, in one list, however far down their own
+// lists the twts are. One that's read keeps its place, on the way back from
+// its conversation too, until the view is opened anew.
+await b.go("/", dark);
+await evaluate(`(async () => {
+  let n = 0;
+  for (const a of [...document.querySelectorAll("main article[data-hash]")].reverse()) {
+    const t = await (await fetch("/api/twts/" + a.dataset.hash)).json();
+    if (t.state.own || n === 3) continue;
+    await fetch("/api/twts/" + a.dataset.hash + "/read", { method: "DELETE" });
+    n++;
+  }
+  return true;
+})()`);
+const openUnread = async () => {
+  await click(`document.querySelector('nav a[href="/unread"]')`);
+  await until(`location.pathname === "/unread" && !!document.querySelector("main h1") && !document.querySelector('main [aria-busy="true"]')`);
+  await sleep(600);
+};
+const rows = () => evaluate(`[...document.querySelectorAll("main article[data-hash]")].map((a) => a.dataset.hash)`);
+const isUnread = (hash) => evaluate(`/\\bUnread\\b/.test(document.querySelector('main article[data-hash="${hash}"]')?.innerText ?? "")`);
+const unreadNow = () =>
+  evaluate(`(async () => {
+    let n = 0;
+    for (let next = ""; next !== undefined; ) {
+      const p = await (await fetch("/api/unread" + (next && "?before=" + encodeURIComponent(next)))).json();
+      n += p.items.length;
+      next = p.next;
+    }
+    return { listed: n, counted: (await (await fetch("/api/counts")).json()).unread };
+  })()`);
+await openUnread();
+const all = await rows();
+const total = await unreadNow();
+check(
+  "Unread lists as many twts as its badge counts",
+  total.listed >= 3 && total.listed === total.counted && (await navText("/unread")).includes(` ${total.counted} `),
+  `${total.listed} listed, badge ${await navText("/unread")}`,
+);
+await b.key("j");
+await until(`!/\\bUnread\\b/.test(document.querySelector('main article[data-hash="${all[0]}"]')?.innerText ?? "")`);
+check("one that's read stays in its place", !(await isUnread(all[0])) && String(await rows()) === String(all), `${all.length} rows`);
+await b.key("Enter");
+const threadOpened = await until(`location.pathname === "/t/${all[0]}" && !!document.querySelector("main article")`);
+await sleep(600);
+await b.key("Escape");
+await until(`location.pathname === "/unread" && !!document.querySelector("main article[data-hash]")`);
+await sleep(800);
+check("and is still there back from its conversation", threadOpened && String(await rows()) === String(all), `${(await rows()).length} rows`);
+await click(`document.querySelector('nav a[href="/following"]')`);
+await until(`location.pathname === "/following"`);
+await openUnread();
+check("opened anew, Unread leaves it out", !(await rows()).includes(all[0]) && (await rows()).length > 0);
+await click(`document.querySelector('main button[aria-label="Mark all read"]')`);
+const emptied = await until(`/Nothing unread/.test(document.querySelector("main")?.innerText ?? "") && !document.querySelector("main article")`);
+const badges = [];
+for (const to of ["/", "/unread", "/mentions", "/pod"]) if (/\d/.test(await navText(to))) badges.push(await navText(to));
+check("marking Unread read clears every badge", emptied && !badges.length, badges.join(" | "));
+
 // Discover, a feed page, search.
 await b.go("/discover", dark);
 check("discover suggests feeds the follows follow", await evaluate(`/zed/.test(document.querySelector("main")?.innerText ?? "")`));

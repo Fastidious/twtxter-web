@@ -306,7 +306,7 @@ export interface TwtsNew {
   count: number /* int */;
   feedIds: number /* int64 */[];
   /**
-   * Views lists the lists that grew: timeline, mentions, pod.
+   * Views lists the lists that grew: timeline, mentions, pod, unread.
    */
   views: string[];
 }
@@ -551,7 +551,7 @@ export const MaxLookup = 500;
  * ReadRequest marks twts read: POST /api/read, answered with how many
  * changed as {"marked": n}. Either View, every twt in it; or Hashes, at
  * most MaxLookup, read, or unread when Unread.
- * The views are the lists timeline, mentions, pod and bookmarks;
+ * The views are the lists timeline, unread, mentions, pod and bookmarks;
  * conversations, all of every conversation in the timeline, the twts of
  * people the viewer doesn't follow too; feed, the twts and archive of the
  * feed FeedID; and thread, the conversation Hash is in. Errors: 404
@@ -1005,6 +1005,10 @@ export interface Counts {
   timeline: number /* int */;
   mentions: number /* int */;
   pod: number /* int */;
+  /**
+   * Unread counts the twts of all three, each once.
+   */
+  unread: number /* int */;
   /**
    * Admin counts what waits for an admin: certificates to review. Only
    * admins have it.

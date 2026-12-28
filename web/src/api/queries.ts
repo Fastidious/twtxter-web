@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type InfiniteData, infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { dateOrder, timeZone } from "@/lib/time";
 import { api } from "./client";
 import type {
@@ -18,7 +18,7 @@ import type {
   Twt,
 } from "./types.gen";
 
-export type ListView = "timeline" | "mentions" | "pod" | "bookmarks";
+export type ListView = "timeline" | "unread" | "mentions" | "pod" | "bookmarks";
 
 export const sessionQuery = () =>
   queryOptions({
@@ -45,7 +45,26 @@ export const listQuery = (view: ListView) =>
     queryFn: ({ pageParam }) => api<Page<Twt>>(`/api/${view}${qs({ before: pageParam })}`),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,
+    // Asked again, Unread would drop the rows read since, under the reader's
+    // finger: it starts over when it's opened (useUnreadStartsOver).
+    ...(view === "unread" && { staleTime: Number.POSITIVE_INFINITY }),
   });
+
+/**
+ * Every list asks the pod again, after a twt of the viewer's own came or
+ * went: all but Unread, which has none of them, and keeps its rows.
+ */
+export function refetchLists(qc: QueryClient) {
+  qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "list" && q.queryKey[1] !== "unread" });
+}
+
+/** Takes a twt that's gone out of Unread, the other rows staying where they are. */
+export function dropFromUnread(qc: QueryClient, hash: string) {
+  qc.setQueryData<InfiniteData<Page<Twt>>>(
+    ["list", "unread"],
+    (d) => d && { ...d, pages: d.pages.map((p) => ({ ...p, items: p.items.filter((t) => t.hash !== hash) })) },
+  );
+}
 
 /**
  * A list's place at the pod, by its query key's second part: the views,
@@ -114,7 +133,8 @@ export const nicksQuery = (q: string) =>
  * the author no event for each twt ("twts.new" is for everyone else).
  */
 export function refreshReleased(qc: QueryClient) {
-  for (const k of ["list", "thread", "feed", "twt"]) qc.invalidateQueries({ queryKey: [k] });
+  refetchLists(qc);
+  for (const k of ["thread", "feed", "twt"]) qc.invalidateQueries({ queryKey: [k] });
 }
 
 /**

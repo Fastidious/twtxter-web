@@ -24,7 +24,7 @@ const (
 type TwtsNew struct {
 	Count   int     `json:"count"`
 	FeedIDs []int64 `json:"feedIds"`
-	// Views lists the lists that grew: timeline, mentions, pod.
+	// Views lists the lists that grew: timeline, mentions, pod, unread.
 	Views []string `json:"views"`
 }
 

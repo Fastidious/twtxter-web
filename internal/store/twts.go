@@ -86,12 +86,15 @@ const mentionIDs = `SELECT m.twt_id AS id FROM mentions m JOIN feeds own ON own.
 	UNION SELECT r.id FROM feeds own JOIN twts o ON o.feed_id = own.id JOIN twts r ON r.parent = o.hash
 		WHERE own.local_user_id = :u AND r.parent != ''`
 
+// followedIDs are the feeds in user :u's timeline.
+const followedIDs = `SELECT feed_id FROM subscriptions WHERE user_id = :u AND kind IN ('own', 'follow')`
+
 // List selects a page of twts, newest first.
 type List struct {
 	// UserID is the viewer's; 0 is anyone, signed out, whose pod list
 	// is the pod's open accounts and the conversations they take part in.
 	UserID int64
-	// View is timeline, mentions, pod, bookmarks, feed or search.
+	// View is timeline, unread, mentions, pod, bookmarks, feed or search.
 	View   string
 	FeedID int64  // feed
 	Text   string // search: words the text contains
@@ -120,6 +123,7 @@ func (l List) whereAs(t, f string) (string, []any) {
 	case l.View == "feed" && l.Archived:
 		w = append(w, "{t}.archived = 1")
 	case l.View == "mentions" || l.View == "bookmarks" || l.View == "search":
+	case l.View == "unread": // as each of the lists it draws from, below
 	default:
 		w = append(w, "{t}.archived = 0")
 	}
@@ -128,7 +132,7 @@ func (l List) whereAs(t, f string) (string, []any) {
 		w = append(w, "NOT EXISTS (SELECT 1 FROM mutes m WHERE m.user_id = :u AND m.feed_id = {t}.feed_id)")
 	}
 	switch l.View {
-	case "timeline", "mentions", "pod":
+	case "timeline", "unread", "mentions", "pod":
 		w = append(w, "NOT EXISTS (SELECT 1 FROM thread_mutes tm WHERE tm.user_id = :u AND tm.root = {t}.root)")
 	}
 	if l.HideBots && l.View != "feed" {
@@ -136,7 +140,13 @@ func (l List) whereAs(t, f string) (string, []any) {
 	}
 	switch l.View {
 	case "timeline":
-		w = append(w, "{t}.feed_id IN (SELECT feed_id FROM subscriptions WHERE user_id = :u AND kind IN ('own', 'follow'))")
+		w = append(w, "{t}.feed_id IN ("+followedIDs+")")
+	case "unread":
+		// What the timeline, the mentions and the pod's list count as
+		// unread, and nothing else: each count has its twts here, however
+		// far down its own list they are.
+		w = append(w, "{f}.local_user_id IS NOT :u", "{t}.id IN (SELECT twt_id FROM unread WHERE user_id = :u)",
+			"({t}.archived = 0 AND ({f}.local_user_id IS NOT NULL OR {t}.feed_id IN ("+followedIDs+")) OR {t}.id IN ("+mentionIDs+"))")
 	case "mentions":
 		w = append(w, "{f}.local_user_id IS NOT :u AND {t}.id IN ("+mentionIDs+")")
 	case "pod":
@@ -200,9 +210,13 @@ func (s *Store) Twts(ctx context.Context, l List) ([]Twt, string, error) {
 	}
 	args = append(args, sql.Named("n", limit+1))
 	from := "twts t"
-	if l.View == "mentions" {
+	switch l.View {
+	case "mentions":
 		// Start from the user's mentions, a few among everything.
 		from = "(" + mentionIDs + ") x CROSS JOIN twts t ON t.id = x.id"
+	case "unread":
+		// And from what they haven't read, which may be years apart.
+		from = "(SELECT twt_id AS id FROM unread WHERE user_id = :u) x CROSS JOIN twts t ON t.id = x.id"
 	}
 	out, err := s.twts(ctx, "SELECT "+twtCols+" FROM "+from+" JOIN feeds f ON f.id = t.feed_id WHERE "+where+
 		" ORDER BY t.created DESC, t.id DESC LIMIT :n", args...)

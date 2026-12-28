@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,7 +22,7 @@ import (
 // (open.go): the pod's own list, any conversation and twt by its link,
 // and its people's feeds.
 func (s *Server) reads(mux *http.ServeMux) {
-	for _, v := range []string{"timeline", "mentions", "bookmarks"} {
+	for _, v := range []string{"timeline", "unread", "mentions", "bookmarks"} {
 		mux.HandleFunc("GET /api/"+v, s.forApps(s.authed(s.list(v))))
 	}
 	mux.HandleFunc("GET /api/pod", s.forApps(s.readable(s.list("pod"))))
@@ -293,14 +294,23 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	s.json(w, http.StatusOK, out)
 }
 
-func (s *Server) countsFor(r *http.Request, userID int64, hideBots bool) (api.Counts, error) {
+// unreadCounts are how many unread twts each view has for a person.
+func (s *Server) unreadCounts(ctx context.Context, userID int64, hideBots bool) (api.Counts, error) {
 	var c api.Counts
-	for view, dst := range map[string]*int{"timeline": &c.Timeline, "mentions": &c.Mentions, "pod": &c.Pod} {
-		n, err := s.st.Unread(r.Context(), store.List{UserID: userID, View: view, HideBots: hideBots})
+	for view, dst := range map[string]*int{"timeline": &c.Timeline, "unread": &c.Unread, "mentions": &c.Mentions, "pod": &c.Pod} {
+		n, err := s.st.Unread(ctx, store.List{UserID: userID, View: view, HideBots: hideBots})
 		if err != nil {
 			return c, err
 		}
 		*dst = n
+	}
+	return c, nil
+}
+
+func (s *Server) countsFor(r *http.Request, userID int64, hideBots bool) (api.Counts, error) {
+	c, err := s.unreadCounts(r.Context(), userID, hideBots)
+	if err != nil {
+		return c, err
 	}
 	if u := viewer(r); u != nil && u.IsAdmin {
 		n, err := s.st.CountPendingCerts(r.Context())

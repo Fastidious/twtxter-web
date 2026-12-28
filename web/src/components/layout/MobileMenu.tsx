@@ -13,9 +13,9 @@ import { nav, readerNav } from "./nav";
 
 /**
  * Phones: every view, as the rail lists them on larger screens, in a sheet
- * the top bar opens. The tabs hold only five, so Conversations, Bookmarks,
- * Discover and Following live here. The sheet slides over the page, which
- * stays where it was.
+ * the top bar opens. The tabs hold only five, so Unread, Conversations,
+ * Bookmarks, Discover and Following live here. The sheet slides over the
+ * page, which stays where it was.
  */
 export function MobileMenu() {
   const [open, setOpen] = useState(false);

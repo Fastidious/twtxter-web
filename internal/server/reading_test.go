@@ -1037,6 +1037,94 @@ func TestMarkViewsRead(t *testing.T) {
 	expect(t, "a view that isn't", code, prob, 422, "bad_view")
 }
 
+// Unread lists every twt the badges count, once, wherever its date puts it
+// in the timeline: a feed elsewhere can bring one written months ago.
+func TestUnread(t *testing.T) {
+	p, _, clk, people := syncPod(t)
+	ada, bob := people["ada"], people["bob"]
+	base := clk.now().UTC()
+	line := func(ago time.Duration, text string) string {
+		return twtxt.FormatTwtLine(base.Add(-ago), text) + "\n"
+	}
+	unread := func(what string, want ...string) {
+		t.Helper()
+		got, _ := ada.all("/api/unread")
+		var texts []string
+		for _, tw := range got {
+			if tw.State.Read {
+				t.Errorf("%s: %q is listed, but read", what, tw.Raw)
+			}
+			texts = append(texts, tw.Snippet)
+		}
+		if !slices.Equal(texts, want) {
+			t.Errorf("%s: unread lists %q, want %q", what, texts, want)
+		}
+		var c api.Counts
+		if ada.do("GET", "/api/counts", nil, &c); c.Unread != len(want) {
+			t.Errorf("%s: unread counts %d, want %d", what, c.Unread, len(want))
+		}
+	}
+
+	h := newChangingHost(t)
+	day := 24 * time.Hour
+	h.set(map[string]string{"/twtxt.txt": line(2*day, "Known")})
+	f := ada.follow(h.url)
+	p.sync()
+	unread("a feed's history")
+
+	// Three at once: one written long before the feed's others.
+	heard, stop := p.s.hub.Subscribe(p.userID("ada"))
+	defer stop()
+	grew := func(what string, count int, views ...string) {
+		t.Helper()
+		if _, ok := waitFor(heard, time.Second, func(e events.Event) bool {
+			n, ok := e.Data.(api.TwtsNew)
+			return ok && n.Count == count && slices.Equal(n.Views, views)
+		}); !ok {
+			t.Errorf("%s: ada didn't hear of %d new in %v", what, count, views)
+		}
+	}
+	h.set(map[string]string{"/twtxt.txt": line(200*day, "Late") + line(2*day, "Known") + line(day, "Yesterday") + line(time.Hour, "Fresh")})
+	clk.add(6 * time.Minute)
+	p.sync()
+	grew("from the feed", 3, "timeline", "unread")
+	unread("three new", "Fresh", "Yesterday", "Late")
+
+	// Bob, whom ada doesn't follow, writes to her: in her mentions and the
+	// pod's list, and here once. Her own twts are read.
+	hello := bob.post(api.PostRequest{Text: "@<ada " + ada.ownFeed().URL + "> hello"})
+	grew("on the pod", 1, "pod", "unread")
+	grew("the mention", 1, "mentions")
+	ada.post(api.PostRequest{Text: "Mine"})
+	unread("a mention too", hello.Snippet, "Fresh", "Yesterday", "Late")
+
+	// Reading one takes it out, and marking it unread brings it back.
+	ada.do("PUT", "/api/twts/"+hello.Hash+"/read", nil, nil)
+	unread("one read", "Fresh", "Yesterday", "Late")
+	ada.do("DELETE", "/api/twts/"+hello.Hash+"/read", nil, nil)
+
+	// What the other lists leave out, this one does.
+	ada.do("PUT", "/api/mutes/"+itoa(f.ID), nil, nil)
+	unread("the feed muted", hello.Snippet)
+	ada.do("DELETE", "/api/mutes/"+itoa(f.ID), nil, nil)
+	ada.do("PUT", "/api/threads/"+hello.Hash+"/mute", nil, nil)
+	unread("the conversation muted", "Fresh", "Yesterday", "Late")
+	ada.do("DELETE", "/api/threads/"+hello.Hash+"/mute", nil, nil)
+
+	// Marking it read leaves nothing for any badge to count.
+	var n map[string]int
+	code, prob := ada.do("POST", "/api/read", api.ReadRequest{View: "unread"}, &n)
+	expect(t, "marking unread", code, prob, 200, "")
+	if n["marked"] != 4 {
+		t.Errorf("marked %d, want 4", n["marked"])
+	}
+	unread("all read")
+	var c api.Counts
+	if ada.do("GET", "/api/counts", nil, &c); c != (api.Counts{}) {
+		t.Errorf("all read, the counts are %+v", c)
+	}
+}
+
 // A twt deleted before it's read takes its count with it, in the tabs
 // already open: the badge must not say 1 with nothing behind it. A feed
 // elsewhere that drops a lot at once, as one that rotates, says so once.
@@ -1080,13 +1168,13 @@ func TestDeletedTwtsLeaveTheCounts(t *testing.T) {
 		many += twtxt.FormatTwtLine(base.Add(time.Duration(i)*time.Second), fmt.Sprintf("Oops %d", i)) + "\n"
 	}
 	fetch(many)
-	counts("new elsewhere", api.Counts{Timeline: 100})
+	counts("new elsewhere", api.Counts{Timeline: 100, Unread: 100})
 	fetch(old)
 	counts("deleted elsewhere", api.Counts{})
 
 	// One who doesn't follow the feed, but was mentioned in it.
 	hello := bob.post(api.PostRequest{Text: "@<ada " + ada.ownFeed().URL + "> hello"})
-	counts("new on the pod", api.Counts{Mentions: 1, Pod: 1})
+	counts("new on the pod", api.Counts{Mentions: 1, Pod: 1, Unread: 1})
 	if code, prob := bob.do("DELETE", "/api/twts/"+hello.Hash, nil, nil); code != 204 {
 		t.Fatalf("delete: %d %v", code, prob)
 	}

@@ -142,6 +142,7 @@ func TestTimelinePerf(t *testing.T) {
 		{"timeline, first page", "/api/timeline"},
 		{"timeline, next page", page},
 		{"grouped timeline", "/api/conversations"},
+		{"unread", "/api/unread"},
 		{"mentions", "/api/mentions"},
 		{"counts", "/api/counts"},
 		{"thread", "/api/threads/" + first.Items[0].Root},

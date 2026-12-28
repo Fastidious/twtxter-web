@@ -15,7 +15,7 @@ const groups: { title: string; keys: [string, string][] }[] = [
       ["enter", "Open the conversation"],
       ["space", "Next unread"],
       ["esc", "Go back"],
-      ["1 to 8", "Switch views"],
+      ["1 to 9", "Switch views"],
       ["/", "Search"],
       ["⌘K", "Commands"],
     ],
