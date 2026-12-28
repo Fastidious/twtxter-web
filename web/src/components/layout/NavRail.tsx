@@ -148,7 +148,7 @@ export function NavRail() {
               <MenuSeparator />
               <MenuItem icon={mode === "dark" ? <Sun /> : <Moon />} onSelect={() => update({ mode: mode === "dark" ? "light" : "dark" })}>
                 {mode === "dark" ? "Light mode" : "Dark mode"}
-                {settings.mode === "auto" && <span className="ml-1.5 text-faint">(now following the system)</span>}
+                {settings.mode === "auto" && <span className="ml-1.5 text-faint">(now auto)</span>}
               </MenuItem>
               <MenuItem icon={<Keyboard />} keys="?" onSelect={() => ui.setHelp(true)}>
                 Keyboard shortcuts
