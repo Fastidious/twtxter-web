@@ -183,7 +183,7 @@ function ProfileHeader({ feed: f }: { feed: Feed }) {
               <a
                 href={l.url}
                 target="_blank"
-                rel="noopener noreferrer nofollow ugc"
+                rel="me noopener noreferrer nofollow ugc"
                 className="flex items-center gap-1.5 text-small text-link underline-offset-4 hover:underline"
               >
                 <Link2 className="size-3.5" strokeWidth={2} />

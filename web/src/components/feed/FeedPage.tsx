@@ -171,7 +171,7 @@ function Header({ feed: f }: { feed: Feed }) {
               <a
                 href={l.url}
                 target="_blank"
-                rel="noopener noreferrer nofollow ugc"
+                rel={`${f.local ? "me " : ""}noopener noreferrer nofollow ugc`}
                 className="flex items-center gap-1.5 text-small text-link hover:underline underline-offset-4"
               >
                 <Link2 className="size-3.5" strokeWidth={2} />

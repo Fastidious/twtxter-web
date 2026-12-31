@@ -273,6 +273,7 @@ func (s *Server) publicHead(r *http.Request) (string, int, bool) {
 		h := head{}
 		h.add("og:site_name", s.podName())
 		h.link("alternate", "text/plain", f.URL) // the feed, for twtxt clients
+		h.me(f.Links)
 		h.title = nick + " (" + handle + ")"
 		h.add("og:type", "profile")
 		h.add("og:title", h.title)
@@ -557,6 +558,18 @@ func (h *head) name(name, content string) {
 
 func (h *head) link(rel, typ, href string) {
 	fmt.Fprintf(&h.b, `<link rel="%s" type="%s" href="%s">`, rel, typ, html.EscapeString(href))
+}
+
+// me says the profile's links are its owner's own pages. Mastodon verifies
+// a profile that links here by finding its address among them, in the page
+// as served: it runs no scripts, so the links the client draws don't count.
+func (h *head) me(links []store.Link) {
+	for _, l := range links {
+		u := strings.TrimSpace(l.URL)
+		if low := strings.ToLower(u); strings.HasPrefix(low, "https://") || strings.HasPrefix(low, "http://") {
+			fmt.Fprintf(&h.b, `<link rel="me" href="%s">`, html.EscapeString(u))
+		}
+	}
 }
 
 // image names the page's picture: large for a twt's image, else a small

@@ -59,7 +59,8 @@ people in.
 - **Link previews, quoted twts and hover cards:** a link's card is
   fetched once by the pod, and a link to a twt shows that twt.
 - **Public pages:** profiles and twt permalinks anyone can open, with
-  OpenGraph tags, so links unfurl in chat apps.
+  OpenGraph tags, so links unfurl in chat apps. A profile's links carry
+  `rel="me"`, so a Mastodon profile among them can verify the page.
 - **An installable app (PWA)** that opens offline, with push notifications
   for mentions and replies, and their unread count on its icon where the
   system shows one (iPhone, iPad, computers).

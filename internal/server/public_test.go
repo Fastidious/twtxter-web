@@ -290,3 +290,37 @@ func TestSmartDescription(t *testing.T) {
 		t.Errorf("unfurl: %q, %q", m["og:description"], m["description"])
 	}
 }
+
+// A profile's page names its links as its owner's own (rel="me") in the
+// HTML itself, which is all Mastodon reads to verify a link to it. Twts'
+// pages don't, whatever they link.
+func TestProfileLinksVerify(t *testing.T) {
+	p, _, _, people := syncPod(t)
+	ada := people["ada"]
+	if _, _, body := p.get("/~ada"); strings.Contains(body, `rel="me"`) {
+		t.Errorf("no links yet, but:\n%s", body)
+	}
+	links := []api.Link{
+		{Title: "Mastodon", URL: "https://social.example/@ada"},
+		{Title: "Odd", URL: `http://ada.example/?a="><script>&b=1`},
+		{Title: "Capsule", URL: "gemini://ada.example/"},
+	}
+	if code, prob := ada.do("PUT", "/api/me/profile", api.Profile{Links: links}, nil); code != 200 {
+		t.Fatalf("profile: %d %v", code, prob)
+	}
+	tw := ada.post(api.PostRequest{Text: "See https://social.example/@bob"})
+
+	_, _, body := p.get("/~ada")
+	if want := `<link rel="me" href="https://social.example/@ada">`; !strings.Contains(body, want) {
+		t.Errorf("the profile lacks %s:\n%s", want, body)
+	}
+	if strings.Contains(body, "<script>&b") || !strings.Contains(body, "&lt;script&gt;&amp;b=1") {
+		t.Errorf("a link's address isn't escaped:\n%s", body)
+	}
+	if n := strings.Count(body, `rel="me"`); n != 2 {
+		t.Errorf("%d rel=me links, want the two on the web:\n%s", n, body)
+	}
+	if _, _, body := p.get("/~ada/" + tw.Hash); strings.Contains(body, `rel="me"`) {
+		t.Errorf("a twt's page has rel=me:\n%s", body)
+	}
+}
