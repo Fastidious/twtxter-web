@@ -8,6 +8,7 @@ import { useKeys } from "@/lib/keys";
 import { useReader } from "@/lib/reader";
 import { useGoBack } from "@/lib/ui";
 import { IconButton } from "../ui/primitives";
+import { Slider } from "../ui/Slider";
 
 /** The sticky title bar of the feed column. */
 export function PageHeader({ title, sub, back, children }: { title: ReactNode; sub?: ReactNode; back?: boolean; children?: ReactNode }) {
@@ -62,16 +63,18 @@ function TimelineTabs() {
       to={to}
       search={(prev: Record<string, unknown>) => prev}
       aria-current={path === to ? "page" : undefined}
+      data-on={path === to || undefined}
       className={cn(
-        "h-8 rounded-full px-3 text-small leading-8 transition-colors",
-        path === to ? "bg-surface-2 font-medium text-fg shadow-[0_0_0_1px_var(--tx-border-strong)]" : "text-muted hover:text-fg",
+        "relative h-8 rounded-full px-3 text-small leading-8 font-medium transition-colors",
+        path === to ? "text-fg" : "text-muted hover:text-fg",
       )}
     >
       {label}
     </Link>
   );
   return (
-    <nav aria-label="Timeline" className="flex rounded-full border border-line bg-canvas p-0.5">
+    <nav aria-label="Timeline" className="relative flex rounded-full border border-line bg-canvas p-0.5">
+      <Slider at={path} keep="timeline" />
       {tab("/", "Latest")}
       {tab("/conversations", "Conversations")}
     </nav>

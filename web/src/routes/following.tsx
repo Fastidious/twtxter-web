@@ -82,6 +82,7 @@ function FollowTabs({ show }: { show: "following" | "followers" }) {
     <div className="flex items-center border-b border-line px-(--gutter) py-2.5">
       <Segmented
         label="Show"
+        keep="follows"
         value={show}
         onChange={(v) => navigate({ search: (prev) => ({ ...prev, show: v === "followers" ? v : undefined }), replace: true })}
         options={[

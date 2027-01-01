@@ -26,6 +26,7 @@ import { TimeAgo } from "../twt/TimeAgo";
 import { canChange, copy, permalink, TwtActions, useTwtCommands } from "../twt/TwtActions";
 import { DIM, HeldNote } from "../twt/TwtRow";
 import { IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from "../ui/primitives";
+import { Slider } from "../ui/Slider";
 import { type Lit, layout, litRails, MAX_DEPTH, pathTo, type Rail, type Row } from "./layout";
 import { useZoom } from "./zoom";
 
@@ -268,7 +269,12 @@ function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
               : `${replies} ${replies === 1 ? "reply" : "replies"} · ${participants.length} ${participants.length === 1 ? "person" : "people"}`}
           </span>
         </div>
-        <div className="flex items-center rounded-full border border-line bg-canvas p-0.5" role="radiogroup" aria-label="Thread layout">
+        <div
+          className="relative flex items-center rounded-full border border-line bg-canvas p-0.5"
+          role="radiogroup"
+          aria-label="Thread layout"
+        >
+          <Slider at={flat ? "flat" : "tree"} className="shadow-none" />
           <ViewToggle on={!flat} label="Tree" keys="t" onClick={() => flat && toggleFlat()}>
             <ListTree className="size-4" strokeWidth={1.75} />
           </ViewToggle>
@@ -472,8 +478,9 @@ function ViewToggle({
       keys={keys}
       role="radio"
       aria-checked={on}
+      data-on={on || undefined}
       onClick={onClick}
-      className={cn("size-7 rounded-full", on ? "bg-surface-2 text-fg hover:text-fg" : "text-faint")}
+      className={cn("relative size-7 rounded-full", on ? "text-fg hover:bg-transparent hover:text-fg" : "text-faint")}
     >
       {children}
     </IconButton>

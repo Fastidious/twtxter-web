@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { Dialog as D, DropdownMenu as DM, HoverCard as HC, Switch as SW, Tooltip as T } from "radix-ui";
 import { type ComponentProps, type CSSProperties, forwardRef, type ReactNode, type SyntheticEvent, useRef } from "react";
 import { cn } from "@/lib/cn";
+import { Slider } from "./Slider";
 
 /*
  * Corners are named in app.css (--radius-*): pills for controls, 12px for
@@ -336,35 +337,45 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
-/** A row of mutually exclusive choices. */
+/**
+ * A row of mutually exclusive choices, with a pill that slides to the one
+ * picked. Every label has the same weight, chosen or not, so the row keeps
+ * its width. keep: see Slider.
+ */
 export function Segmented<V extends string>({
   value,
   options,
   onChange,
   label,
+  keep,
   className,
 }: {
   value: V;
   options: readonly { value: V; label: ReactNode; disabled?: boolean }[];
   onChange: (v: V) => void;
   label: string;
+  keep?: string;
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-full border border-line bg-canvas p-0.5", className)}>
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={cn("relative inline-flex rounded-full border border-line bg-canvas p-0.5", className)}
+    >
+      <Slider at={value} keep={keep} />
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          data-on={value === o.value || undefined}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-8 rounded-full px-3 text-small whitespace-nowrap transition-colors disabled:opacity-40",
-            value === o.value
-              ? "bg-surface-2 font-medium text-fg shadow-[0_0_0_1px_var(--tx-border-strong)]"
-              : "text-muted enabled:hover:text-fg",
+            "relative h-8 rounded-full px-3 text-small font-medium whitespace-nowrap transition-colors disabled:opacity-40",
+            value === o.value ? "text-fg" : "text-muted enabled:hover:text-fg",
           )}
         >
           {o.label}
