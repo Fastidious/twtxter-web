@@ -19,7 +19,7 @@ export function Avatar({ feed, size = 40, className }: { feed: AvatarFeed; size?
     width: size,
     height: size,
     borderRadius: radius,
-    outline: "1px solid color-mix(in oklab, var(--tx-text) 9%, transparent)",
+    outline: "1px solid color-mix(in oklab, var(--tx-text) 18%, transparent)",
     outlineOffset: -1,
   };
   if (!feed.avatar || failed) {
