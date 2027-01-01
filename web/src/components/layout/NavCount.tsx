@@ -15,7 +15,7 @@ export function NavCount({ n, loud, className }: { n: number; loud?: boolean; cl
       aria-hidden
       className={cn(
         "flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-[5.5px] text-meta font-semibold",
-        loud ? "bg-mention text-on-accent" : "bg-surface-2 text-muted",
+        loud ? "bg-mention text-on-accent" : "bg-surface-2 text-fg",
         className,
       )}
     >
