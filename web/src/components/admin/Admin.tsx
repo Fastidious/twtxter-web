@@ -30,7 +30,7 @@ import { cn } from "@/lib/cn";
 import { fullTime, shortAgo } from "@/lib/time";
 import { FormError, TextField } from "../auth/AuthPage";
 import { InviteStatus, NewLink } from "../settings/Account";
-import { Field } from "../settings/Field";
+import { Field, ruled } from "../settings/Field";
 import { Avatar } from "../twt/Avatar";
 import { Button, Confirm, Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Spinner, Switch } from "../ui/primitives";
 import { CertReview } from "./CertReview";
@@ -65,9 +65,13 @@ const refresh = (qc: ReturnType<typeof useQueryClient>) => {
   for (const key of ["admin", "counts", "invites", "session"]) void qc.invalidateQueries({ queryKey: [key] });
 };
 
+/** Alone in its section, a list is the panel: it has no box of its own. */
 function List({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ul aria-label={label} className="divide-y divide-line rounded-card border border-line">
+    <ul
+      aria-label={label}
+      className="divide-y divide-line rounded-card border border-line sm:only:-m-5 sm:only:border-0 sm:only:[&>li]:px-5"
+    >
       {children}
     </ul>
   );
@@ -170,7 +174,7 @@ export function PodDescription() {
         e.preventDefault();
         m.mutate();
       }}
-      className="flex flex-col gap-2"
+      className={cn("flex flex-col gap-2", ruled)}
     >
       <label htmlFor={id} className="font-medium text-fg">
         Description

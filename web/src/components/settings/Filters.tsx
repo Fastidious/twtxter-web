@@ -8,7 +8,7 @@ import type { Filter } from "@/api/types.gen";
 import { Author } from "../twt/Author";
 import { Avatar } from "../twt/Avatar";
 import { Button, Segmented, Spinner } from "../ui/primitives";
-import { Field } from "./Field";
+import { Field, ruled } from "./Field";
 
 /** Filters: twts by others that match a word or a pattern, hidden or dimmed. */
 export function FilterSettings() {
@@ -159,7 +159,7 @@ export function MutedSettings() {
   return (
     <>
       {m.feeds.length > 0 && (
-        <div>
+        <div className={ruled}>
           <h3 className="mb-2 font-medium text-fg">Muted feeds</h3>
           <ul aria-label="Muted feeds" className="divide-y divide-line rounded-card border border-line">
             {m.feeds.map((f) => (
@@ -175,7 +175,7 @@ export function MutedSettings() {
         </div>
       )}
       {m.threads.length > 0 && (
-        <div>
+        <div className={ruled}>
           <h3 className="mb-2 font-medium text-fg">Muted conversations</h3>
           <ul aria-label="Muted conversations" className="divide-y divide-line rounded-card border border-line">
             {m.threads.map((t) => (

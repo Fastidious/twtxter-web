@@ -25,7 +25,7 @@ import { cn } from "@/lib/cn";
 import { FormError, TextField } from "../auth/AuthPage";
 import { Avatar } from "../twt/Avatar";
 import { Button, Dialog, IconButton, Spinner, Switch } from "../ui/primitives";
-import { Field } from "./Field";
+import { Field, ruled } from "./Field";
 
 /** The viewer's feed: its address, profile, follows, domains and import. */
 export function YourFeedSettings() {
@@ -171,7 +171,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
         e.preventDefault();
         save.mutate();
       }}
-      className="flex flex-col gap-4"
+      className={cn("flex flex-col gap-4", ruled)}
     >
       <div>
         <label htmlFor="profile-description" className="mb-1.5 block font-medium text-fg">
