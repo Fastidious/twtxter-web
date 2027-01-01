@@ -378,7 +378,7 @@
    who ask for less motion. */
 @utility cursor-blink {
   @media (prefers-reduced-motion: no-preference) {
-    animation: cursor-blink 1.1s step-end infinite;
+    animation: cursor-blink 1.5s step-end infinite;
   }
 }
 
