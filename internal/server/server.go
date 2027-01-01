@@ -42,6 +42,7 @@ type Server struct {
 	readLimits  *limiter               // signed-out readers'
 	openReading atomic.Bool            // anyone may read the pod signed out
 	description atomic.Pointer[string] // the pod's, which its admins write
+	wordmark    atomic.Pointer[string] // theirs too, "" for the client's own
 	uploadLimit uploadLimits
 	importing   sync.Map       // user id: an import is running
 	imports     sync.WaitGroup // running imports
@@ -143,6 +144,9 @@ func (s *Server) Prepare(ctx context.Context) error {
 		return err
 	}
 	if err := s.loadPodDescription(ctx); err != nil {
+		return err
+	}
+	if err := s.loadWordmark(ctx); err != nil {
 		return err
 	}
 	if err := s.loadArchiving(ctx); err != nil {

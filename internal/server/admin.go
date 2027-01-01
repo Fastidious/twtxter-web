@@ -40,6 +40,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/hook", s.admin(s.adminHook))
 	mux.HandleFunc("PUT /api/admin/reading", s.admin(s.setOpenReading))
 	mux.HandleFunc("PUT /api/admin/description", s.admin(s.setPodDescription))
+	mux.HandleFunc("PUT /api/admin/wordmark", s.admin(s.setWordmark))
 	mux.HandleFunc("GET /api/admin/archives", s.admin(s.adminArchives))
 	mux.HandleFunc("PUT /api/admin/archives", s.admin(s.setArchives))
 

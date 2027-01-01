@@ -116,6 +116,13 @@ type PodDescriptionRequest struct {
 	Description string `json:"description"`
 }
 
+// WordmarkRequest sets the word at the top of the web client: PUT
+// /api/admin/wordmark, answered with the Pod. Whitespace collapses; empty
+// brings back "twtxter". Errors: 422 too_long (over 16 characters).
+type WordmarkRequest struct {
+	Wordmark string `json:"wordmark"`
+}
+
 // ArchiveSettings are when the pod archives the feeds of the people here:
 // with On, a post that takes a feed past Past twts moves all but the newest
 // Keep of them into an archive file beside it. GET and PUT

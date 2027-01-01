@@ -37,6 +37,7 @@ export const removeDomain = (host: string) => api<void>(`/api/admin/domains/${en
 export const addPodDomain = (host: string) => api<AdminDomain>("/api/admin/domains", { method: "POST", json: { host } });
 export const setOpenReading = (open: boolean) => api<Pod>("/api/admin/reading", { method: "PUT", json: { open } });
 export const setPodDescription = (description: string) => api<Pod>("/api/admin/description", { method: "PUT", json: { description } });
+export const setWordmark = (wordmark: string) => api<Pod>("/api/admin/wordmark", { method: "PUT", json: { wordmark } });
 export const setArchives = (a: ArchiveSettings) => api<ArchiveSettings>("/api/admin/archives", { method: "PUT", json: a });
 export const fetchFeedNow = (id: number) => api<Feed>(`/api/admin/feeds/${id}/fetch`, { method: "POST" });
 

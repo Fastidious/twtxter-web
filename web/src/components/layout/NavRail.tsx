@@ -14,14 +14,21 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tip } from "..
 import { NavCount } from "./NavCount";
 import { nav, readerNav } from "./nav";
 
-/** twtxter's mark: the name, and the terminal's block cursor, blinking, in amber. */
+/** The word at the top: the pod's own, if its admins chose one. */
+export const useWordmark = () => useQuery(sessionQuery()).data?.pod.wordmark || "twtxter";
+
+/** The pod's mark: its word, and the terminal's block cursor, blinking, in amber. */
 export function Wordmark({ compact }: { compact?: boolean }) {
+  const word = useWordmark();
   return (
-    <span className="flex items-center gap-[3px] text-[22px] font-semibold tracking-[-0.02em] text-fg">
-      {!compact && <span>twtxter</span>}
+    <span className="flex min-w-0 items-center gap-[3px] text-[22px] font-semibold tracking-[-0.02em] text-fg">
+      {!compact && <span className="truncate">{word}</span>}
       <span
         aria-hidden
-        className={cn("cursor-blink rounded-[2px] bg-accent", compact ? "h-[22px] w-[11px]" : "h-[21px] w-[10px] translate-y-[1px]")}
+        className={cn(
+          "cursor-blink shrink-0 rounded-[2px] bg-accent",
+          compact ? "h-[22px] w-[11px]" : "h-[21px] w-[10px] translate-y-[1px]",
+        )}
       />
     </span>
   );
@@ -40,6 +47,7 @@ export function NavRail() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toTop = useToTop();
+  const word = useWordmark();
 
   return (
     <nav
@@ -50,12 +58,12 @@ export function NavRail() {
         to="/"
         onClick={toTop("/")}
         className="mb-4 flex h-10 items-center justify-center px-3.5 min-[1440px]:justify-start"
-        aria-label="twtxter, timeline"
+        aria-label={`${word}, timeline`}
       >
         <span className="min-[1440px]:hidden">
           <Wordmark compact />
         </span>
-        <span className="hidden min-[1440px]:block">
+        <span className="hidden min-w-0 min-[1440px]:block">
           <Wordmark />
         </span>
       </Link>

@@ -36,6 +36,8 @@ let state: State =
 let openReading = scenario === "reader" || (scenario !== "signedout" && sessionStorage.getItem(OPEN) === "1");
 const DESCRIPTION = "mock.podDescription";
 let description = sessionStorage.getItem(DESCRIPTION) ?? "";
+const WORDMARK = "mock.wordmark";
+let wordmark = sessionStorage.getItem(WORDMARK) ?? "";
 
 function become(s: State) {
   state = s;
@@ -63,8 +65,16 @@ export function setDescription(d: string) {
   } catch {}
 }
 
+/** The word at the top, which an admin writes (internal/server/wordmark.go). */
+export function setWordmark(w: string) {
+  wordmark = w;
+  try {
+    sessionStorage.setItem(WORDMARK, w);
+  } catch {}
+}
+
 // The prototype shows passkeys, but can't make or check them.
-export const pod = () => ({ ...db.snap.pod, passkeys: true, openReading, description });
+export const pod = () => ({ ...db.snap.pod, passkeys: true, openReading, description, wordmark });
 
 const session = (): Session =>
   state === "in"

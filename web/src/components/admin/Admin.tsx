@@ -21,6 +21,7 @@ import {
   setArchives,
   setOpenReading,
   setPodDescription,
+  setWordmark,
   verifyDomain,
   withdrawAnyInvite,
 } from "@/api/admin";
@@ -148,6 +149,51 @@ export function PodOverview() {
         </Fragment>
       ))}
     </dl>
+  );
+}
+
+/** The word at the top of every page, beside the blinking block. */
+export function WordmarkField() {
+  const qc = useQueryClient();
+  const saved = useQuery(sessionQuery()).data?.pod.wordmark ?? "";
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const m = useMutation({
+    mutationFn: () => setWordmark(text),
+    onSuccess: (p) => {
+      qc.setQueryData<Session>(["session"], (s) => (s ? { ...s, pod: p } : s));
+      setText(p.wordmark);
+      toast(p.wordmark ? "Wordmark saved" : "Wordmark back to twtxter");
+    },
+  });
+  const { message, fields } = formErrors(m.error);
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        m.mutate();
+      }}
+      className={cn("flex flex-col gap-3", ruled)}
+    >
+      <TextField
+        label="Wordmark"
+        value={text}
+        onChange={setText}
+        verbatim
+        maxLength={16}
+        placeholder="twtxter"
+        autoComplete="off"
+        hint="The word at the top of every page, before the blinking block. Up to 16 characters; empty for twtxter."
+        error={fields.wordmark ?? message}
+      />
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" disabled={text.trim() === saved || m.isPending}>
+          {m.isPending && <Spinner className="border-on-accent/40 border-t-on-accent" />}
+          Save wordmark
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -406,6 +406,10 @@ type Pod struct {
 	// /api/admin/description, PodDescriptionRequest), "" for none: the
 	// pod's own pages unfurl with it.
 	Description string `json:"description"`
+	// Wordmark is the word at the top of the web client, beside the
+	// blinking block, if its admins chose one (PUT /api/admin/wordmark,
+	// WordmarkRequest); "" for the client's own, "twtxter".
+	Wordmark string `json:"wordmark"`
 }
 
 // Session is what the client learns on load.

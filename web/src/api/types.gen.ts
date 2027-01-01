@@ -161,6 +161,14 @@ export interface PodDescriptionRequest {
   description: string;
 }
 /**
+ * WordmarkRequest sets the word at the top of the web client: PUT
+ * /api/admin/wordmark, answered with the Pod. Whitespace collapses; empty
+ * brings back "twtxter". Errors: 422 too_long (over 16 characters).
+ */
+export interface WordmarkRequest {
+  wordmark: string;
+}
+/**
  * ArchiveSettings are when the pod archives the feeds of the people here:
  * with On, a post that takes a feed past Past twts moves all but the newest
  * Keep of them into an archive file beside it. GET and PUT
@@ -1119,6 +1127,12 @@ export interface Pod {
    * pod's own pages unfurl with it.
    */
   description: string;
+  /**
+   * Wordmark is the word at the top of the web client, beside the
+   * blinking block, if its admins chose one (PUT /api/admin/wordmark,
+   * WordmarkRequest); "" for the client's own, "twtxter".
+   */
+  wordmark: string;
 }
 /**
  * Session is what the client learns on load.

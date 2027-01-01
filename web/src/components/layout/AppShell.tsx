@@ -21,7 +21,7 @@ import { CommandPalette } from "./CommandPalette";
 import { DeleteDialog, HelpDialog, RawDialog } from "./Dialogs";
 import { Discovery } from "./Discovery";
 import { MobileMenu } from "./MobileMenu";
-import { NavRail, Wordmark } from "./NavRail";
+import { NavRail, useWordmark, Wordmark } from "./NavRail";
 import { nav, readerNav } from "./nav";
 import { PullToRefresh } from "./PullToRefresh";
 
@@ -133,10 +133,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function MobileHeader() {
   const toTop = useToTop();
+  const word = useWordmark();
   return (
     <div className="relative flex h-12 items-center justify-center border-b border-line">
       <MobileMenu />
-      <Link to="/" onClick={toTop("/")} aria-label="twtxter, timeline" className="flex h-11 items-center px-3">
+      <Link to="/" onClick={toTop("/")} aria-label={`${word}, timeline`} className="flex h-11 max-w-[calc(100%-96px)] items-center px-3">
         <Wordmark />
       </Link>
     </div>

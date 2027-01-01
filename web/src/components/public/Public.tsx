@@ -8,7 +8,7 @@ import type { Feed, Twt } from "@/api/types.gen";
 import { address } from "@/lib/address";
 import { fullTime } from "@/lib/time";
 import { writtenBody } from "@/lib/written";
-import { Wordmark } from "../layout/NavRail";
+import { useWordmark, Wordmark } from "../layout/NavRail";
 import { Avatar } from "../twt/Avatar";
 import { Embeds } from "../twt/Embeds";
 import { useInk } from "../twt/ink";
@@ -23,12 +23,13 @@ import { Button, Spinner } from "../ui/primitives";
  */
 export function PublicFrame({ children }: { children: ReactNode }) {
   const pod = useQuery(sessionQuery()).data?.pod;
+  const word = useWordmark();
   const here = typeof location === "undefined" ? "/" : location.pathname;
   return (
     <div className="bend relative mx-auto mt-(--above) min-h-[calc(100dvh-var(--above))] w-full bg-sheet [--gutter:16px] md:max-w-[680px] md:[--gutter:20px]">
       <header className="glass lid sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line px-(--gutter) md:top-[calc(var(--above)+1px)]">
         <Wordmark />
-        {pod?.name && pod.name !== "twtxter" && <span className="truncate text-small text-faint">{pod.name}</span>}
+        {pod?.name && pod.name !== word && <span className="truncate text-small text-faint">{pod.name}</span>}
         <Link to="/login" search={{ next: here }} className="ml-auto">
           <Button size="sm" variant="outline" tabIndex={-1}>
             Sign in

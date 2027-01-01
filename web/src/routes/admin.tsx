@@ -12,6 +12,7 @@ import {
   PodInvites,
   PodOverview,
   WaitingCerts,
+  WordmarkField,
 } from "@/components/admin/Admin";
 import { Empty, PageHeader } from "@/components/layout/PageHeader";
 import { Section } from "@/components/settings/Field";
@@ -35,6 +36,7 @@ function AdminPage() {
       <div className="px-(--gutter) pb-16">
         <Section title="Pod">
           <PodOverview />
+          <WordmarkField />
           <PodDescription />
         </Section>
         <Section title="Readers">

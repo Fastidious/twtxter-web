@@ -13,8 +13,9 @@ import type {
   PodDescriptionRequest,
   Problem,
   ResetRequest,
+  WordmarkRequest,
 } from "@/api/types.gen";
-import { myInvites, pod, setDescription, setOpen, withdrawMine } from "./account";
+import { myInvites, pod, setDescription, setOpen, setWordmark, withdrawMine } from "./account";
 import { db } from "./db";
 import { droppedPodDomain, podDomains, usesPodDomain } from "./feed";
 
@@ -211,6 +212,14 @@ export const adminHandlers = [
       );
     }
     setDescription(d);
+    return HttpResponse.json(pod());
+  }),
+  http.put("/api/admin/wordmark", async ({ request }) => {
+    const w = ((await request.json()) as WordmarkRequest).wordmark.split(/\s+/).filter(Boolean).join(" ");
+    if ([...w].length > 16) {
+      return problem(422, "too_long", "Too long", "A wordmark up to 16 characters.", { wordmark: "Up to 16 characters." });
+    }
+    setWordmark(w);
     return HttpResponse.json(pod());
   }),
   http.get("/api/admin/stats", () => {
