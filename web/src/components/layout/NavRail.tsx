@@ -73,7 +73,7 @@ export function NavRail() {
         const n = item.count && counts ? counts[item.count] : 0;
         const Icon = item.icon;
         return (
-          <Tip key={item.to} label={item.label} keys={item.key} side="right">
+          <Tip key={item.to} label={item.label} keys={item.key} side="right" railed>
             <Link
               to={item.to}
               onClick={toTop(item.to)}
@@ -102,7 +102,7 @@ export function NavRail() {
         // Where a member writes, a reader signs in: unless the right
         // column is there, which says so already.
         !wide && (
-          <Tip label="Sign in" side="right">
+          <Tip label="Sign in" side="right" railed>
             <Link
               to="/login"
               search={{ next }}
@@ -115,7 +115,7 @@ export function NavRail() {
           </Tip>
         )
       ) : (
-        <Tip label="New twt" keys="n" side="right">
+        <Tip label="New twt" keys="n" side="right" railed>
           <button
             type="button"
             onClick={() => ui.openCompose({ kind: "new" })}
