@@ -134,7 +134,7 @@ export function NavRail() {
                 {/* The visible text is the button's name; screen readers only below 1440px. */}
                 <span className="min-w-0 flex-1 max-[1439px]:sr-only">
                   <span className="block truncate font-semibold text-fg">{me.nick}</span>
-                  <span className="block truncate text-small text-faint">{address(me)}</span>
+                  <span className="block truncate text-small text-faint">{address(me.feed)}</span>
                   <span className="sr-only">, your account{waiting > 0 && `, ${waiting} waiting for an admin`}</span>
                 </span>
               </button>

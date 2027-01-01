@@ -55,7 +55,7 @@ export function MobileMenu() {
               <Avatar feed={me.feed} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold text-fg">{me.nick}</span>
-                <span className="block truncate text-small text-faint">{address(me)}</span>
+                <span className="block truncate text-small text-faint">{address(me.feed)}</span>
               </span>
             </Link>
           )}

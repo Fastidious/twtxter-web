@@ -1,4 +1,7 @@
-import type { User } from "@/api/types.gen";
+import type { FeedRef } from "@/api/types.gen";
 
-/** A user's full address, @nick@example.com. The handle may go on with a path, which isn't part of it. */
-export const address = (u: User) => `@${u.nick}@${u.feed.handle.split("/")[0]}`;
+/**
+ * A feed's full address, @nick@example.com, with the nick it gave itself.
+ * The handle may go on with a path, which isn't part of it.
+ */
+export const address = (f: FeedRef) => `@${f.ownNick ?? f.nick}@${f.handle.split("/")[0]}`;

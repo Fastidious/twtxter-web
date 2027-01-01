@@ -13,6 +13,7 @@ import { useInk } from "@/components/twt/ink";
 import { copy } from "@/components/twt/TwtActions";
 import { FeedTwtList } from "@/components/twt/TwtList";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Segmented, Spinner } from "@/components/ui/primitives";
+import { address } from "@/lib/address";
 import { useReader } from "@/lib/reader";
 import { useUI } from "@/lib/ui";
 
@@ -103,8 +104,8 @@ function Header({ feed: f }: { feed: Feed }) {
             {f.nick}
           </h2>
           {f.ownNick && <p className="mt-1 truncate text-small text-muted">Calls themselves {f.ownNick}</p>}
-          <p className="mt-1 truncate font-mono text-small text-muted" title={f.url}>
-            {f.url.replace(/^https?:\/\//, "")}
+          <p className="mt-1 truncate text-small text-muted" title={f.url}>
+            {address(f)}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {f.sub !== "own" && !reader && (

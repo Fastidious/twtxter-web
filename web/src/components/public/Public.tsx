@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { publicTwtQuery, publicTwtsQuery, publicUserQuery } from "@/api/public";
 import { sessionQuery } from "@/api/queries";
 import type { Feed, Twt } from "@/api/types.gen";
+import { address } from "@/lib/address";
 import { fullTime } from "@/lib/time";
 import { writtenBody } from "@/lib/written";
 import { Wordmark } from "../layout/NavRail";
@@ -166,8 +167,8 @@ function ProfileHeader({ feed: f }: { feed: Feed }) {
           <h1 className="truncate text-display leading-tight font-semibold tracking-[-0.02em]" style={{ color: ink }}>
             {f.nick}
           </h1>
-          <p className="mt-1 truncate font-mono text-small text-muted" title={f.url}>
-            {f.url.replace(/^https?:\/\//, "")}
+          <p className="mt-1 truncate text-small text-muted" title={f.url}>
+            {address(f)}
           </p>
         </div>
       </div>
