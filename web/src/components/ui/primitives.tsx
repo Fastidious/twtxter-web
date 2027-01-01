@@ -402,9 +402,9 @@ export function Switch({
       onCheckedChange={onChange}
       aria-label={label}
       disabled={disabled}
-      className="tap h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors data-[state=checked]:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+      className="tap h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors duration-300 data-[state=checked]:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
     >
-      <SW.Thumb className="block size-5 translate-x-0.5 rounded-full bg-canvas shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+      <SW.Thumb className="block size-5 translate-x-0.5 rounded-full bg-canvas shadow transition-transform duration-300 ease-in-out data-[state=checked]:translate-x-[18px]" />
     </SW.Root>
   );
 }
