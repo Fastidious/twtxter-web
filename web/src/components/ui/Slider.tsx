@@ -3,7 +3,7 @@ import { cn } from "@/lib/cn";
 
 type Spot = { x: number; w: number };
 
-const SLIDE = 420; // ms
+const SLIDE = 350; // ms
 /** The most a slide moves on by in one frame, in ms. */
 const FRAME = 34;
 /** How long a slide may wait for the page to draw without a hitch, in ms. */
