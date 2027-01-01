@@ -114,7 +114,7 @@
     --head: 56px;
     @media (width >= 48rem) {
       --page: var(--tx-canvas);
-      --above: 4px;
+      --above: 11px;
       --head: calc(var(--above) + 57px);
     }
     background: var(--page);

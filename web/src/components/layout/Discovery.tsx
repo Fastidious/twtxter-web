@@ -19,7 +19,7 @@ function AboutPod() {
   const pod = useQuery(sessionQuery()).data?.pod;
   const next = useSignInNext();
   return (
-    <div className="flex flex-col gap-7 py-[11px]">
+    <div className="flex flex-col gap-7 pt-(--above) pb-[11px]">
       <section className="rounded-pop border border-line bg-sheet px-5 py-5">
         <h2 className="text-[17px] font-semibold text-fg">You're reading {pod?.name ?? "a twtxter pod"}</h2>
         <p className="mt-2 text-small leading-relaxed text-muted">
@@ -50,7 +50,8 @@ function Suggestions() {
   const suggestions = useQuery(discoverQuery()).data ?? [];
   const { follow } = useFollow();
   return (
-    <div className="flex flex-col gap-7 py-[11px]">
+    <div className="flex flex-col gap-7 pt-(--above) pb-[11px]">
+      {/* As tall as the column's title bar, so the two line up. */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -58,15 +59,15 @@ function Suggestions() {
         }}
         className="relative"
       >
-        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-faint" strokeWidth={2} />
+        <Search className="pointer-events-none absolute top-1/2 left-4.5 size-4 -translate-y-1/2 text-faint" strokeWidth={2} />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search twts"
           aria-label="Search twts"
-          className="h-11 w-full rounded-full border border-line bg-sheet pr-10 pl-10 text-fg outline-none transition-colors pointer-coarse:text-read placeholder:text-faint focus:border-accent/70"
+          className="h-[57px] w-full rounded-full border border-line bg-sheet pr-12 pl-11 text-fg outline-none transition-colors pointer-coarse:text-read placeholder:text-faint focus:border-accent/70"
         />
-        <Kbd className="keyhint absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
+        <Kbd className="keyhint absolute top-1/2 right-4.5 -translate-y-1/2">/</Kbd>
       </form>
 
       {suggestions.length > 0 && (

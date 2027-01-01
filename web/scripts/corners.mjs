@@ -11,9 +11,9 @@ async function around() {
   const { x, width, top } = await b.evaluate(`(({ x, width }) => ({ x, width, top: scrollY }))(document.querySelector("main").getBoundingClientRect())`);
   const [left, right] = [Math.floor(x) - 2, Math.ceil(x + width) + 2];
   const parts = [
-    { x: left, y: 0, width: right - left, height: 4 },
-    { x: left, y: 0, width: 8, height: 8 },
-    { x: right - 8, y: 0, width: 8, height: 8 },
+    { x: left, y: 0, width: right - left, height: 11 },
+    { x: left, y: 0, width: 8, height: 15 },
+    { x: right - 8, y: 0, width: 8, height: 15 },
   ];
   // A clip is measured from the page's top, not the window's.
   const shots = [];

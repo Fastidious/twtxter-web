@@ -52,7 +52,7 @@ export function NavRail() {
   return (
     <nav
       aria-label="Views"
-      className="sticky top-0 flex h-dvh w-[76px] shrink-0 flex-col items-center gap-0.5 py-[13px] min-[1440px]:w-[236px] min-[1440px]:items-stretch min-[1440px]:px-3"
+      className="sticky top-0 flex h-dvh w-[76px] shrink-0 flex-col items-center gap-0.5 pt-5 pb-[13px] min-[1440px]:w-[236px] min-[1440px]:items-stretch min-[1440px]:px-3"
     >
       <Link
         to="/"
