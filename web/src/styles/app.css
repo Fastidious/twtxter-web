@@ -97,7 +97,7 @@
 /* What sticks to the column as it scrolls: the sheet, see-through. */
 @utility glass {
   background: color-mix(in oklab, var(--tx-surface) 86%, transparent);
-  backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(12px);
 }
 
 @layer base {

@@ -654,7 +654,7 @@ function TwtBody({ twt, root, context }: { twt: Twt; root: boolean; context?: Re
 }
 
 function Missing() {
-  return <span aria-hidden className="size-8 shrink-0 rounded-item border border-dashed border-line-strong" />;
+  return <span aria-hidden className="size-8 shrink-0 rounded-[8px] border border-dashed border-line-strong" />;
 }
 
 function MoreRow({ row, index, lit, inks, onZoom }: RowCommon & { row: Extract<Row, { kind: "more" }>; onZoom: () => void }) {

@@ -14,7 +14,7 @@ type AvatarFeed = Pick<FeedRef, "avatar" | "colorSeed" | "nick" | "url">;
 export function Avatar({ feed, size = 40, className }: { feed: AvatarFeed; size?: number; className?: string }) {
   const [failed, fail] = useBroken(feed.avatar);
   const [pixel, setPixel] = useState(true);
-  const radius = Math.max(4, Math.round(size * 0.2));
+  const radius = Math.max(4, Math.round(size * 0.24));
   const style = {
     width: size,
     height: size,
