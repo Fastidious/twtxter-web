@@ -5,6 +5,7 @@ import { useFollow } from "@/api/actions";
 import { cardQuery } from "@/api/queries";
 import { useOpenFeedURL } from "@/api/reading";
 import type { FeedRef } from "@/api/types.gen";
+import { address } from "@/lib/address";
 import { cn } from "@/lib/cn";
 import { usePrefs } from "@/lib/prefs";
 import { useReader } from "@/lib/reader";
@@ -166,19 +167,24 @@ export function FeedCard({ id }: { id: number }) {
       <div className="flex items-start gap-3">
         <Avatar feed={feed} size={48} />
         <div className="min-w-0 flex-1">
-          <Author feed={feed} card={false} />
+          {/* The button shares the nick's line alone, so the address has the card's width. Its domain is there, not beside the nick. */}
+          <div className="flex min-h-8 items-center gap-3">
+            <Author feed={{ ...feed, handle: "" }} card={false} className="flex-1 overflow-x-clip" />
+            {feed.sub !== "own" && !reader && (
+              <Button
+                size="sm"
+                variant={following ? "outline" : "primary"}
+                onClick={() => (following ? unfollow.mutate(feed) : follow.mutate({ url: feed.url, nick: feed.nick }))}
+              >
+                {following ? "Following" : "Follow"}
+              </Button>
+            )}
+          </div>
+          <div className="truncate text-small text-faint" title={feed.url}>
+            {address(feed)}
+          </div>
           {feed.ownNick && <div className="mt-0.5 truncate text-small text-muted">Calls themselves {feed.ownNick}</div>}
-          <div className="mt-0.5 truncate font-mono text-meta text-faint">{feed.url.replace(/^\w+:\/\//, "")}</div>
         </div>
-        {feed.sub !== "own" && !reader && (
-          <Button
-            size="sm"
-            variant={following ? "outline" : "primary"}
-            onClick={() => (following ? unfollow.mutate(feed) : follow.mutate({ url: feed.url, nick: feed.nick }))}
-          >
-            {following ? "Following" : "Follow"}
-          </Button>
-        )}
       </div>
       {feed.description && <p className="text-small text-muted">{feed.description}</p>}
       <div className="flex gap-4 text-small text-muted">
