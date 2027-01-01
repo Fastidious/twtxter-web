@@ -49,7 +49,7 @@ export function MobileMenu() {
               to="/f/$feedId"
               params={{ feedId: String(me.feed.id) }}
               onClick={close}
-              className="flex items-center gap-3 border-b border-line px-4 py-4"
+              className="flex items-center gap-3 border-b border-line px-5 py-4"
             >
               <Avatar feed={me.feed} size={40} />
               <span className="min-w-0 flex-1">
@@ -139,14 +139,13 @@ function Row({
       }}
       aria-current={on ? "page" : undefined}
       className={cn(
-        "relative flex h-12 items-center gap-3.5 px-4 text-[16px]",
+        "mx-2 flex h-12 items-center gap-3.5 rounded-full px-3.5 text-[16px]",
         on ? "font-semibold text-fg" : "text-muted active:bg-surface-2",
       )}
     >
-      <Icon className="size-[22px] shrink-0" strokeWidth={on ? 2.25 : 1.75} />
+      <Icon className={cn("size-[22px] shrink-0", on && "text-accent")} strokeWidth={on ? 2.25 : 1.75} />
       <span className="flex-1">{children}</span>
       {extra}
-      {on && <span aria-hidden className="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r-full bg-accent" />}
     </Link>
   );
 }

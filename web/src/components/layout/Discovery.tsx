@@ -19,8 +19,8 @@ function AboutPod() {
   const pod = useQuery(sessionQuery()).data?.pod;
   const next = useSignInNext();
   return (
-    <div className="flex flex-col gap-8 py-4">
-      <section className="rounded-pop border border-line px-5 py-5">
+    <div className="flex flex-col gap-7 py-[11px]">
+      <section className="rounded-pop border border-line bg-sheet px-5 py-5">
         <h2 className="text-[17px] font-semibold text-fg">You're reading {pod?.name ?? "a twtxter pod"}</h2>
         <p className="mt-2 text-small leading-relaxed text-muted">
           An invite-only{" "}
@@ -50,7 +50,7 @@ function Suggestions() {
   const suggestions = useQuery(discoverQuery()).data ?? [];
   const { follow } = useFollow();
   return (
-    <div className="flex flex-col gap-8 py-4">
+    <div className="flex flex-col gap-7 py-[11px]">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -75,7 +75,7 @@ function Suggestions() {
           <p className="mb-3 text-small text-faint">Feeds that turn up in your follows' lists.</p>
           <ul className="flex flex-col">
             {suggestions.slice(0, 4).map((s) => (
-              <li key={s.feed.url} className="flex items-center gap-3 py-2.5">
+              <li key={s.feed.url} className="flex items-center gap-2.5 py-2.5">
                 <Avatar feed={s.feed} size={36} />
                 <div className="min-w-0 flex-1">
                   <Author feed={s.feed} />

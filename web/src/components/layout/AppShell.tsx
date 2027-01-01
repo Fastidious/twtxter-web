@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {children}
             </main>
             {wide && (
-              <aside className="sticky top-0 h-dvh w-[312px] shrink-0 overflow-y-auto overscroll-contain px-5" aria-label="Discover">
+              <aside className="sticky top-0 h-dvh w-[312px] shrink-0 overflow-y-auto overscroll-contain pr-2 pl-5" aria-label="Discover">
                 <Discovery />
               </aside>
             )}
@@ -185,7 +185,7 @@ function BottomTabs() {
               onClick={toTop(t.to)}
               aria-label={n > 0 ? `${t.label}, ${n} new` : t.label}
               aria-current={on ? "page" : undefined}
-              className={cn("relative flex h-14 flex-1 items-center justify-center", on ? "text-fg" : "text-faint")}
+              className={cn("relative flex h-14 flex-1 items-center justify-center", on ? "text-accent" : "text-faint")}
             >
               <Icon className="size-[23px]" strokeWidth={on ? 2.25 : 1.75} />
               {n > 0 && <span className="absolute top-3 left-[calc(50%+7px)] size-2 rounded-full bg-unread ring-2 ring-sheet" />}

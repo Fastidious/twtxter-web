@@ -40,12 +40,12 @@ export function NavRail() {
   return (
     <nav
       aria-label="Views"
-      className="sticky top-0 flex h-dvh w-[76px] shrink-0 flex-col items-center gap-1 py-4 min-[1440px]:w-[236px] min-[1440px]:items-stretch min-[1440px]:px-3"
+      className="sticky top-0 flex h-dvh w-[76px] shrink-0 flex-col items-center gap-0.5 py-[13px] min-[1440px]:w-[236px] min-[1440px]:items-stretch min-[1440px]:px-3"
     >
       <Link
         to="/"
         onClick={toTop("/")}
-        className="mb-5 flex h-10 items-center justify-center px-3 min-[1440px]:justify-start"
+        className="mb-4 flex h-10 items-center justify-center px-3.5 min-[1440px]:justify-start"
         aria-label="twtxter, timeline"
       >
         <span className="min-[1440px]:hidden">
@@ -67,12 +67,12 @@ export function NavRail() {
               onClick={toTop(item.to)}
               aria-current={on ? "page" : undefined}
               className={cn(
-                "group/nav relative flex h-11 items-center gap-3.5 rounded-full px-3 transition-colors min-[1440px]:w-full",
+                "relative flex h-11 items-center gap-3.5 rounded-full px-3.5 transition-colors max-[1439px]:w-11 max-[1439px]:justify-center max-[1439px]:px-0 min-[1440px]:w-full",
                 on ? "text-fg" : "text-muted hover:bg-sel hover:text-fg",
               )}
             >
               <span className="relative">
-                <Icon className="size-[22px]" strokeWidth={on ? 2.25 : 1.75} />
+                <Icon className={cn("size-[22px]", on && "text-accent")} strokeWidth={on ? 2.25 : 1.75} />
                 {n > 0 && (
                   <span
                     className={cn(
@@ -86,7 +86,6 @@ export function NavRail() {
               <span className={cn("flex-1 text-[15.5px] max-[1439px]:sr-only", on && "font-semibold")}>{item.label}</span>
               {n > 0 && <span className="sr-only">, {item.loud ? `${n} unread` : `${n} new`}</span>}
               {n > 0 && <NavCount n={n} loud={item.loud} className="hidden min-[1440px]:flex" />}
-              {on && <span aria-hidden className="absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r-full bg-accent" />}
             </Link>
           </Tip>
         );
@@ -121,7 +120,7 @@ export function NavRail() {
         </Tip>
       )}
 
-      <div className="mt-auto flex flex-col items-center gap-1 min-[1440px]:items-stretch">
+      <div className="mt-auto flex flex-col items-center min-[1440px]:items-stretch">
         {me && (
           <Menu>
             <MenuTrigger asChild>
