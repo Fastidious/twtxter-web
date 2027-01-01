@@ -4,6 +4,7 @@ import { LogIn, Menu as MenuIcon, Settings, Shield } from "lucide-react";
 import { Dialog as D } from "radix-ui";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { countsQuery, sessionQuery } from "@/api/queries";
+import { address } from "@/lib/address";
 import { cn } from "@/lib/cn";
 import { useReader, useSignInNext } from "@/lib/reader";
 import { useToTop } from "@/lib/ui";
@@ -54,7 +55,7 @@ export function MobileMenu() {
               <Avatar feed={me.feed} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold text-fg">{me.nick}</span>
-                <span className="block truncate font-mono text-meta text-faint">{me.feed.url.replace(/^https?:\/\//, "")}</span>
+                <span className="block truncate text-small text-faint">{address(me)}</span>
               </span>
             </Link>
           )}

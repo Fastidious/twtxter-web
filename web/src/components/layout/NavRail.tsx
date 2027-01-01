@@ -4,6 +4,7 @@ import { Keyboard, LogIn, LogOut, Moon, PenLine, Settings, Shield, Sun } from "l
 import { toast } from "sonner";
 import { logout } from "@/api/account";
 import { countsQuery, sessionQuery } from "@/api/queries";
+import { address } from "@/lib/address";
 import { cn } from "@/lib/cn";
 import { usePrefs } from "@/lib/prefs";
 import { useReader, useSignInNext } from "@/lib/reader";
@@ -133,7 +134,7 @@ export function NavRail() {
                 {/* The visible text is the button's name; screen readers only below 1440px. */}
                 <span className="min-w-0 flex-1 max-[1439px]:sr-only">
                   <span className="block truncate font-semibold text-fg">{me.nick}</span>
-                  <span className="block truncate font-mono text-meta text-faint">{me.feed.url.replace(/^https?:\/\//, "")}</span>
+                  <span className="block truncate text-small text-faint">{address(me)}</span>
                   <span className="sr-only">, your account{waiting > 0 && `, ${waiting} waiting for an admin`}</span>
                 </span>
               </button>
