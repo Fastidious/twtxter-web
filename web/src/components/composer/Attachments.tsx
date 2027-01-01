@@ -162,8 +162,8 @@ export function AttachmentList({
   return (
     <ul className="mt-2 mb-1 space-y-2">
       {items.map((a, i) => (
-        <li key={a.key} className="flex gap-3 rounded-[10px] border border-line bg-surface-2/40 p-2">
-          <div className="relative size-16 shrink-0 overflow-hidden rounded-[7px] bg-surface-2">
+        <li key={a.key} className="flex gap-3 rounded-card border border-line bg-surface-2/40 p-2">
+          <div className="relative size-16 shrink-0 overflow-hidden rounded-item bg-surface-2">
             <img src={a.preview} alt="" className={cn("size-full object-cover transition-opacity", a.status !== "done" && "opacity-50")} />
             {a.status === "uploading" && (
               <div
@@ -193,7 +193,7 @@ export function AttachmentList({
                   <button
                     type="button"
                     onClick={() => onRetry(a)}
-                    className="tap -ml-1.5 flex items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 text-small font-medium text-muted hover:bg-surface hover:text-fg"
+                    className="tap -ml-1.5 flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-small font-medium text-muted hover:bg-surface hover:text-fg"
                   >
                     <RotateCw className="size-3.5" strokeWidth={2} />
                     Try again

@@ -167,7 +167,7 @@ export function TwtMenu({ twt, onView }: { twt: Twt; onView?: () => void }) {
         <button
           type="button"
           aria-label="More actions"
-          className="inline-flex size-8 items-center justify-center rounded-[6px] text-faint transition-colors hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2 data-[state=open]:text-fg"
+          className="inline-flex size-8 items-center justify-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2 data-[state=open]:text-fg"
         >
           <Ellipsis className="size-[17px]" strokeWidth={1.75} />
         </button>

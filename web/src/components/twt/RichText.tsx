@@ -243,7 +243,7 @@ function Tile({ img, i, n, more, tall, onOpen }: { img: Img; i: number; n: numbe
         onOpen();
       }}
       className={cn(
-        "group/img relative block min-h-0 overflow-hidden rounded-[10px] border border-line-card bg-surface-2 bg-clip-padding text-left",
+        "group/img relative block min-h-0 overflow-hidden rounded-card border border-line-card bg-surface-2 bg-clip-padding text-left",
         tall && "row-span-2",
         n === 1 && !(img.width && img.height) && "aspect-[16/10] w-full",
       )}
@@ -268,7 +268,7 @@ function Tile({ img, i, n, more, tall, onOpen }: { img: Img; i: number; n: numbe
         </span>
       ) : (
         img.alt && (
-          <span className="absolute bottom-2 left-2 rounded-[5px] bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/85 opacity-0 transition-opacity group-hover/img:opacity-100">
+          <span className="absolute bottom-2 left-2 rounded-mark bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white/85 opacity-0 transition-opacity group-hover/img:opacity-100">
             alt
           </span>
         )

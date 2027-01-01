@@ -117,11 +117,11 @@ function Header({ feed: f }: { feed: Feed }) {
               </Button>
             )}
             {f.followsYou && (
-              <span className="inline-flex h-8 items-center rounded-[6px] bg-surface-2 px-3 text-meta text-muted">Follows you</span>
+              <span className="inline-flex h-8 items-center rounded-full bg-surface-2 px-3 text-meta text-muted">Follows you</span>
             )}
-            {f.muted && <span className="inline-flex h-8 items-center rounded-[6px] bg-surface-2 px-3 text-meta text-muted">Muted</span>}
+            {f.muted && <span className="inline-flex h-8 items-center rounded-full bg-surface-2 px-3 text-meta text-muted">Muted</span>}
             {f.local && (
-              <span className="inline-flex h-8 items-center rounded-[6px] bg-accent-soft px-3 text-meta font-medium text-accent">
+              <span className="inline-flex h-8 items-center rounded-full bg-accent-soft px-3 text-meta font-medium text-accent">
                 On this pod
               </span>
             )}
@@ -130,7 +130,7 @@ function Header({ feed: f }: { feed: Feed }) {
                 <button
                   type="button"
                   aria-label="More"
-                  className="flex size-8 items-center justify-center rounded-[6px] border border-line text-muted hover:bg-surface-2 hover:text-fg"
+                  className="flex size-8 items-center justify-center rounded-full border border-line text-muted hover:bg-surface-2 hover:text-fg"
                 >
                   <Ellipsis className="size-4" strokeWidth={1.75} />
                 </button>

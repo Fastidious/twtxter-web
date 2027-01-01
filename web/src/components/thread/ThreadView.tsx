@@ -268,7 +268,7 @@ function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
               : `${replies} ${replies === 1 ? "reply" : "replies"} · ${participants.length} ${participants.length === 1 ? "person" : "people"}`}
           </span>
         </div>
-        <div className="flex items-center rounded-[8px] border border-line p-0.5" role="radiogroup" aria-label="Thread layout">
+        <div className="flex items-center rounded-full border border-line p-0.5" role="radiogroup" aria-label="Thread layout">
           <ViewToggle on={!flat} label="Tree" keys="t" onClick={() => flat && toggleFlat()}>
             <ListTree className="size-4" strokeWidth={1.75} />
           </ViewToggle>
@@ -339,7 +339,7 @@ function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
           <button
             type="button"
             onClick={() => ui.openCompose({ kind: "reply", twt: replyTo, branch: false })}
-            className="flex h-11 w-full items-center gap-3 rounded-[10px] border border-line-strong bg-surface px-3 text-left text-muted transition-colors hover:border-accent/60"
+            className="flex h-11 w-full items-center gap-3 rounded-full border border-line-strong bg-surface px-3 text-left text-muted transition-colors hover:border-accent/60"
           >
             <Avatar feed={me.feed} size={24} />
             <span className="flex-1 truncate">
@@ -379,7 +379,7 @@ function Crumbs({
     <button
       type="button"
       onClick={() => onZoom(c)}
-      className="tap flex min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 py-1 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+      className="tap flex min-w-0 items-center gap-1.5 rounded-full px-1.5 py-1 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
     >
       {c.twt ? <Avatar feed={c.twt.feed} size={18} /> : null}
       <span className="min-w-[3ch] truncate font-medium" style={{ color: c.twt ? inks(c.twt.feed.colorSeed) : undefined }}>
@@ -397,7 +397,7 @@ function Crumbs({
             <button
               type="button"
               aria-label={`${hidden.length} more ${hidden.length === 1 ? "level" : "levels"}`}
-              className="tap flex h-7 items-center rounded-[6px] px-1.5 text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+              className="tap flex h-7 items-center rounded-full px-1.5 text-faint transition-colors hover:bg-surface-2 hover:text-fg"
             >
               <Ellipsis className="size-4" strokeWidth={1.75} />
             </button>
@@ -444,7 +444,7 @@ function Crumbs({
           <span className="px-1.5 text-faint">this branch</span>
         </span>
       </div>
-      <button type="button" onClick={onUp} className="tap shrink-0 rounded-[6px] px-2 py-1 font-medium text-accent hover:bg-surface-2">
+      <button type="button" onClick={onUp} className="tap shrink-0 rounded-full px-2 py-1 font-medium text-accent hover:bg-surface-2">
         Up<span className="max-[359px]:hidden"> one level</span> <span className="keyhint font-mono text-meta text-faint">Z</span>
       </button>
     </nav>
@@ -473,7 +473,7 @@ function ViewToggle({
       role="radio"
       aria-checked={on}
       onClick={onClick}
-      className={cn("size-7 rounded-[6px]", on ? "bg-surface-2 text-fg hover:text-fg" : "text-faint")}
+      className={cn("size-7 rounded-full", on ? "bg-surface-2 text-fg hover:text-fg" : "text-faint")}
     >
       {children}
     </IconButton>
@@ -654,7 +654,7 @@ function TwtBody({ twt, root, context }: { twt: Twt; root: boolean; context?: Re
 }
 
 function Missing() {
-  return <span aria-hidden className="size-8 shrink-0 rounded-[7px] border border-dashed border-line-strong" />;
+  return <span aria-hidden className="size-8 shrink-0 rounded-item border border-dashed border-line-strong" />;
 }
 
 function MoreRow({ row, index, lit, inks, onZoom }: RowCommon & { row: Extract<Row, { kind: "more" }>; onZoom: () => void }) {
@@ -666,7 +666,7 @@ function MoreRow({ row, index, lit, inks, onZoom }: RowCommon & { row: Extract<R
         <button
           type="button"
           onClick={onZoom}
-          className="flex h-8 max-w-full items-center gap-2 rounded-[8px] border border-line-strong px-3 text-small font-medium whitespace-nowrap text-fg transition-colors hover:border-accent/60 hover:bg-surface"
+          className="flex h-8 max-w-full items-center gap-2 rounded-full border border-line-strong px-3 text-small font-medium whitespace-nowrap text-fg transition-colors hover:border-accent/60 hover:bg-surface"
         >
           <ZoomIn className="size-4 shrink-0 text-accent" strokeWidth={1.75} />
           <span className="truncate">

@@ -67,7 +67,7 @@ const refresh = (qc: ReturnType<typeof useQueryClient>) => {
 
 function List({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ul aria-label={label} className="divide-y divide-line rounded-[10px] border border-line">
+    <ul aria-label={label} className="divide-y divide-line rounded-card border border-line">
       {children}
     </ul>
   );
@@ -100,7 +100,7 @@ function Tag({ children, warn }: { children: ReactNode; warn?: boolean }) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded-[5px] border px-1.5 text-[11.5px] leading-[18px] font-medium",
+        "shrink-0 rounded-mark border px-1.5 text-[11.5px] leading-[18px] font-medium",
         warn ? "border-warn/50 text-warn" : "border-line-strong text-muted",
       )}
     >
@@ -188,7 +188,7 @@ export function PodDescription() {
         aria-describedby={`${id}-hint`}
         aria-invalid={error ? true : undefined}
         className={cn(
-          "w-full resize-none rounded-[10px] border bg-surface px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70",
+          "w-full resize-none rounded-card border bg-surface px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70",
           error ? "border-error" : "border-line-strong",
         )}
       />
@@ -405,7 +405,7 @@ export function People({ me }: { me: number }) {
                   <button
                     type="button"
                     aria-label={`Manage ${u.nick}`}
-                    className="tap -mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-[6px] text-faint hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2"
+                    className="tap -mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-full text-faint hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2"
                   >
                     <Ellipsis className="size-[18px]" strokeWidth={2} />
                   </button>
@@ -781,7 +781,7 @@ export function Hook() {
       {h.command ? (
         <div>
           <Note>Runs after each change to someone's feed, for at most {span(h.timeoutMs)}.</Note>
-          <code className="mt-2 block overflow-x-auto rounded-[8px] border border-line bg-surface px-3 py-2 font-mono text-meta whitespace-pre text-fg">
+          <code className="mt-2 block overflow-x-auto rounded-card border border-line bg-surface px-3 py-2 font-mono text-meta whitespace-pre text-fg">
             {h.command}
           </code>
         </div>
@@ -827,7 +827,7 @@ export function Hook() {
             <p className="text-small text-muted">
               {open.action}, {fullTime(open.startedAt)}, {open.durationMs.toLocaleString()} ms
             </p>
-            <pre className="max-h-[50vh] overflow-auto rounded-[8px] border border-line bg-canvas px-3 py-2 font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
+            <pre className="max-h-[50vh] overflow-auto rounded-card border border-line bg-canvas px-3 py-2 font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
               {open.output || "No output."}
             </pre>
             <div className="flex justify-end">

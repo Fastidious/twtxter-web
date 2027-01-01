@@ -61,7 +61,7 @@ function SortControl({ value, onChange, options }: { value: Sort; onChange: (v: 
           <button
             type="button"
             aria-label={`Sort: ${options.find((o) => o.value === value)?.label}`}
-            className="tap inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] text-faint transition-colors hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2 data-[state=open]:text-fg min-[480px]:hidden"
+            className="tap inline-flex size-8 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2 data-[state=open]:text-fg min-[480px]:hidden"
           >
             <ArrowDownUp className="size-[18px]" strokeWidth={1.75} />
           </button>
@@ -190,7 +190,7 @@ function Row({ item }: { item: FollowItem }) {
           <button
             type="button"
             aria-label={`More for ${item.feed.nick}`}
-            className="flex size-8 items-center justify-center rounded-[6px] text-faint hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2"
+            className="flex size-8 items-center justify-center rounded-full text-faint hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2"
           >
             <Ellipsis className="size-[17px]" strokeWidth={1.75} />
           </button>
@@ -337,7 +337,7 @@ function FollowerRow({ item, fresh }: { item: Follower; fresh: boolean }) {
           <button
             type="button"
             aria-label={`More for ${f.nick}`}
-            className="flex size-8 shrink-0 items-center justify-center rounded-[6px] text-faint hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full text-faint hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2"
           >
             <Ellipsis className="size-[17px]" strokeWidth={1.75} />
           </button>

@@ -5,8 +5,8 @@ import { type ComponentProps, type CSSProperties, forwardRef, type ReactNode, ty
 import { cn } from "@/lib/cn";
 
 /*
- * Radius hierarchy: 6px for controls, 10px for embeds and inputs, 14px for
- * popovers and dialogs. Amber is kept for the primary action and for
+ * Corners are named in app.css (--radius-*): pills for controls, 12px for
+ * fields and cards, 16px for menus, 20px for dialogs. Amber is kept for the primary action and for
  * unread marks; everything else is quiet.
  */
 
@@ -22,9 +22,9 @@ export const buttonStyles = cva(
         link: "text-accent hover:underline underline-offset-4 px-0",
       },
       size: {
-        sm: "h-8 px-3 text-small rounded-[6px]",
-        md: "h-9 px-4 text-small rounded-[6px]",
-        lg: "h-11 px-5 text-twt rounded-[8px]",
+        sm: "h-8 px-3 text-small rounded-full",
+        md: "h-9 px-4 text-small rounded-full",
+        lg: "h-11 px-5 text-twt rounded-full",
       },
     },
     defaultVariants: { variant: "quiet", size: "md" },
@@ -48,7 +48,7 @@ export const IconButton = forwardRef<
       aria-label={label}
       aria-pressed={active}
       className={cn(
-        "tap inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] text-faint transition-colors hover:bg-surface-2 hover:text-fg",
+        "tap inline-flex size-8 shrink-0 items-center justify-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg",
         active && "text-accent hover:text-accent",
         className,
       )}
@@ -64,7 +64,7 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   return (
     <kbd
       className={cn(
-        "inline-flex min-w-[1.5em] items-center justify-center rounded-[4px] border border-line-strong bg-surface-2 px-1 font-mono text-[11px] leading-[18px] text-muted",
+        "inline-flex min-w-[1.5em] items-center justify-center rounded-mark border border-line-strong bg-surface-2 px-1 font-mono text-[11px] leading-[18px] text-muted",
         className,
       )}
     >
@@ -91,7 +91,7 @@ export function Tip({
         <T.Content
           side={side ?? "bottom"}
           sideOffset={6}
-          className="z-50 flex items-center gap-2 rounded-[6px] bg-fg px-2 py-1 text-[12.5px] text-canvas shadow-pop"
+          className="z-50 flex items-center gap-2 rounded-full bg-fg px-2.5 py-1 text-[12.5px] text-canvas shadow-pop"
         >
           {label}
           {keys && <span className="font-mono text-[11px] opacity-60">{keys}</span>}
@@ -128,7 +128,7 @@ export function MenuContent({
         sideOffset={6}
         collisionPadding={12}
         onCloseAutoFocus={onCloseAutoFocus}
-        className="z-50 min-w-[220px] rounded-[12px] border border-line-strong bg-surface p-1.5 shadow-pop outline-none"
+        className="z-50 min-w-[220px] rounded-pop border border-line-strong bg-surface p-1.5 shadow-pop outline-none"
       >
         {children}
       </DM.Content>
@@ -156,7 +156,7 @@ export function MenuItem({
       disabled={disabled}
       onSelect={onSelect}
       className={cn(
-        "flex h-9 cursor-pointer select-none items-center gap-3 rounded-[7px] px-2.5 text-small text-fg outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-surface-2",
+        "flex h-9 cursor-pointer select-none items-center gap-3 rounded-item px-2.5 text-small text-fg outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-surface-2",
         danger && "text-error",
       )}
     >
@@ -183,7 +183,7 @@ export function MenuRadio<V extends string>({
         <DM.RadioItem
           key={o.value}
           value={o.value}
-          className="flex h-9 cursor-pointer select-none items-center gap-3 rounded-[7px] px-2.5 text-small text-fg outline-none data-[highlighted]:bg-surface-2"
+          className="flex h-9 cursor-pointer select-none items-center gap-3 rounded-item px-2.5 text-small text-fg outline-none data-[highlighted]:bg-surface-2"
         >
           <span className="flex size-4 items-center justify-center text-accent">
             <DM.ItemIndicator>
@@ -254,7 +254,7 @@ export function Dialog({
             back.current = null;
           }}
           className={cn(
-            "fixed left-1/2 top-[12vh] z-50 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 rounded-[14px] border border-line-strong bg-surface shadow-pop outline-none",
+            "fixed left-1/2 top-[12vh] z-50 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 rounded-sheet border border-line-strong bg-surface shadow-pop outline-none",
             className,
           )}
           style={style}
@@ -317,7 +317,7 @@ export function Hover({ trigger, children }: { trigger: ReactNode; children: Rea
         <HC.Content
           sideOffset={8}
           collisionPadding={12}
-          className="z-50 w-[320px] rounded-[14px] border border-line-strong bg-surface p-4 shadow-pop outline-none"
+          className="z-50 w-[320px] rounded-pop border border-line-strong bg-surface p-4 shadow-pop outline-none"
         >
           {children}
         </HC.Content>
@@ -351,7 +351,7 @@ export function Segmented<V extends string>({
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-[9px] border border-line bg-surface p-0.5", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-full border border-line bg-surface p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -361,7 +361,7 @@ export function Segmented<V extends string>({
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-8 rounded-[7px] px-3 text-small whitespace-nowrap transition-colors disabled:opacity-40",
+            "h-8 rounded-full px-3 text-small whitespace-nowrap transition-colors disabled:opacity-40",
             value === o.value
               ? "bg-surface-2 font-medium text-fg shadow-[0_0_0_1px_var(--tx-border-strong)]"
               : "text-muted enabled:hover:text-fg",

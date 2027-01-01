@@ -115,7 +115,7 @@ export const ConversationRow = forwardRef<
           onSelect?.();
           open(latest.hash);
         }}
-        className="mt-1 mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-[8px] bg-surface/60 px-2.5 py-2 text-left text-small transition-colors hover:bg-surface-2"
+        className="mt-1 mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-card bg-surface/60 px-2.5 py-2 text-left text-small transition-colors hover:bg-surface-2"
       >
         <span className="flex shrink-0 -space-x-1.5">
           {conv.participants.slice(0, 4).map((p) => (
@@ -147,7 +147,7 @@ export const ConversationRow = forwardRef<
           selected && "bg-sel",
         )}
       >
-        <div className="rounded-[10px] border border-dashed border-line-strong px-3.5 py-3 text-small text-muted">
+        <div className="rounded-card border border-dashed border-line-strong px-3.5 py-3 text-small text-muted">
           A conversation that starts with a twt we haven't seen. <span className="font-mono text-faint">#{conv.rootHash}</span>
         </div>
         {footer}

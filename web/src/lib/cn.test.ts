@@ -7,4 +7,9 @@ describe("cn", () => {
     expect(cn("text-small", "text-meta")).toBe("text-meta");
     expect(cn("text-fg", "text-muted")).toBe("text-muted");
   });
+
+  it("lets one of our corners replace another", () => {
+    expect(cn("rounded-full", "rounded-item")).toBe("rounded-item");
+    expect(cn("rounded-sheet", "max-sm:rounded-none")).toBe("rounded-sheet max-sm:rounded-none");
+  });
 });

@@ -59,7 +59,7 @@ export function CommandPalette() {
                   key={f.url}
                   value={`feed ${f.nick} ${f.handle} ${q}`}
                   onSelect={run(() => navigate({ to: "/f/$feedId", params: { feedId: String(f.id) } }))}
-                  className="flex h-11 cursor-pointer items-center gap-3 rounded-[8px] px-2.5 text-small aria-selected:bg-surface-2"
+                  className="flex h-11 cursor-pointer items-center gap-3 rounded-card px-2.5 text-small aria-selected:bg-surface-2"
                 >
                   <Avatar feed={f} size={24} />
                   <Author feed={{ ...f, ambiguous: true }} card={false} link={false} />
@@ -155,7 +155,7 @@ function Item({
       value={value}
       forceMount={forceMount}
       onSelect={onSelect}
-      className="flex h-10 cursor-pointer items-center gap-3 rounded-[8px] px-2.5 text-small text-muted aria-selected:bg-surface-2 aria-selected:text-fg"
+      className="flex h-10 cursor-pointer items-center gap-3 rounded-card px-2.5 text-small text-muted aria-selected:bg-surface-2 aria-selected:text-fg"
     >
       <span className="flex size-4 items-center justify-center [&>svg]:size-4 [&>svg]:stroke-[1.75]">{icon}</span>
       <span className="flex-1 text-fg">{children}</span>

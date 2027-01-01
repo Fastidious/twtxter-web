@@ -55,7 +55,7 @@ export function Gallery({ theme, view, onChange }: { theme: Theme; view: View; o
       {/* Sticky from tablets up; on a phone it would take half the screen. */}
       <header className="z-30 border-b border-line bg-canvas/90 backdrop-blur-md md:sticky md:top-0">
         <div className="mx-auto flex max-w-[1344px] flex-wrap items-center gap-x-5 gap-y-3 px-5 pt-3 pb-2">
-          <Link to="/" aria-label="twtxter: back to the timeline" className="rounded-[6px]">
+          <Link to="/" aria-label="twtxter: back to the timeline" className="rounded-item">
             <Wordmark />
           </Link>
           <h1 className="text-small font-medium text-muted">Design system</h1>
@@ -83,7 +83,7 @@ export function Gallery({ theme, view, onChange }: { theme: Theme; view: View; o
         </div>
         <nav aria-label="Sections" className="mx-auto flex max-w-[1344px] gap-1 overflow-x-auto px-4 pb-2">
           {sections.map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="shrink-0 rounded-[6px] px-2 py-1 text-small text-muted hover:bg-surface-2 hover:text-fg">
+            <a key={id} href={`#${id}`} className="shrink-0 rounded-item px-2 py-1 text-small text-muted hover:bg-surface-2 hover:text-fg">
               {label}
             </a>
           ))}
@@ -98,7 +98,7 @@ export function Gallery({ theme, view, onChange }: { theme: Theme; view: View; o
             key={mode}
             theme={theme}
             mode={mode}
-            className="w-full max-w-[640px] border-line bg-canvas text-fg [--gutter:16px] sm:rounded-[14px] sm:border md:[--gutter:20px]"
+            className="w-full max-w-[640px] border-line bg-canvas text-fg [--gutter:16px] sm:rounded-sheet sm:border md:[--gutter:20px]"
           >
             <Sheet
               anchors={i === 0}
@@ -260,7 +260,7 @@ function Colors({ look }: { look: string }) {
       <Sub>Surfaces and lines</Sub>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {surfaces.map((k) => (
-          <div key={k} className="overflow-hidden rounded-[10px] border border-line">
+          <div key={k} className="overflow-hidden rounded-card border border-line">
             <div className="h-12" style={{ background: `var(--tx-${k})` }} />
             <div className="border-t border-line px-2.5 py-2">
               <div className="font-mono text-meta text-fg">{k}</div>
@@ -270,10 +270,10 @@ function Colors({ look }: { look: string }) {
         ))}
       </div>
       <Sub>Text and signals</Sub>
-      <ul className="divide-y divide-line rounded-[10px] border border-line">
+      <ul className="divide-y divide-line rounded-card border border-line">
         {inks.map((k) => (
           <li key={k} className="flex items-center gap-3 px-3 py-2.5">
-            <span className="size-4 shrink-0 rounded-[4px]" style={{ background: `var(--tx-${k})` }} />
+            <span className="size-4 shrink-0 rounded-mark" style={{ background: `var(--tx-${k})` }} />
             <span className="w-28 shrink-0 font-mono text-meta text-fg">{k}</span>
             <span className="min-w-0 flex-1 truncate text-twt" style={{ color: `var(--tx-${k})` }}>
               Reading is the point
@@ -286,9 +286,9 @@ function Colors({ look }: { look: string }) {
       <Sub>Pairs</Sub>
       <div className="flex flex-wrap gap-2">
         {pairs.map(([fg, bg]) => (
-          <div key={fg} className="flex items-center gap-3 rounded-[10px] border border-line px-3 py-2.5">
+          <div key={fg} className="flex items-center gap-3 rounded-card border border-line px-3 py-2.5">
             <span
-              className="rounded-[6px] px-2.5 py-1 font-mono text-small"
+              className="rounded-item px-2.5 py-1 font-mono text-small"
               style={{ color: `var(--tx-${fg})`, background: `var(--tx-${bg})` }}
             >
               {fg} on {bg}
@@ -362,7 +362,7 @@ const scale: { token: string; px: string; use: string; cls: string; mono?: boole
 
 function TypeScale() {
   return (
-    <ul className="divide-y divide-line rounded-[10px] border border-line">
+    <ul className="divide-y divide-line rounded-card border border-line">
       {scale.map((s) => (
         <li key={s.token} className="flex items-baseline gap-4 px-3 py-3">
           <span className="w-16 shrink-0 font-mono text-meta text-faint">
@@ -578,7 +578,7 @@ function States() {
         </div>
       </Block>
       <Block title="Empty">
-        <div className="rounded-[10px] border border-line py-10">
+        <div className="rounded-card border border-line py-10">
           <Empty title="No bookmarks yet">
             Bookmark a twt to keep it here (or press <Kbd>b</Kbd>).
           </Empty>

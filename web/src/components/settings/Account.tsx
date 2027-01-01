@@ -92,7 +92,7 @@ function Invites() {
       </Field>
       {fresh?.url && <NewLink url={fresh.url} />}
       {items.length > 0 && (
-        <ul aria-label="Your invites" className="-mt-1 divide-y divide-line rounded-[10px] border border-line">
+        <ul aria-label="Your invites" className="-mt-1 divide-y divide-line rounded-card border border-line">
           {items.map((inv) => (
             <li key={inv.id} className="flex min-h-12 items-center gap-3 px-3.5 py-2 text-small">
               <InviteStatus inv={inv} />
@@ -158,7 +158,7 @@ export function NewLink({
     }
   };
   return (
-    <div className="-mt-1 rounded-[10px] border border-accent/50 bg-accent/5 p-3.5">
+    <div className="-mt-1 rounded-card border border-accent/50 bg-accent/5 p-3.5">
       <p className="text-small text-muted">{note}</p>
       <div className="mt-2.5 flex items-center gap-2">
         <input
@@ -166,7 +166,7 @@ export function NewLink({
           value={url}
           aria-label={label}
           onFocus={(e) => e.currentTarget.select()}
-          className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none focus:border-accent/70 pointer-coarse:text-read"
+          className="h-10 min-w-0 flex-1 rounded-card border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none focus:border-accent/70 pointer-coarse:text-read"
         />
         <Button variant="primary" onClick={copy} className={cn("shrink-0", copied && "brightness-95")}>
           {copied ? <Check className="size-4" strokeWidth={2.5} /> : <Copy className="size-4" strokeWidth={2} />}

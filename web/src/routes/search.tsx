@@ -58,7 +58,7 @@ function SearchPage() {
             onKeyDown={(e) => e.key === "Escape" && e.currentTarget.blur()}
             placeholder="Words, #tags, from:nick or dates"
             aria-label="Search twts"
-            className="h-12 w-full rounded-[10px] border border-line-strong bg-surface pr-4 pl-11 text-lead text-fg outline-none placeholder:text-faint focus:border-accent/70"
+            className="h-12 w-full rounded-full border border-line-strong bg-surface pr-4 pl-11 text-lead text-fg outline-none placeholder:text-faint focus:border-accent/70"
           />
         </div>
         <p className="mt-2.5 text-small text-faint">

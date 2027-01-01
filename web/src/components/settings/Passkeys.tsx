@@ -48,7 +48,7 @@ export function Passkeys() {
         </Button>
       </Field>
       {items.length > 0 && (
-        <ul aria-label="Your passkeys" className="-mt-1 divide-y divide-line rounded-[10px] border border-line">
+        <ul aria-label="Your passkeys" className="-mt-1 divide-y divide-line rounded-card border border-line">
           {items.map((k) => (
             <li key={k.id} className="flex min-h-12 items-center gap-3 px-3.5 py-2 text-small">
               <KeyRound className="size-4 shrink-0 text-muted" strokeWidth={1.75} aria-hidden />

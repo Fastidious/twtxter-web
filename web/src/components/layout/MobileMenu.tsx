@@ -32,7 +32,7 @@ export function MobileMenu() {
         <button
           type="button"
           aria-label="Menu"
-          className="tap absolute top-1/2 left-2 flex size-10 -translate-y-1/2 items-center justify-center rounded-[8px] text-muted active:bg-surface-2"
+          className="tap absolute top-1/2 left-2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted active:bg-surface-2"
         >
           <MenuIcon className="size-[22px]" strokeWidth={1.75} />
         </button>

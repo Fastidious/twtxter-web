@@ -25,7 +25,7 @@ export function Embeds({ embeds }: { embeds?: Embed[] }) {
             target="_blank"
             rel="noopener noreferrer nofollow ugc"
             onClick={(ev) => ev.stopPropagation()}
-            className="group/card flex gap-3.5 rounded-[10px] border border-line-card bg-clip-padding px-3.5 py-3 transition-colors hover:border-line-card-strong hover:bg-surface"
+            className="group/card flex gap-3.5 rounded-card border border-line-card bg-clip-padding px-3.5 py-3 transition-colors hover:border-line-card-strong hover:bg-surface"
           >
             <div className="min-w-0 flex-1">
               <div className="truncate font-mono text-meta text-faint">{e.link.site}</div>
@@ -42,8 +42,8 @@ export function Embeds({ embeds }: { embeds?: Embed[] }) {
                 alt=""
                 loading="lazy"
                 decoding="async"
-                className="size-[72px] shrink-0 rounded-[6px] bg-surface-2 object-cover"
-                fallback={<Unavailable decorative small className="size-[72px] shrink-0 rounded-[6px]" />}
+                className="size-[72px] shrink-0 rounded-item bg-surface-2 object-cover"
+                fallback={<Unavailable decorative small className="size-[72px] shrink-0 rounded-item" />}
               />
             )}
           </a>
@@ -69,7 +69,7 @@ function QuotedTwt({ twt }: { twt: Twt }) {
           open(twt.hash);
         }
       }}
-      className="cursor-pointer rounded-[10px] border border-line-card bg-clip-padding px-3.5 py-3 transition-colors hover:border-line-card-strong hover:bg-surface"
+      className="cursor-pointer rounded-card border border-line-card bg-clip-padding px-3.5 py-3 transition-colors hover:border-line-card-strong hover:bg-surface"
     >
       <div className="flex items-center gap-2 text-small">
         <Avatar feed={twt.feed} size={20} />

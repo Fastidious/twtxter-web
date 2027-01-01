@@ -24,7 +24,7 @@ export function FilterSettings() {
       </Field>
       <AddFilter />
       {items.length > 0 && (
-        <ul aria-label="Your filters" className="-mt-1 divide-y divide-line rounded-[10px] border border-line">
+        <ul aria-label="Your filters" className="-mt-1 divide-y divide-line rounded-card border border-line">
           {items.map((f) => (
             <FilterRow key={f.id} f={f} />
           ))}
@@ -73,7 +73,7 @@ function AddFilter() {
         placeholder={kind === "keyword" ? "A word or phrase, in any case" : "A regular expression, such as (?i)\\bcrypto\\b"}
         spellCheck={kind === "keyword"}
         className={
-          "h-10 w-full min-w-0 rounded-[8px] border border-line-strong bg-surface px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error " +
+          "h-10 w-full min-w-0 rounded-card border border-line-strong bg-surface px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error " +
           (kind === "regex" ? "font-mono text-small pointer-coarse:text-read" : "")
         }
       />
@@ -161,7 +161,7 @@ export function MutedSettings() {
       {m.feeds.length > 0 && (
         <div>
           <h3 className="mb-2 font-medium text-fg">Muted feeds</h3>
-          <ul aria-label="Muted feeds" className="divide-y divide-line rounded-[10px] border border-line">
+          <ul aria-label="Muted feeds" className="divide-y divide-line rounded-card border border-line">
             {m.feeds.map((f) => (
               <li key={f.id} className="flex min-h-12 items-center gap-3 px-3.5 py-2 text-small">
                 <Avatar feed={f} size={24} />
@@ -177,7 +177,7 @@ export function MutedSettings() {
       {m.threads.length > 0 && (
         <div>
           <h3 className="mb-2 font-medium text-fg">Muted conversations</h3>
-          <ul aria-label="Muted conversations" className="divide-y divide-line rounded-[10px] border border-line">
+          <ul aria-label="Muted conversations" className="divide-y divide-line rounded-card border border-line">
             {m.threads.map((t) => (
               <li key={t.root} className="flex min-h-12 items-center gap-3 px-3.5 py-2 text-small">
                 <span className="min-w-0 flex-1 truncate text-muted">

@@ -64,7 +64,7 @@ export function VideoEmbed({ video }: { video: Video }) {
   return (
     <div
       className={cn(
-        "@container relative overflow-hidden rounded-[10px] border border-line-card bg-black bg-clip-padding",
+        "@container relative overflow-hidden rounded-card border border-line-card bg-black bg-clip-padding",
         video.vertical ? "aspect-9/16 w-[min(100%,15rem)]" : "aspect-video w-full",
       )}
     >
@@ -116,7 +116,7 @@ export function VideoEmbed({ video }: { video: Video }) {
           </span>
           <span
             aria-hidden
-            className="absolute top-2.5 left-2.5 rounded-[6px] bg-black/60 px-1.5 py-0.5 font-mono text-meta text-white/80 backdrop-blur-sm"
+            className="absolute top-2.5 left-2.5 rounded-mark bg-black/60 px-1.5 py-0.5 font-mono text-meta text-white/80 backdrop-blur-sm"
           >
             youtube.com{video.start ? ` · from ${clock(video.start)}` : ""}
           </span>

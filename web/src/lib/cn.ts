@@ -1,10 +1,14 @@
 import { type ClassValue, clsx } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// Our type scale (app.css --text-*): without it, tailwind-merge takes
-// text-small for a color and drops the text color it's merged with.
+// Our type scale and corners (app.css --text-*, --radius-*): without them,
+// tailwind-merge takes text-small for a color and drops the text color it's
+// merged with, and keeps a component's corners beside the ones that replace them.
 const twMerge = extendTailwindMerge({
-  extend: { classGroups: { "font-size": [{ text: ["meta", "small", "twt", "read", "lead", "title", "display"] }] } },
+  extend: {
+    theme: { radius: ["mark", "item", "card", "pop", "sheet"] },
+    classGroups: { "font-size": [{ text: ["meta", "small", "twt", "read", "lead", "title", "display"] }] },
+  },
 });
 
 export function cn(...inputs: ClassValue[]) {

@@ -57,7 +57,7 @@ function Form({ feed, onClose }: { feed: FeedRef; onClose: () => void }) {
           autoComplete="off"
           spellCheck={false}
           autoFocus
-          className="h-10 w-full rounded-[8px] border border-line-strong bg-surface px-3 text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error pointer-coarse:text-read"
+          className="h-10 w-full rounded-card border border-line-strong bg-surface px-3 text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error pointer-coarse:text-read"
         />
         <p id={id} className={error ? "mt-2 text-small text-error" : "mt-2 text-small text-faint"}>
           {error || `Leave it empty for the name they use, ${own}.`}

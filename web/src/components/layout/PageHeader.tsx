@@ -63,7 +63,7 @@ function TimelineTabs() {
       search={(prev: Record<string, unknown>) => prev}
       aria-current={path === to ? "page" : undefined}
       className={cn(
-        "h-8 rounded-[7px] px-3 text-small leading-8 transition-colors",
+        "h-8 rounded-full px-3 text-small leading-8 transition-colors",
         path === to ? "bg-surface-2 font-medium text-fg shadow-[0_0_0_1px_var(--tx-border-strong)]" : "text-muted hover:text-fg",
       )}
     >
@@ -71,7 +71,7 @@ function TimelineTabs() {
     </Link>
   );
   return (
-    <nav aria-label="Timeline" className="flex rounded-[9px] border border-line bg-surface p-0.5">
+    <nav aria-label="Timeline" className="flex rounded-full border border-line bg-surface p-0.5">
       {tab("/", "Latest")}
       {tab("/conversations", "Conversations")}
     </nav>

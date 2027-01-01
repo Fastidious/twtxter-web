@@ -65,7 +65,7 @@ export function Author({
       {card && linked ? <Hover trigger={name}>{<FeedCard id={feed.id} />}</Hover> : name}
       {show && <span className="truncate text-faint">{feed.handle}</span>}
       {feed.bot && (
-        <span className="rounded-[4px] border border-line-strong px-1 font-mono text-[10.5px] text-faint" title="An automated feed">
+        <span className="rounded-mark border border-line-strong px-1 font-mono text-[10.5px] text-faint" title="An automated feed">
           bot
         </span>
       )}

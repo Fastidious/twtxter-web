@@ -32,7 +32,7 @@ export function Apps() {
         {null}
       </Field>
       {items.length > 0 && (
-        <ul aria-label="Connected apps" className="-mt-1 divide-y divide-line rounded-[10px] border border-line">
+        <ul aria-label="Connected apps" className="-mt-1 divide-y divide-line rounded-card border border-line">
           {items.map((a) => (
             <li key={a.id} className="flex min-h-12 items-center gap-3 px-3.5 py-2 text-small">
               <SquareTerminal className="size-4 shrink-0 text-muted" strokeWidth={1.75} aria-hidden />

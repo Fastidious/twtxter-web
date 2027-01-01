@@ -61,7 +61,7 @@ function Discover() {
                   <button
                     type="button"
                     onClick={() => s.latest && open(s.latest.hash)}
-                    className="mt-2 flex w-full items-baseline gap-3 rounded-[8px] border border-line px-3 py-2 text-left text-small transition-colors hover:border-line-strong hover:bg-surface"
+                    className="mt-2 flex w-full items-baseline gap-3 rounded-card border border-line px-3 py-2 text-left text-small transition-colors hover:border-line-strong hover:bg-surface"
                   >
                     <span className="line-clamp-2 flex-1 text-muted">{s.latest.snippet}</span>
                     <TimeAgo ms={s.latest.createdAt} />

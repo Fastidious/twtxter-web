@@ -184,12 +184,12 @@ function ThemeCard({
       data-theme={theme}
       data-mode={mode}
       className={cn(
-        "overflow-hidden rounded-[12px] border bg-canvas text-left transition-shadow",
+        "overflow-hidden rounded-card border bg-canvas text-left transition-shadow",
         on ? "border-accent shadow-[0_0_0_1px_var(--tx-accent)]" : "border-line-strong hover:border-faint",
       )}
     >
       <div className="flex gap-2.5 p-3">
-        <span className="size-7 shrink-0 rounded-[6px]" style={{ background: authorColor(sample[0] ?? 0, theme, mode) }} />
+        <span className="size-7 shrink-0 rounded-mark" style={{ background: authorColor(sample[0] ?? 0, theme, mode) }} />
         <div className="min-w-0 flex-1 text-[12.5px] leading-snug">
           <span className="font-semibold" style={{ color: authorColor(sample[0] ?? 0, theme, mode) }}>
             ada
@@ -201,7 +201,7 @@ function ThemeCard({
           <div className="mt-2 flex items-center gap-1.5">
             <span className="h-1.5 w-10 rounded-full bg-line-strong" />
             <span className="h-1.5 w-6 rounded-full bg-line" />
-            <span className="ml-auto h-4 w-9 rounded-[4px] bg-accent" />
+            <span className="ml-auto h-4 w-9 rounded-mark bg-accent" />
           </div>
         </div>
       </div>

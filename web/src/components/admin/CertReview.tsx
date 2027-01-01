@@ -29,7 +29,7 @@ export function CertReview({ review: r, framed }: { review: CertReviewT; framed?
       className={cn(
         "bg-[color-mix(in_oklab,var(--tx-warn)_8%,transparent)] text-small text-fg",
         framed
-          ? "rounded-[10px] border border-[color-mix(in_oklab,var(--tx-warn)_35%,transparent)] p-4"
+          ? "rounded-card border border-[color-mix(in_oklab,var(--tx-warn)_35%,transparent)] p-4"
           : "border-b border-line px-(--gutter) py-4",
       )}
     >

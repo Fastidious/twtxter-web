@@ -377,7 +377,7 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
   return (
     <div ref={frame} className="relative flex max-h-[80vh] flex-col max-sm:h-full max-sm:max-h-none">
       {dragging && canAttach && (
-        <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-[12px] border-2 border-dashed border-accent bg-surface/90 text-small font-medium text-accent">
+        <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-card border-2 border-dashed border-accent bg-surface/90 text-small font-medium text-accent">
           {att.full ? `A twt can carry ${MaxImagesPerTwt} images` : "Drop images to attach them"}
         </div>
       )}
@@ -516,7 +516,7 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
           role="listbox"
           aria-label={suggest.kind === "nick" ? "People to mention" : "Emoji"}
           style={spot}
-          className="absolute z-10 overflow-y-auto overscroll-contain rounded-[10px] border border-line-strong bg-surface p-1 shadow-pop"
+          className="absolute z-10 overflow-y-auto overscroll-contain rounded-card border border-line-strong bg-surface p-1 shadow-pop"
         >
           {options.map((o, i) => (
             <div
@@ -530,7 +530,7 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
                 choose(i);
               }}
               onMouseEnter={() => setActive(i)}
-              className={cn("flex h-9 cursor-pointer items-center gap-2.5 rounded-[7px] px-2 text-small", i === active && "bg-surface-2")}
+              className={cn("flex h-9 cursor-pointer items-center gap-2.5 rounded-item px-2 text-small", i === active && "bg-surface-2")}
             >
               {o.kind === "nick" ? (
                 <>
@@ -587,16 +587,12 @@ function QuoteChip({ to, quote, onDrop }: { to?: FeedRef; quote?: string; onDrop
     .map((l) => l.replace(/^>\s?/, ""))
     .filter(Boolean);
   return (
-    <figure className="mb-1 rounded-[8px] border border-line bg-surface-2/50 py-2 pr-2 pl-3">
+    <figure className="mb-1 rounded-card border border-line bg-surface-2/50 py-2 pr-2 pl-3">
       <figcaption className="flex items-center gap-2 text-meta text-faint">
         <span className="flex-1">
           Starts your reply<span className="max-sm:hidden">, so it reads on its own</span>
         </span>
-        <button
-          type="button"
-          onClick={onDrop}
-          className="rounded-[5px] px-1.5 py-0.5 font-medium text-muted hover:bg-surface hover:text-fg"
-        >
+        <button type="button" onClick={onDrop} className="rounded-full px-1.5 py-0.5 font-medium text-muted hover:bg-surface hover:text-fg">
           Remove quote
         </button>
       </figcaption>

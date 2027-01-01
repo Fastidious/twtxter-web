@@ -84,7 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <>
           <a
             href="#content"
-            className="sr-only z-50 rounded-[8px] bg-accent px-4 py-2.5 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+            className="sr-only z-50 rounded-full bg-accent px-4 py-2.5 font-semibold text-on-accent focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
           >
             Skip to content
           </a>
@@ -120,7 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         offset={mobile ? 12 : 24}
         toastOptions={{
           classNames: {
-            toast: "!bg-surface !text-fg !border-line-strong !rounded-[12px] !shadow-pop !font-sans !text-small",
+            toast: "!bg-surface !text-fg !border-line-strong !rounded-pop !shadow-pop !font-sans !text-small",
             description: "!text-muted",
           },
         }}
@@ -167,7 +167,7 @@ function BottomTabs() {
           type="button"
           aria-label="New twt"
           onClick={() => ui.openCompose({ kind: "new" })}
-          className="fixed right-4 bottom-[calc(72px+var(--safe-bottom))] z-30 flex size-14 items-center justify-center rounded-[16px] bg-accent text-on-accent shadow-pop active:brightness-95"
+          className="fixed right-4 bottom-[calc(72px+var(--safe-bottom))] z-30 flex size-14 items-center justify-center rounded-pop bg-accent text-on-accent shadow-pop active:brightness-95"
         >
           <PenLine className="size-6" strokeWidth={2} />
         </button>

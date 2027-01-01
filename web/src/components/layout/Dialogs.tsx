@@ -130,7 +130,7 @@ export function RawDialog() {
         <div className="p-5">
           <h2 className="text-small font-semibold text-fg">The line in {t.feed.nick}'s feed</h2>
           <p className="mt-0.5 truncate font-mono text-meta text-faint">{t.feed.url}</p>
-          <pre className="mt-4 overflow-x-auto rounded-[10px] border border-line bg-code-bg p-4 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-all text-fg">
+          <pre className="mt-4 overflow-x-auto rounded-card border border-line bg-code-bg p-4 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-all text-fg">
             <span className="text-accent">{t.tsRaw}</span>
             <Mark>⇥</Mark>
             {renderRaw(t.raw)}

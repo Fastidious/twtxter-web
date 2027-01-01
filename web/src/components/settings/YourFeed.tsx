@@ -85,7 +85,7 @@ function AvatarField({ profile }: { profile: Profile }) {
         {me && <Avatar feed={{ ...me, avatar: profile.avatar ?? "" }} size={48} />}
         <label
           className={cn(
-            "tap inline-flex h-9 cursor-pointer items-center gap-2 rounded-[8px] border border-line-strong px-3.5 text-small font-medium text-fg transition-colors hover:bg-surface-2 focus-within:outline-2 focus-within:outline-accent",
+            "tap inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line-strong px-3.5 text-small font-medium text-fg transition-colors hover:bg-surface-2 focus-within:outline-2 focus-within:outline-accent",
             busy && "pointer-events-none opacity-60",
           )}
         >
@@ -136,7 +136,7 @@ function CopyText({ text, label }: { text: string; label: string }) {
   };
   return (
     <div className="flex min-w-0 max-w-full items-center gap-1.5">
-      <code className="min-w-0 truncate rounded-[6px] bg-surface px-2 py-1 font-mono text-small text-fg" title={text}>
+      <code className="min-w-0 truncate rounded-item bg-surface px-2 py-1 font-mono text-small text-fg" title={text}>
         {text}
       </code>
       <IconButton label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`} onClick={copy}>
@@ -184,7 +184,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
           rows={2}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="A line about you and what you post"
-          className="w-full resize-none rounded-[10px] border border-line-strong bg-surface px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70"
+          className="w-full resize-none rounded-card border border-line-strong bg-surface px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70"
         />
       </div>
       <fieldset>
@@ -198,7 +198,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
                 value={l.title}
                 placeholder="Title"
                 onChange={(e) => setLink(i, { title: e.target.value })}
-                className="h-10 w-[34%] min-w-0 rounded-[8px] border border-line-strong bg-surface px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70"
+                className="h-10 w-[34%] min-w-0 rounded-card border border-line-strong bg-surface px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70"
               />
               <input
                 aria-label={`Link ${i + 1} address`}
@@ -209,7 +209,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
                 autoCorrect="off"
                 spellCheck={false}
                 onChange={(e) => setLink(i, { url: e.target.value })}
-                className="h-10 min-w-0 flex-1 rounded-[8px] border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 pointer-coarse:text-read"
+                className="h-10 min-w-0 flex-1 rounded-card border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 pointer-coarse:text-read"
               />
               <IconButton label={`Remove link ${i + 1}`} onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}>
                 <X className="size-4" />
@@ -278,7 +278,7 @@ function Domains() {
         </Button>
       </Field>
       {items.length > 0 && (
-        <ul aria-label="Your domains" className="-mt-1 divide-y divide-line rounded-[10px] border border-line">
+        <ul aria-label="Your domains" className="-mt-1 divide-y divide-line rounded-card border border-line">
           {items.map((d) => (
             <DomainRow key={d.host} d={d} />
           ))}

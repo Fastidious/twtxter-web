@@ -67,7 +67,7 @@ export function NavRail() {
               onClick={toTop(item.to)}
               aria-current={on ? "page" : undefined}
               className={cn(
-                "group/nav relative flex h-11 items-center gap-3.5 rounded-[10px] px-3 transition-colors min-[1440px]:w-full",
+                "group/nav relative flex h-11 items-center gap-3.5 rounded-full px-3 transition-colors min-[1440px]:w-full",
                 on ? "text-fg" : "text-muted hover:bg-sel hover:text-fg",
               )}
             >
@@ -100,7 +100,7 @@ export function NavRail() {
             <Link
               to="/login"
               search={{ next }}
-              className="mt-4 flex size-12 items-center justify-center gap-2 rounded-[12px] bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
+              className="mt-4 flex size-12 items-center justify-center gap-2 rounded-full bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
             >
               <LogIn className="size-5" strokeWidth={2} />
               <span className="hidden min-[1440px]:inline">Sign in</span>
@@ -113,7 +113,7 @@ export function NavRail() {
           <button
             type="button"
             onClick={() => ui.openCompose({ kind: "new" })}
-            className="mt-4 flex size-12 items-center justify-center gap-2 rounded-[12px] bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
+            className="mt-4 flex size-12 items-center justify-center gap-2 rounded-full bg-accent font-semibold text-on-accent transition hover:brightness-110 active:brightness-95 min-[1440px]:h-11 min-[1440px]:w-full"
           >
             <PenLine className="size-5" strokeWidth={2} />
             <span className="hidden min-[1440px]:inline">New twt</span>
@@ -127,7 +127,7 @@ export function NavRail() {
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="flex items-center gap-3 rounded-[12px] p-2 text-left transition-colors hover:bg-sel data-[state=open]:bg-sel"
+                className="flex items-center gap-3 rounded-pop p-2 text-left transition-colors hover:bg-sel data-[state=open]:bg-sel"
               >
                 <span className="relative shrink-0">
                   <Avatar feed={me.feed} size={36} />
