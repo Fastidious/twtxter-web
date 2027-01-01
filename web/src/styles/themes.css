@@ -123,18 +123,19 @@
 
 [data-theme="tokyonight"][data-mode="dark"] {
   color-scheme: dark;
-  --tx-canvas: #16161e;
-  --tx-surface: #1a1b26;
-  --tx-surface-2: #24283b;
+  /* Night, its backgrounds and lines a shade darker */
+  --tx-canvas: #0f0f16;
+  --tx-surface: #13141d;
+  --tx-surface-2: #1e2132;
   --tx-text: #c0caf5;
   --tx-muted: #a9b1d6;
   --tx-faint: #848ebb;
   --tx-accent: #7aa2f7;
   --tx-accent-soft: #283457;
-  --tx-border: #24283b;
-  --tx-border-strong: #3b4261;
+  --tx-border: #1f2233;
+  --tx-border-strong: #343a57;
   --tx-border-focus: #7aa2f7;
-  --tx-surface-sel: #222436;
+  --tx-surface-sel: #1a1c2b;
   --tx-unread: #ff9e64;
   --tx-mention: #f7768e;
   --tx-warn: #e0af68;
@@ -142,7 +143,7 @@
   --tx-success: #9ece6a;
   --tx-link: #7dcfff;
   --tx-code: #bb9af7;
-  --tx-code-bg: #13131a;
+  --tx-code-bg: #0c0c12;
   --tx-on-accent: #1a1b26;
   --tx-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.6);
 }
