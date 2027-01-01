@@ -68,6 +68,29 @@ check("timeline lists twts, newest first, each once", tl.n >= 20 && tl.unique ==
 await b.go("/conversations", dark);
 check("grouped timeline lists conversations", (await articles()) >= 10, `${await articles()} items`);
 
+// Between the two, the pill slides to the one picked, each time, however
+// busy the page is: it never leaps.
+await b.go("/", dark);
+const slides = [];
+for (const to of ["Conversations", "Latest", "Conversations", "Latest"]) {
+  slides.push(
+    await evaluate(`(async () => {
+      const row = () => document.querySelector('nav[aria-label="Timeline"]');
+      const at = () => row().querySelector(":scope > span").getBoundingClientRect().left - row().getBoundingClientRect().left;
+      const from = at();
+      [...row().querySelectorAll("a")].find((a) => a.innerText === "${to}").click();
+      let [last, leap] = [from, 0];
+      for (const end = performance.now() + 1500; performance.now() < end; ) {
+        await new Promise(requestAnimationFrame);
+        leap = Math.max(leap, Math.abs(at() - last));
+        last = at();
+      }
+      return { went: Math.round(Math.abs(last - from)), leap: Math.round(leap) };
+    })()`),
+  );
+}
+check("the pill slides to the choice picked, every time", slides.every((s) => s.went > 40 && s.leap <= 20), slides.map((s) => `${s.went}px, ${s.leap} at most`).join("; "));
+
 // A deep thread opens in the center column, and Back returns.
 await b.go(`/search?q=${encodeURIComponent("Deep threads are fun")}`, dark);
 const opened = await click(`${articleWith("Deep threads are fun")}?.querySelector("p")`);

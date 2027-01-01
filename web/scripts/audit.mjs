@@ -24,10 +24,12 @@ const routes = [
   "/f/4",
   "/f/5",
   "/settings",
+  "/admin",
   "/connect?code=WXYZ-2345",
   "/_design",
   // Signed out (the mock's scenarios).
   "/login?scenario=signedout",
+  "/~mika?scenario=signedout",
   "/join/demo?scenario=signedout",
   "/setup?scenario=setup#token=demo",
 ];
