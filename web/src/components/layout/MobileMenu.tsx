@@ -72,7 +72,7 @@ export function MobileMenu() {
                     n > 0 && (
                       <>
                         <span className="sr-only">, {item.loud ? `${n} unread` : `${n} new`}</span>
-                        <NavCount n={n} loud={item.loud} />
+                        <NavCount n={n} />
                       </>
                     )
                   }

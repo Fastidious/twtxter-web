@@ -77,18 +77,13 @@ export function NavRail() {
               <span className="relative">
                 <Icon className={cn("size-[22px]", on && "text-accent")} strokeWidth={on ? 2.25 : 1.75} />
                 {n > 0 && (
-                  <span
-                    className={cn(
-                      "absolute -top-1 -right-1.5 size-2 rounded-full ring-2 ring-canvas min-[1440px]:hidden",
-                      item.loud ? "bg-mention" : "bg-unread",
-                    )}
-                  />
+                  <span className="absolute -top-1 -right-1.5 size-2 rounded-full bg-unread ring-2 ring-canvas min-[1440px]:hidden" />
                 )}
               </span>
               {/* Below 1440px the rail shows icons only; the name stays for screen readers. */}
               <span className={cn("flex-1 text-[15.5px] max-[1439px]:sr-only", on && "font-semibold")}>{item.label}</span>
               {n > 0 && <span className="sr-only">, {item.loud ? `${n} unread` : `${n} new`}</span>}
-              {n > 0 && <NavCount n={n} loud={item.loud} className="hidden min-[1440px]:flex" />}
+              {n > 0 && <NavCount n={n} className="hidden min-[1440px]:flex" />}
             </Link>
           </Tip>
         );

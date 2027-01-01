@@ -8,6 +8,7 @@ export type NavItem = {
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   key: string;
   count?: Exclude<keyof Counts, "admin">;
+  /** Its count is read out as "unread", not "new". */
   loud?: boolean;
 };
 
