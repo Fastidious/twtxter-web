@@ -24,21 +24,17 @@ export function PublicFrame({ children }: { children: ReactNode }) {
   const pod = useQuery(sessionQuery()).data?.pod;
   const here = typeof location === "undefined" ? "/" : location.pathname;
   return (
-    <div className="min-h-dvh bg-canvas [--gutter:1rem] sm:[--gutter:1.5rem]">
-      <header className="sticky top-0 z-10 border-b border-line bg-canvas/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[640px] items-center gap-3 px-(--gutter)">
-          <Wordmark />
-          {pod?.name && pod.name !== "twtxter" && <span className="truncate font-mono text-meta text-faint">{pod.name}</span>}
-          <Link to="/login" search={{ next: here }} className="ml-auto">
-            <Button size="sm" variant="outline" tabIndex={-1}>
-              Sign in
-            </Button>
-          </Link>
-        </div>
+    <div className="bend relative mx-auto mt-(--above) min-h-[calc(100dvh-var(--above))] w-full bg-sheet [--gutter:16px] md:max-w-[680px] md:[--gutter:20px]">
+      <header className="glass lid sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line px-(--gutter) md:top-[calc(var(--above)+1px)]">
+        <Wordmark />
+        {pod?.name && pod.name !== "twtxter" && <span className="truncate font-mono text-meta text-faint">{pod.name}</span>}
+        <Link to="/login" search={{ next: here }} className="ml-auto">
+          <Button size="sm" variant="outline" tabIndex={-1}>
+            Sign in
+          </Button>
+        </Link>
       </header>
-      <main id="content" className="mx-auto min-h-[calc(100dvh-3.5rem)] max-w-[640px] border-line sm:border-x">
-        {children}
-      </main>
+      <main id="content">{children}</main>
     </div>
   );
 }

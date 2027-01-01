@@ -5,8 +5,8 @@ import { Wordmark } from "../layout/NavRail";
 import { IconButton } from "../ui/primitives";
 
 /**
- * Signing in, setting up and joining: one narrow column on the canvas,
- * outside the app's frame.
+ * Signing in, setting up and joining: a round sheet in the middle
+ * of the page, outside the app's frame. On phones the page is the sheet.
  */
 export function AuthPage({
   title,
@@ -20,10 +20,10 @@ export function AuthPage({
   footer?: ReactNode;
 }) {
   return (
-    <main id="content" className="flex min-h-dvh justify-center px-5 pt-[max(40px,10vh)] pb-16">
-      <div className="w-full max-w-[400px]">
+    <main id="content" className="flex min-h-dvh justify-center items-start px-5 pt-[max(40px,10vh)] pb-16">
+      <div className="w-full max-w-[400px] md:max-w-[482px] md:rounded-sheet md:border md:border-line md:bg-sheet md:px-10 md:pt-9 md:pb-10">
         <Wordmark />
-        <h1 className="mt-10 text-display font-semibold tracking-[-0.01em] text-balance text-fg">{title}</h1>
+        <h1 className="mt-10 md:mt-8 text-display font-semibold tracking-[-0.01em] text-balance text-fg">{title}</h1>
         {intro && <div className="mt-3 text-read text-muted">{intro}</div>}
         {children && <div className="mt-8">{children}</div>}
         {footer && <div className="mt-10 border-t border-line pt-5 text-small text-muted">{footer}</div>}

@@ -134,7 +134,7 @@ function Decide({ code }: { code: string }) {
         </>
       }
     >
-      <div className="rounded-card border border-line-strong bg-surface px-5 py-5 text-center">
+      <div className="rounded-card border border-line-strong bg-canvas px-5 py-5 text-center">
         <div className="font-medium text-fg [overflow-wrap:anywhere]">{app.name}</div>
         <div className="mt-0.5 text-small text-muted">asking from {app.ip}</div>
         <div
