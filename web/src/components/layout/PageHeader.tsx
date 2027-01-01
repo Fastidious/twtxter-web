@@ -13,7 +13,7 @@ import { IconButton } from "../ui/primitives";
 export function PageHeader({ title, sub, back, children }: { title: ReactNode; sub?: ReactNode; back?: boolean; children?: ReactNode }) {
   const goBack = useGoBack();
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] px-(--gutter) backdrop-blur-md">
+    <header className="glass lid sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line px-(--gutter) md:top-[calc(var(--above)+1px)]">
       {back && (
         <IconButton label="Back" keys="esc" onClick={goBack} className="-ml-2">
           <ArrowLeft className="size-[18px]" strokeWidth={1.75} />
@@ -71,7 +71,7 @@ function TimelineTabs() {
     </Link>
   );
   return (
-    <nav aria-label="Timeline" className="flex rounded-full border border-line bg-surface p-0.5">
+    <nav aria-label="Timeline" className="flex rounded-full border border-line bg-canvas p-0.5">
       {tab("/", "Latest")}
       {tab("/conversations", "Conversations")}
     </nav>

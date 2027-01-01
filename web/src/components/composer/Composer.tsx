@@ -592,7 +592,11 @@ function QuoteChip({ to, quote, onDrop }: { to?: FeedRef; quote?: string; onDrop
         <span className="flex-1">
           Starts your reply<span className="max-sm:hidden">, so it reads on its own</span>
         </span>
-        <button type="button" onClick={onDrop} className="rounded-full px-1.5 py-0.5 font-medium text-muted hover:bg-surface hover:text-fg">
+        <button
+          type="button"
+          onClick={onDrop}
+          className="rounded-full px-1.5 py-0.5 font-medium text-muted hover:bg-surface-2 hover:text-fg"
+        >
           Remove quote
         </button>
       </figcaption>

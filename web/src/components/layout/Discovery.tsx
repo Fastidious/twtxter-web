@@ -64,7 +64,7 @@ function Suggestions() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search twts"
           aria-label="Search twts"
-          className="h-11 w-full rounded-full border border-line bg-surface pr-10 pl-10 text-fg outline-none transition-colors pointer-coarse:text-read placeholder:text-faint focus:border-accent/70"
+          className="h-11 w-full rounded-full border border-line bg-sheet pr-10 pl-10 text-fg outline-none transition-colors pointer-coarse:text-read placeholder:text-faint focus:border-accent/70"
         />
         <Kbd className="keyhint absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
       </form>

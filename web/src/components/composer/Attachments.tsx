@@ -193,7 +193,7 @@ export function AttachmentList({
                   <button
                     type="button"
                     onClick={() => onRetry(a)}
-                    className="tap -ml-1.5 flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-small font-medium text-muted hover:bg-surface hover:text-fg"
+                    className="tap -ml-1.5 flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-small font-medium text-muted hover:bg-surface-2 hover:text-fg"
                   >
                     <RotateCw className="size-3.5" strokeWidth={2} />
                     Try again

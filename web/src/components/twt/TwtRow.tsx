@@ -73,14 +73,13 @@ export const TwtRow = forwardRef<HTMLElement, RowProps>(function TwtRow({ twt, s
       tabIndex={selected || tabbable ? 0 : -1}
       onFocus={(e) => e.target === e.currentTarget && !selected && onSelect?.()}
       className={cn(
-        "group/row relative flex scroll-mt-16 scroll-mb-4 cursor-pointer gap-3.5 px-(--gutter) pt-3.5 pb-2 outline-none transition-colors duration-150",
+        "group/row relative flex scroll-mt-[calc(var(--head)+8px)] scroll-mb-4 cursor-pointer gap-3.5 px-(--gutter) pt-3.5 pb-2 outline-none transition-colors duration-150",
         "focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_oklab,var(--tx-border-focus)_55%,transparent)]",
         "hover:bg-[color-mix(in_oklab,var(--tx-surface-sel)_55%,transparent)]",
         selected && "bg-sel hover:bg-sel",
       )}
     >
       {!twt.state.read && <span aria-hidden className="absolute top-[18px] left-0 h-5 w-[3px] rounded-r-full bg-unread" />}
-      {selected && <span aria-hidden className="absolute inset-y-0 right-0 w-px bg-line-strong" />}
       <Avatar feed={twt.feed} size={42} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <header className="flex items-baseline gap-2">
@@ -115,7 +114,7 @@ export const ConversationRow = forwardRef<
           onSelect?.();
           open(latest.hash);
         }}
-        className="mt-1 mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-card bg-surface/60 px-2.5 py-2 text-left text-small transition-colors hover:bg-surface-2"
+        className="mt-1 mb-1.5 flex w-full min-w-0 items-center gap-2 rounded-card bg-canvas px-2.5 py-2 text-left text-small transition-colors hover:bg-surface-2"
       >
         <span className="flex shrink-0 -space-x-1.5">
           {conv.participants.slice(0, 4).map((p) => (

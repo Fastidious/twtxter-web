@@ -351,7 +351,7 @@ export function Segmented<V extends string>({
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-full border border-line bg-surface p-0.5", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-full border border-line bg-canvas p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}

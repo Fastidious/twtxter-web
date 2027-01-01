@@ -63,6 +63,43 @@
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* The column: round at the top, open at the bottom. Phones have no room for it. */
+@utility bend {
+  @media (width >= 48rem) {
+    border: 1px solid var(--tx-border);
+    border-bottom: 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+}
+
+/* The column's title bar, which stays as the page scrolls: it has the same
+   corners, and hides what would show around them and above, in the page's
+   color. It draws the column's border once more, over what it hides. */
+@utility lid {
+  @media (width >= 48rem) {
+    border-radius: calc(var(--radius-sheet) - 1px) calc(var(--radius-sheet) - 1px) 0 0;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -1px -1px 0;
+      pointer-events: none;
+      border: 1px solid var(--tx-border);
+      border-bottom: 0;
+      border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+      box-shadow: 0 0 0 64px var(--tx-canvas);
+      /* 2px further than needed: browsers round differently when the column
+         starts at a part of a pixel. */
+      clip-path: inset(calc(-2px - var(--above)) -2px 0);
+    }
+  }
+}
+
+/* What sticks to the column as it scrolls: the sheet, see-through. */
+@utility glass {
+  background: color-mix(in oklab, var(--tx-surface) 86%, transparent);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+
 @layer base {
   html,
   body,
@@ -70,7 +107,17 @@
     min-height: 100%;
   }
   html {
-    background: var(--tx-canvas);
+    /* Phones are all column: the page itself is the sheet. */
+    --page: var(--tx-surface);
+    /* The room above the column, and where its title bar ends. */
+    --above: 0px;
+    --head: 56px;
+    @media (width >= 48rem) {
+      --page: var(--tx-canvas);
+      --above: 4px;
+      --head: calc(var(--above) + 57px);
+    }
+    background: var(--page);
     -webkit-text-size-adjust: 100%;
     /* The scrollbar's room is always kept, so pages never shift sideways. */
     scrollbar-gutter: stable;
@@ -91,7 +138,7 @@
     margin-right: 0 !important;
   }
   body {
-    background: var(--tx-canvas);
+    background: var(--page);
     color: var(--tx-text);
     font-family: var(--font-sans);
     font-size: var(--text-twt);

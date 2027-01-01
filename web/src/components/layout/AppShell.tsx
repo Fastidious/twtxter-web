@@ -28,7 +28,8 @@ import { PullToRefresh } from "./PullToRefresh";
 /**
  * The frame: nav rail, one center column for every view (conversations
  * included), and quiet discovery on the right when there's room. Nothing
- * resizes as you move around.
+ * resizes as you move around. The column is a sheet on the page, round at
+ * the top; on phones it is the page.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const wide = useWide();
@@ -93,13 +94,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             <main
               id="content"
               tabIndex={-1}
-              className="relative w-full outline-none min-w-0 border-line pb-[calc(5rem+var(--safe-bottom))] [--gutter:16px] md:w-[640px] md:shrink-0 md:border-x md:pb-0 md:[--gutter:20px]"
+              className="bend relative mt-(--above) w-full min-w-0 bg-sheet pb-[calc(5rem+var(--safe-bottom))] outline-none [--gutter:16px] md:max-w-[680px] md:pb-0 md:[--gutter:20px]"
             >
               {mobile && !page && <MobileHeader />}
               {children}
             </main>
             {wide && (
-              <aside className="sticky top-0 h-dvh w-[360px] shrink-0 overflow-y-auto overscroll-contain px-6" aria-label="Discover">
+              <aside className="sticky top-0 h-dvh w-[312px] shrink-0 overflow-y-auto overscroll-contain px-5" aria-label="Discover">
                 <Discovery />
               </aside>
             )}
@@ -172,10 +173,7 @@ function BottomTabs() {
           <PenLine className="size-6" strokeWidth={2} />
         </button>
       )}
-      <nav
-        aria-label="Views"
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-[color-mix(in_oklab,var(--tx-canvas)_92%,transparent)] pb-[var(--safe-bottom)] backdrop-blur-md"
-      >
+      <nav aria-label="Views" className="glass fixed inset-x-0 bottom-0 z-30 flex border-t border-line pb-[var(--safe-bottom)]">
         {tabs.map((t) => {
           const on = t.to === "/" ? path === "/" : path.startsWith(t.to);
           const n = t.count && counts ? counts[t.count] : 0;
@@ -190,10 +188,10 @@ function BottomTabs() {
               className={cn("relative flex h-14 flex-1 items-center justify-center", on ? "text-fg" : "text-faint")}
             >
               <Icon className="size-[23px]" strokeWidth={on ? 2.25 : 1.75} />
-              {n > 0 && <span className="absolute top-3 left-[calc(50%+7px)] size-2 rounded-full bg-unread ring-2 ring-canvas" />}
+              {n > 0 && <span className="absolute top-3 left-[calc(50%+7px)] size-2 rounded-full bg-unread ring-2 ring-sheet" />}
               {/* Settings leads to the admin page, where certificates wait. */}
               {t.to === "/settings" && (counts?.admin ?? 0) > 0 && (
-                <span className="absolute top-3 left-[calc(50%+7px)] size-2 rounded-full bg-warn ring-2 ring-canvas" />
+                <span className="absolute top-3 left-[calc(50%+7px)] size-2 rounded-full bg-warn ring-2 ring-sheet" />
               )}
             </Link>
           );

@@ -73,7 +73,7 @@ function AddFilter() {
         placeholder={kind === "keyword" ? "A word or phrase, in any case" : "A regular expression, such as (?i)\\bcrypto\\b"}
         spellCheck={kind === "keyword"}
         className={
-          "h-10 w-full min-w-0 rounded-card border border-line-strong bg-surface px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error " +
+          "h-10 w-full min-w-0 rounded-card border border-line-strong bg-canvas px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error " +
           (kind === "regex" ? "font-mono text-small pointer-coarse:text-read" : "")
         }
       />

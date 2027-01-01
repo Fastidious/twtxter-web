@@ -284,7 +284,7 @@ function NewPill({ view }: { view: ListView }) {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -12, opacity: 0 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
-            className="pointer-events-none sticky top-[64px] z-20 flex h-0 justify-center"
+            className="pointer-events-none sticky top-[calc(var(--head)+8px)] z-20 flex h-0 justify-center"
           >
             <NewTwtsButton count={count} onClick={showNew} className="pointer-events-auto mt-3" />
           </motion.div>

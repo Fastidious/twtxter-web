@@ -25,7 +25,7 @@ export function Embeds({ embeds }: { embeds?: Embed[] }) {
             target="_blank"
             rel="noopener noreferrer nofollow ugc"
             onClick={(ev) => ev.stopPropagation()}
-            className="group/card flex gap-3.5 rounded-card border border-line-card bg-clip-padding px-3.5 py-3 transition-colors hover:border-line-card-strong hover:bg-surface"
+            className="group/card flex gap-3.5 rounded-card border border-line-card bg-clip-padding px-3.5 py-3 transition-colors hover:border-line-card-strong hover:bg-surface-2/40"
           >
             <div className="min-w-0 flex-1">
               <div className="truncate font-mono text-meta text-faint">{e.link.site}</div>
@@ -69,7 +69,7 @@ function QuotedTwt({ twt }: { twt: Twt }) {
           open(twt.hash);
         }
       }}
-      className="cursor-pointer rounded-card border border-line-card bg-clip-padding px-3.5 py-3 transition-colors hover:border-line-card-strong hover:bg-surface"
+      className="cursor-pointer rounded-card border border-line-card bg-clip-padding px-3.5 py-3 transition-colors hover:border-line-card-strong hover:bg-surface-2/40"
     >
       <div className="flex items-center gap-2 text-small">
         <Avatar feed={twt.feed} size={20} />

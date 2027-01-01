@@ -57,7 +57,7 @@ function applyLook(theme: string, mode: string) {
   el.dataset.theme = theme;
   el.dataset.mode = resolved;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", getComputedStyle(el).getPropertyValue("--tx-canvas").trim());
+  if (meta) meta.setAttribute("content", getComputedStyle(el).getPropertyValue("--page").trim());
 }
 
 type Prefs = {

@@ -47,7 +47,7 @@ export function FollowByAddress({ onDone, autoFocus, className }: { onDone?: () 
           spellCheck={false}
           autoFocus={autoFocus}
           aria-invalid={!!error}
-          className="h-10 w-full min-w-0 rounded-card border border-line-strong bg-surface px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error pointer-coarse:text-read @sm:w-auto @sm:flex-1"
+          className="h-10 w-full min-w-0 rounded-card border border-line-strong bg-canvas px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 aria-invalid:border-error pointer-coarse:text-read @sm:w-auto @sm:flex-1"
         />
         <Button
           variant="outline"

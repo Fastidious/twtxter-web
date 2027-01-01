@@ -253,10 +253,10 @@ function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
       className={cn(
         "flex min-h-full flex-1 flex-col [--ind:24px] [--pad:var(--gutter)] md:[--ind:28px]",
         // How much is pinned above the replies, so a reply scrolled to clears it.
-        crumbs.length > 0 && !flat ? "[--pinned:100px]" : "[--pinned:56px]",
+        crumbs.length > 0 && !flat ? "[--pinned:calc(var(--head)+44px)]" : "[--pinned:var(--head)]",
       )}
     >
-      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 max-[359px]:gap-1.5 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] px-(--gutter) backdrop-blur-md">
+      <header className="glass lid sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 max-[359px]:gap-1.5 border-b border-line px-(--gutter) md:top-[calc(var(--above)+1px)]">
         <IconButton label="Back" keys="esc" onClick={goBack} className="-ml-2">
           <ArrowLeft className="size-[18px]" strokeWidth={1.75} />
         </IconButton>
@@ -268,7 +268,7 @@ function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
               : `${replies} ${replies === 1 ? "reply" : "replies"} · ${participants.length} ${participants.length === 1 ? "person" : "people"}`}
           </span>
         </div>
-        <div className="flex items-center rounded-full border border-line p-0.5" role="radiogroup" aria-label="Thread layout">
+        <div className="flex items-center rounded-full border border-line bg-canvas p-0.5" role="radiogroup" aria-label="Thread layout">
           <ViewToggle on={!flat} label="Tree" keys="t" onClick={() => flat && toggleFlat()}>
             <ListTree className="size-4" strokeWidth={1.75} />
           </ViewToggle>
@@ -329,7 +329,7 @@ function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
       {replyTo && me && (
         <div
           className={cn(
-            "sticky bottom-0 z-10 border-t border-line bg-[color-mix(in_oklab,var(--tx-canvas)_92%,transparent)] px-(--gutter) py-3 backdrop-blur-md",
+            "glass sticky bottom-0 z-10 border-t border-line px-(--gutter) py-3",
             // Phones: docked on the tabs. Fixed like them, because iOS Safari
             // places sticky and fixed against different viewports while its
             // toolbar floats, leaving a gap between the two.
@@ -339,7 +339,7 @@ function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
           <button
             type="button"
             onClick={() => ui.openCompose({ kind: "reply", twt: replyTo, branch: false })}
-            className="flex h-11 w-full items-center gap-3 rounded-full border border-line-strong bg-surface px-3 text-left text-muted transition-colors hover:border-accent/60"
+            className="flex h-11 w-full items-center gap-3 rounded-full border border-line-strong bg-canvas px-3 text-left text-muted transition-colors hover:border-accent/60"
           >
             <Avatar feed={me.feed} size={24} />
             <span className="flex-1 truncate">
@@ -419,7 +419,7 @@ function Crumbs({
   return (
     <nav
       aria-label="Where this branch starts"
-      className="sticky top-14 z-10 flex h-11 items-center gap-2 border-b border-line bg-[color-mix(in_oklab,var(--tx-canvas)_86%,transparent)] pr-[calc(var(--gutter)-8px)] pl-[calc(var(--gutter)-6px)] text-small backdrop-blur-md"
+      className="glass sticky top-(--head) z-10 flex h-11 items-center gap-2 border-b border-line pr-[calc(var(--gutter)-8px)] pl-[calc(var(--gutter)-6px)] text-small"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden whitespace-nowrap">
         {ancestors.map((c, i) => (
@@ -666,7 +666,7 @@ function MoreRow({ row, index, lit, inks, onZoom }: RowCommon & { row: Extract<R
         <button
           type="button"
           onClick={onZoom}
-          className="flex h-8 max-w-full items-center gap-2 rounded-full border border-line-strong px-3 text-small font-medium whitespace-nowrap text-fg transition-colors hover:border-accent/60 hover:bg-surface"
+          className="flex h-8 max-w-full items-center gap-2 rounded-full border border-line-strong px-3 text-small font-medium whitespace-nowrap text-fg transition-colors hover:border-accent/60 hover:bg-surface-2"
         >
           <ZoomIn className="size-4 shrink-0 text-accent" strokeWidth={1.75} />
           <span className="truncate">

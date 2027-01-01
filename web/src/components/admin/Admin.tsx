@@ -188,7 +188,7 @@ export function PodDescription() {
         aria-describedby={`${id}-hint`}
         aria-invalid={error ? true : undefined}
         className={cn(
-          "w-full resize-none rounded-card border bg-surface px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70",
+          "w-full resize-none rounded-card border bg-canvas px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70",
           error ? "border-error" : "border-line-strong",
         )}
       />
@@ -781,7 +781,7 @@ export function Hook() {
       {h.command ? (
         <div>
           <Note>Runs after each change to someone's feed, for at most {span(h.timeoutMs)}.</Note>
-          <code className="mt-2 block overflow-x-auto rounded-card border border-line bg-surface px-3 py-2 font-mono text-meta whitespace-pre text-fg">
+          <code className="mt-2 block overflow-x-auto rounded-card border border-line bg-canvas px-3 py-2 font-mono text-meta whitespace-pre text-fg">
             {h.command}
           </code>
         </div>
@@ -798,7 +798,7 @@ export function Hook() {
               <button
                 type="button"
                 onClick={() => setOpen(r)}
-                className="flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-small hover:bg-surface"
+                className="flex min-h-11 w-full items-center gap-3 px-3.5 py-2 text-left text-small hover:bg-surface-2"
               >
                 {r.ok ? (
                   <Check className="size-4 shrink-0 text-muted" strokeWidth={2.25} aria-label="Ran" />
