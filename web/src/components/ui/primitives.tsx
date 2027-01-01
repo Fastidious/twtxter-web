@@ -128,7 +128,7 @@ export function MenuContent({
         sideOffset={6}
         collisionPadding={12}
         onCloseAutoFocus={onCloseAutoFocus}
-        className="z-50 min-w-[220px] rounded-pop border border-line-strong bg-surface p-1.5 shadow-pop outline-none"
+        className="fade-in z-50 min-w-[220px] rounded-pop border border-line-strong bg-surface p-1.5 shadow-pop outline-none"
       >
         {children}
       </DM.Content>
@@ -243,7 +243,7 @@ export function Dialog({
       <D.Portal>
         <D.Overlay
           onClick={keep}
-          className="fixed inset-0 z-40 bg-[color-mix(in_oklab,var(--tx-canvas)_70%,transparent)] backdrop-blur-[2px]"
+          className="fade-in fixed inset-0 z-40 bg-[color-mix(in_oklab,var(--tx-canvas)_70%,transparent)] backdrop-blur-[2px]"
         />
         <D.Content
           onClick={keep}
@@ -254,7 +254,7 @@ export function Dialog({
             back.current = null;
           }}
           className={cn(
-            "fixed left-1/2 top-[12vh] z-50 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 rounded-sheet border border-line-strong bg-surface shadow-pop outline-none",
+            "rise-in fixed left-1/2 top-[12vh] z-50 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 rounded-sheet border border-line-strong bg-surface shadow-pop outline-none",
             className,
           )}
           style={style}
@@ -317,7 +317,7 @@ export function Hover({ trigger, children }: { trigger: ReactNode; children: Rea
         <HC.Content
           sideOffset={8}
           collisionPadding={12}
-          className="z-50 w-[320px] rounded-pop border border-line-strong bg-surface p-4 shadow-pop outline-none"
+          className="fade-in z-50 w-[320px] rounded-pop border border-line-strong bg-surface p-4 shadow-pop outline-none"
         >
           {children}
         </HC.Content>

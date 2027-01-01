@@ -57,7 +57,7 @@ function holdLabel(seconds: number) {
 /** Between the line being typed and its suggestions, and around both. */
 const GAP = 6;
 /** The room this many suggestions take, each 36px tall. */
-const rows = (n: number) => n * 36 + 10;
+const rows = (n: number) => n * 36 + 14;
 
 type Suggest = { kind: "nick"; start: number; query: string } | { kind: "emoji"; start: number; query: string };
 
@@ -516,7 +516,7 @@ function Composer({ target, onDone, view }: { target: ComposeTarget; onDone: () 
           role="listbox"
           aria-label={suggest.kind === "nick" ? "People to mention" : "Emoji"}
           style={spot}
-          className="absolute z-10 overflow-y-auto overscroll-contain rounded-card border border-line-strong bg-surface p-1 shadow-pop"
+          className="absolute z-10 overflow-y-auto overscroll-contain rounded-pop border border-line-strong bg-surface p-1.5 shadow-pop"
         >
           {options.map((o, i) => (
             <div
@@ -587,7 +587,7 @@ function QuoteChip({ to, quote, onDrop }: { to?: FeedRef; quote?: string; onDrop
     .map((l) => l.replace(/^>\s?/, ""))
     .filter(Boolean);
   return (
-    <figure className="mb-1 rounded-card border border-line bg-surface-2/50 py-2 pr-2 pl-3">
+    <figure className="mb-1 rounded-card border border-line bg-canvas py-2 pr-2 pl-3">
       <figcaption className="flex items-center gap-2 text-meta text-faint">
         <span className="flex-1">
           Starts your reply<span className="max-sm:hidden">, so it reads on its own</span>

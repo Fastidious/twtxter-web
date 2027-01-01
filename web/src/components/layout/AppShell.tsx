@@ -123,6 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           classNames: {
             toast: "!bg-surface !text-fg !border-line-strong !rounded-pop !shadow-pop !font-sans !text-small",
             description: "!text-muted",
+            actionButton: "!h-7 !rounded-full !px-3 !font-medium",
           },
         }}
       />

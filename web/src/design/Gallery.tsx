@@ -98,7 +98,7 @@ export function Gallery({ theme, view, onChange }: { theme: Theme; view: View; o
             key={mode}
             theme={theme}
             mode={mode}
-            className="w-full max-w-[640px] border-line bg-canvas text-fg [--gutter:16px] sm:rounded-sheet sm:border md:[--gutter:20px]"
+            className="w-full max-w-[680px] border-line bg-sheet text-fg [--gutter:16px] sm:rounded-sheet sm:border md:[--gutter:20px]"
           >
             <Sheet
               anchors={i === 0}
@@ -120,7 +120,7 @@ function Sheet({ anchors, caption, look }: { anchors: boolean; caption?: string;
         id="color"
         anchors={anchors}
         title="Color"
-        intro="Each theme sets these tokens. Ratios are against the canvas; text needs 4.5:1."
+        intro="Each theme sets these tokens. Ratios are against the surface twts sit on; text needs 4.5:1."
       >
         <Colors look={look} />
       </Section>
@@ -250,7 +250,7 @@ function Colors({ look }: { look: string }) {
     const all = [...surfaces, ...inks, ...pairs.flat()];
     setTokens(Object.fromEntries(all.map((k) => [k, css.getPropertyValue(`--tx-${k}`).trim()])));
   }, [look]);
-  const on = (fg: string, bg = "canvas") => {
+  const on = (fg: string, bg = "surface") => {
     const a = tokens[fg];
     const b = tokens[bg];
     return a?.startsWith("#") && b?.startsWith("#") ? `${ratio(hex(a), hex(b)).toFixed(1)}:1` : "";
