@@ -13,12 +13,15 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tip } from "..
 import { NavCount } from "./NavCount";
 import { nav, readerNav } from "./nav";
 
-/** twtxter's mark: the name, and the terminal's block cursor in amber. */
+/** twtxter's mark: the name, and the terminal's block cursor, blinking, in amber. */
 export function Wordmark({ compact }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-[3px] text-[22px] font-semibold tracking-[-0.02em] text-fg">
       {!compact && <span>twtxter</span>}
-      <span aria-hidden className={cn("rounded-[2px] bg-accent", compact ? "h-[22px] w-[11px]" : "h-[21px] w-[10px] translate-y-[1px]")} />
+      <span
+        aria-hidden
+        className={cn("cursor-blink rounded-[2px] bg-accent", compact ? "h-[22px] w-[11px]" : "h-[21px] w-[10px] translate-y-[1px]")}
+      />
     </span>
   );
 }
