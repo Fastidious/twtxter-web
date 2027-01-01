@@ -9,12 +9,11 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
 import { Route as DesignRouteImport } from './routes/[_]design'
+import { Route as TimelineRouteImport } from './routes/_timeline'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BookmarksRouteImport } from './routes/bookmarks'
 import { Route as ConnectRouteImport } from './routes/connect'
-import { Route as ConversationsRouteImport } from './routes/conversations'
 import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FollowingRouteImport } from './routes/following'
 import { Route as LoginRouteImport } from './routes/login'
@@ -25,20 +24,21 @@ import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as UnreadRouteImport } from './routes/unread'
+import { Route as TimelineIndexRouteImport } from './routes/_timeline.index'
+import { Route as TimelineConversationsRouteImport } from './routes/_timeline.conversations'
 import { Route as FFeedIdRouteImport } from './routes/f.$feedId'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as THashRouteImport } from './routes/t.$hash'
 import { Route as Char126Char123nickChar125IndexRouteImport } from './routes/~{$nick}.index'
 import { Route as Char126Char123nickChar125HashRouteImport } from './routes/~{$nick}.$hash'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DesignRoute = DesignRouteImport.update({
   id: '/_design',
   path: '/_design',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TimelineRoute = TimelineRouteImport.update({
+  id: '/_timeline',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -54,11 +54,6 @@ const BookmarksRoute = BookmarksRouteImport.update({
 const ConnectRoute = ConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ConversationsRoute = ConversationsRouteImport.update({
-  id: '/conversations',
-  path: '/conversations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DiscoverRoute = DiscoverRouteImport.update({
@@ -111,6 +106,16 @@ const UnreadRoute = UnreadRouteImport.update({
   path: '/unread',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TimelineIndexRoute = TimelineIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => TimelineRoute,
+} as any)
+const TimelineConversationsRoute = TimelineConversationsRouteImport.update({
+  id: '/conversations',
+  path: '/conversations',
+  getParentRoute: () => TimelineRoute,
+} as any)
 const FFeedIdRoute = FFeedIdRouteImport.update({
   id: '/f/$feedId',
   path: '/f/$feedId',
@@ -140,12 +145,11 @@ const Char126Char123nickChar125HashRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
   '/_design': typeof DesignRoute
+  '/': typeof TimelineIndexRoute
   '/admin': typeof AdminRoute
   '/bookmarks': typeof BookmarksRoute
   '/connect': typeof ConnectRoute
-  '/conversations': typeof ConversationsRoute
   '/discover': typeof DiscoverRoute
   '/following': typeof FollowingRoute
   '/login': typeof LoginRoute
@@ -156,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
   '/unread': typeof UnreadRoute
+  '/conversations': typeof TimelineConversationsRoute
   '/f/$feedId': typeof FFeedIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/t/$hash': typeof THashRoute
@@ -163,12 +168,10 @@ export interface FileRoutesByFullPath {
   '/~{$nick}/': typeof Char126Char123nickChar125IndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
   '/_design': typeof DesignRoute
   '/admin': typeof AdminRoute
   '/bookmarks': typeof BookmarksRoute
   '/connect': typeof ConnectRoute
-  '/conversations': typeof ConversationsRoute
   '/discover': typeof DiscoverRoute
   '/following': typeof FollowingRoute
   '/login': typeof LoginRoute
@@ -179,20 +182,21 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
   '/unread': typeof UnreadRoute
+  '/conversations': typeof TimelineConversationsRoute
   '/f/$feedId': typeof FFeedIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/t/$hash': typeof THashRoute
   '/~{$nick}/$hash': typeof Char126Char123nickChar125HashRoute
+  '/': typeof TimelineIndexRoute
   '/~{$nick}': typeof Char126Char123nickChar125IndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
   '/_design': typeof DesignRoute
+  '/_timeline': typeof TimelineRouteWithChildren
   '/admin': typeof AdminRoute
   '/bookmarks': typeof BookmarksRoute
   '/connect': typeof ConnectRoute
-  '/conversations': typeof ConversationsRoute
   '/discover': typeof DiscoverRoute
   '/following': typeof FollowingRoute
   '/login': typeof LoginRoute
@@ -203,21 +207,22 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
   '/unread': typeof UnreadRoute
+  '/_timeline/conversations': typeof TimelineConversationsRoute
   '/f/$feedId': typeof FFeedIdRoute
   '/join/$code': typeof JoinCodeRoute
   '/t/$hash': typeof THashRoute
   '/~{$nick}/$hash': typeof Char126Char123nickChar125HashRoute
+  '/_timeline/': typeof TimelineIndexRoute
   '/~{$nick}/': typeof Char126Char123nickChar125IndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
     | '/_design'
+    | '/'
     | '/admin'
     | '/bookmarks'
     | '/connect'
-    | '/conversations'
     | '/discover'
     | '/following'
     | '/login'
@@ -228,6 +233,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/setup'
     | '/unread'
+    | '/conversations'
     | '/f/$feedId'
     | '/join/$code'
     | '/t/$hash'
@@ -235,12 +241,10 @@ export interface FileRouteTypes {
     | '/~{$nick}/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
     | '/_design'
     | '/admin'
     | '/bookmarks'
     | '/connect'
-    | '/conversations'
     | '/discover'
     | '/following'
     | '/login'
@@ -251,19 +255,20 @@ export interface FileRouteTypes {
     | '/settings'
     | '/setup'
     | '/unread'
+    | '/conversations'
     | '/f/$feedId'
     | '/join/$code'
     | '/t/$hash'
     | '/~{$nick}/$hash'
+    | '/'
     | '/~{$nick}'
   id:
     | '__root__'
-    | '/'
     | '/_design'
+    | '/_timeline'
     | '/admin'
     | '/bookmarks'
     | '/connect'
-    | '/conversations'
     | '/discover'
     | '/following'
     | '/login'
@@ -274,20 +279,21 @@ export interface FileRouteTypes {
     | '/settings'
     | '/setup'
     | '/unread'
+    | '/_timeline/conversations'
     | '/f/$feedId'
     | '/join/$code'
     | '/t/$hash'
     | '/~{$nick}/$hash'
+    | '/_timeline/'
     | '/~{$nick}/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
   DesignRoute: typeof DesignRoute
+  TimelineRoute: typeof TimelineRouteWithChildren
   AdminRoute: typeof AdminRoute
   BookmarksRoute: typeof BookmarksRoute
   ConnectRoute: typeof ConnectRoute
-  ConversationsRoute: typeof ConversationsRoute
   DiscoverRoute: typeof DiscoverRoute
   FollowingRoute: typeof FollowingRoute
   LoginRoute: typeof LoginRoute
@@ -307,18 +313,18 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_design': {
       id: '/_design'
       path: '/_design'
       fullPath: '/_design'
       preLoaderRoute: typeof DesignRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_timeline': {
+      id: '/_timeline'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof TimelineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -340,13 +346,6 @@ declare module '@tanstack/react-router' {
       path: '/connect'
       fullPath: '/connect'
       preLoaderRoute: typeof ConnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/conversations': {
-      id: '/conversations'
-      path: '/conversations'
-      fullPath: '/conversations'
-      preLoaderRoute: typeof ConversationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/discover': {
@@ -419,6 +418,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UnreadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_timeline/': {
+      id: '/_timeline/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof TimelineIndexRouteImport
+      parentRoute: typeof TimelineRoute
+    }
+    '/_timeline/conversations': {
+      id: '/_timeline/conversations'
+      path: '/conversations'
+      fullPath: '/conversations'
+      preLoaderRoute: typeof TimelineConversationsRouteImport
+      parentRoute: typeof TimelineRoute
+    }
     '/f/$feedId': {
       id: '/f/$feedId'
       path: '/f/$feedId'
@@ -457,13 +470,26 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface TimelineRouteChildren {
+  TimelineConversationsRoute: typeof TimelineConversationsRoute
+  TimelineIndexRoute: typeof TimelineIndexRoute
+}
+
+const TimelineRouteChildren: TimelineRouteChildren = {
+  TimelineConversationsRoute: TimelineConversationsRoute,
+  TimelineIndexRoute: TimelineIndexRoute,
+}
+
+const TimelineRouteWithChildren = TimelineRoute._addFileChildren(
+  TimelineRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
   DesignRoute: DesignRoute,
+  TimelineRoute: TimelineRouteWithChildren,
   AdminRoute: AdminRoute,
   BookmarksRoute: BookmarksRoute,
   ConnectRoute: ConnectRoute,
-  ConversationsRoute: ConversationsRoute,
   DiscoverRoute: DiscoverRoute,
   FollowingRoute: FollowingRoute,
   LoginRoute: LoginRoute,

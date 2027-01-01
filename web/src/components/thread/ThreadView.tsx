@@ -274,7 +274,7 @@ function ThreadBody({ thread, hash }: { thread: Thread; hash: string }) {
           role="radiogroup"
           aria-label="Thread layout"
         >
-          <Slider at={flat ? "flat" : "tree"} className="shadow-none" />
+          <Slider at={flat ? "flat" : "tree"} plain />
           <ViewToggle on={!flat} label="Tree" keys="t" onClick={() => flat && toggleFlat()}>
             <ListTree className="size-4" strokeWidth={1.75} />
           </ViewToggle>

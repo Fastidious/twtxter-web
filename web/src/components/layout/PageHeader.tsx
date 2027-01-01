@@ -1,6 +1,6 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useMatch, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, CheckCheck } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useMarkAllRead } from "@/api/actions";
 import type { ReadRequest } from "@/api/types.gen";
 import { cn } from "@/lib/cn";
@@ -41,13 +41,10 @@ export function MarkReadButton(what: ReadRequest) {
   );
 }
 
-/**
- * Latest and Conversations share one header, so it stays put between them.
- * Each says which it is: the address changes before the page does, and A
- * marks what's on screen.
- */
-export function TimelineHeader({ grouped }: { grouped?: boolean }) {
+/** Over Latest and Conversations both. A marks what's on screen: the address changes before the page does. */
+export function TimelineHeader() {
   const reader = useReader();
+  const grouped = !!useMatch({ from: "/_timeline/conversations", shouldThrow: false });
   return (
     <PageHeader title="Timeline">
       <TimelineTabs />
@@ -58,15 +55,31 @@ export function TimelineHeader({ grouped }: { grouped?: boolean }) {
 
 function TimelineTabs() {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
+  // The one clicked, until the address says so too.
+  const [picked, setPicked] = useState<string>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: any new address settles it
+  useEffect(() => setPicked(undefined), [path]);
+  const on = picked ?? path;
   const tab = (to: "/" | "/conversations", label: string) => (
     <Link
       to={to}
       search={(prev: Record<string, unknown>) => prev}
-      aria-current={path === to ? "page" : undefined}
-      data-on={path === to || undefined}
+      aria-current={on === to ? "page" : undefined}
+      data-on={on === to || undefined}
+      onClick={(e) => {
+        // In a new tab or window: the browser's to do.
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        if (on === to) return;
+        // The pill first, and the page once it's on its way: drawing all
+        // those twts would hold up its start.
+        setPicked(to);
+        afterPaint(() => navigate({ to, search: (prev: Record<string, unknown>) => prev }));
+      }}
       className={cn(
         "relative h-8 rounded-full px-3 text-small leading-8 font-medium transition-colors",
-        path === to ? "text-fg" : "text-muted hover:text-fg",
+        on === to ? "text-fg" : "text-muted hover:text-fg",
       )}
     >
       {label}
@@ -74,11 +87,16 @@ function TimelineTabs() {
   );
   return (
     <nav aria-label="Timeline" className="relative flex rounded-full border border-line bg-canvas p-0.5">
-      <Slider at={path} keep="timeline" />
+      <Slider at={on} />
       {tab("/", "Latest")}
       {tab("/conversations", "Conversations")}
     </nav>
   );
+}
+
+/** Runs it once what just changed is on screen. */
+function afterPaint(run: () => void) {
+  requestAnimationFrame(() => setTimeout(run));
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {

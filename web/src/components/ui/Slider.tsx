@@ -1,13 +1,10 @@
 import { useLayoutEffect, useRef } from "react";
-import { cn } from "@/lib/cn";
 
 type Spot = { x: number; w: number };
 
 const SLIDE = 350; // ms
-/** The most a slide moves on by in one frame, in ms. */
-const FRAME = 34;
-/** How long a slide may wait for the page to draw without a hitch, in ms. */
-const WAIT = 400;
+/** The width of the pill's round ends. */
+const END = 17;
 
 /** Where a track's pill was when its page went, for the page that takes its place. */
 const left = new Map<string, Spot & { at: number }>();
@@ -18,51 +15,30 @@ const left = new Map<string, Spot & { at: number }>();
  * labels change. It goes in the row's track, which is positioned, beside
  * the choices; the chosen one has data-on.
  *
- * Some choices open another page with the same row on it, such as Latest
- * and Conversations. Named by keep, the pill goes on from where it was on
- * the page before.
+ * Some choices put another page in place, with the same row on it. Named by
+ * keep, the pill goes on from where it was on the page before.
  *
- * Not a CSS transition: picking often renders a whole page of twts in the
- * same moment, and a transition skips what it couldn't draw meanwhile, so
- * the pill would jump. Here it sets off once frames come on time again,
- * and a late one only holds it up.
+ * Picking often draws a whole page of twts in the same moment, which would
+ * hold up a pill that changes width. So it's made of three parts, the two
+ * ends and what's between, which only ever move and stretch: the browser
+ * does that by itself (on the compositor), however busy the page is.
  */
-export function Slider({ at, keep, className }: { at: string; keep?: string; className?: string }) {
+export function Slider({ at, keep, plain }: { at: string; keep?: string; plain?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const spot = useRef<Spot>(null);
-  const frame = useRef(0);
 
   const place = useRef((slide: boolean) => {
     const pill = ref.current;
     const track = pill?.parentElement;
     const on = track?.querySelector<HTMLElement>("[data-on]");
     if (!pill || !track || !on?.offsetWidth) return; // hidden: placed once it shows
-    const to = drawn(on, track);
+    const box = on.getBoundingClientRect();
+    const to = { x: box.left - pill.getBoundingClientRect().left, w: box.width };
     const was = spot.current;
     if (was && Math.abs(was.x - to.x) < 0.1 && Math.abs(was.w - to.w) < 0.1) return;
+    const from = was && slide && !matchMedia("(prefers-reduced-motion: reduce)").matches ? drawn(pill) : undefined;
     spot.current = to;
-    cancelAnimationFrame(frame.current);
-    if (!slide || !was || matchMedia("(prefers-reduced-motion: reduce)").matches) return put(pill, to);
-    const from = drawn(pill, track);
-    let done = 0;
-    let first: number | undefined;
-    let last = 0;
-    let onTime = 0;
-    const step = (now: number) => {
-      first ??= now;
-      const took = now - (last || now);
-      last = now;
-      onTime = took > 0 && took < FRAME ? onTime + 1 : 0;
-      if (!done && onTime < 2 && now - first < WAIT) {
-        frame.current = requestAnimationFrame(step);
-        return;
-      }
-      done = Math.min(1, done + Math.min(took, FRAME) / SLIDE);
-      const eased = (1 - Math.cos(Math.PI * done)) / 2;
-      put(pill, { x: from.x + (to.x - from.x) * eased, w: from.w + (to.w - from.w) * eased });
-      if (done < 1) frame.current = requestAnimationFrame(step);
-    };
-    frame.current = requestAnimationFrame(step);
+    put(pill, to, from);
   });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: it moves when the choice does
@@ -88,31 +64,46 @@ export function Slider({ at, keep, className }: { at: string; keep?: string; cla
     for (const el of track.children) if (el !== pill) sizes.observe(el);
     return () => {
       sizes.disconnect();
-      cancelAnimationFrame(frame.current);
-      if (keep && spot.current) left.set(keep, { ...drawn(pill, track), at: performance.now() });
+      if (keep && spot.current) left.set(keep, { ...drawn(pill), at: performance.now() });
       spot.current = null; // React may run this again on the same pill
     };
   }, [keep]);
 
+  const part = `absolute inset-y-0 left-0 bg-surface-2 ${plain ? "border-surface-2" : "border-line-strong"}`;
   return (
-    <span
-      ref={ref}
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute top-0.5 bottom-0.5 left-0 w-0 rounded-full bg-surface-2 shadow-[0_0_0_1px_var(--tx-border-strong)]",
-        className,
-      )}
-    />
+    <span ref={ref} aria-hidden className="pointer-events-none absolute inset-x-0 inset-y-px">
+      <span className={`${part} border-y`} />
+      <span className={`${part} rounded-l-full border border-r-0`} style={{ width: END }} />
+      <span className={`${part} rounded-r-full border border-l-0`} style={{ width: END }} />
+    </span>
   );
 }
 
-/** Where an element of the track is now: for the pill, maybe halfway. */
-function drawn(el: HTMLElement, track: HTMLElement): Spot {
-  const box = el.getBoundingClientRect();
-  return { x: box.left - track.getBoundingClientRect().left - track.clientLeft, w: box.width };
+/** Where the pill is now, maybe halfway: its ends, less their line around it. */
+function drawn(pill: HTMLElement): Spot {
+  const [, start, end] = pill.children;
+  const x = (start?.getBoundingClientRect().left ?? 0) + 1;
+  return { x: x - pill.getBoundingClientRect().left, w: (end?.getBoundingClientRect().right ?? 0) - 1 - x };
 }
 
-function put(pill: HTMLElement, { x, w }: Spot) {
-  pill.style.transform = `translateX(${x}px)`;
-  pill.style.width = `${w}px`;
+/** Puts the pill there, sliding if it comes from somewhere. */
+function put(pill: HTMLElement, to: Spot, from?: Spot) {
+  const [middle, start, end] = pill.children as unknown as HTMLElement[];
+  if (!middle || !start || !end) return;
+  // The middle reaches a pixel under each end, so no gap shows between.
+  const between = (s: Spot) => Math.max(1, s.w + 2 - 2 * (END - 1));
+  const full = Math.max(between(to), from ? between(from) : 0);
+  middle.style.width = `${full}px`;
+  middle.style.transformOrigin = "left";
+  const moves: [HTMLElement, (s: Spot) => string][] = [
+    [middle, (s) => `translateX(${s.x - 1 + END - 1}px) scaleX(${between(s) / full})`],
+    [start, (s) => `translateX(${s.x - 1}px)`],
+    [end, (s) => `translateX(${s.x + s.w + 1 - END}px)`],
+  ];
+  for (const [el, where] of moves) {
+    for (const a of el.getAnimations()) a.cancel();
+    el.style.transform = where(to);
+    if (from)
+      el.animate([{ transform: where(from) }, { transform: where(to) }], { duration: SLIDE, easing: "cubic-bezier(0.37, 0, 0.63, 1)" });
+  }
 }

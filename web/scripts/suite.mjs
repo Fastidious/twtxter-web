@@ -68,28 +68,27 @@ check("timeline lists twts, newest first, each once", tl.n >= 20 && tl.unique ==
 await b.go("/conversations", dark);
 check("grouped timeline lists conversations", (await articles()) >= 10, `${await articles()} items`);
 
-// Between the two, the pill slides to the one picked, each time, however
-// busy the page is: it never leaps.
+// Between the two, the header stays and the pill slides to the one picked,
+// each time. It may only move by transform: that runs on the compositor, so
+// drawing the page under it can't make it stutter.
 await b.go("/", dark);
 const slides = [];
 for (const to of ["Conversations", "Latest", "Conversations", "Latest"]) {
   slides.push(
     await evaluate(`(async () => {
-      const row = () => document.querySelector('nav[aria-label="Timeline"]');
-      const at = () => row().querySelector(":scope > span").getBoundingClientRect().left - row().getBoundingClientRect().left;
-      const from = at();
-      [...row().querySelectorAll("a")].find((a) => a.innerText === "${to}").click();
-      let [last, leap] = [from, 0];
-      for (const end = performance.now() + 1500; performance.now() < end; ) {
-        await new Promise(requestAnimationFrame);
-        leap = Math.max(leap, Math.abs(at() - last));
-        last = at();
-      }
-      return { went: Math.round(Math.abs(last - from)), leap: Math.round(leap) };
+      const pill = document.querySelector('nav[aria-label="Timeline"] > span');
+      const link = [...document.querySelectorAll('nav[aria-label="Timeline"] a')].find((a) => a.innerText === "${to}");
+      link.click();
+      await new Promise(requestAnimationFrame);
+      const moves = pill.getAnimations({ subtree: true });
+      const by = new Set(moves.flatMap((a) => a.effect.getKeyframes().flatMap(Object.keys)).filter((k) => !["offset", "computedOffset", "easing", "composite"].includes(k)));
+      await new Promise((r) => setTimeout(r, 1000));
+      const off = pill.children[1].getBoundingClientRect().left + 1 - link.getBoundingClientRect().left;
+      return { ok: pill.isConnected && moves.length === 3 && [...by].join() === "transform" && Math.abs(off) < 1 && location.pathname === link.pathname, by: [...by].join(), off };
     })()`),
   );
 }
-check("the pill slides to the choice picked, every time", slides.every((s) => s.went > 40 && s.leap <= 20), slides.map((s) => `${s.went}px, ${s.leap} at most`).join("; "));
+check("the pill slides to the choice picked, every time", slides.every((s) => s.ok), slides.map((s) => `${s.by}, ${s.off.toFixed(1)}px off`).join("; "));
 
 // A deep thread opens in the center column, and Back returns.
 await b.go(`/search?q=${encodeURIComponent("Deep threads are fun")}`, dark);
