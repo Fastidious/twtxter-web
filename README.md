@@ -61,6 +61,11 @@ people in.
 - **Public pages:** profiles and twt permalinks anyone can open, with
   OpenGraph tags, so links unfurl in chat apps. A profile's links carry
   `rel="me"`, so a Mastodon profile among them can verify the page.
+- **Verified links:** a profile's link gets a seal when the page it leads
+  to links back with `rel="me"`, as Mastodon and GitHub profiles do:
+  `<link rel="me" href="https://pod.example/~ada">` in the page's head, or
+  an `<a rel="me">` anywhere on it. The address may be the profile's or
+  the feed's (`https://example.com/twtxt.txt`); the page must be https.
 - **An installable app (PWA)** that opens offline, with push notifications
   for mentions and replies, and their unread count on its icon where the
   system shows one (iPhone, iPad, computers).
@@ -176,7 +181,7 @@ contact = "https://pod.example.com"  # in the User-Agent; public_url by default
 
 [fetch]
 allow_private = []            # private prefixes the pod may fetch from
-no_previews = false           # true: never fetch the pages twts link to
+no_previews = false           # true: never fetch the pages twts and profiles link to
 
 [publish]
 hook = ""                     # see below

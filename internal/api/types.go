@@ -196,6 +196,9 @@ type Thread struct {
 type Link struct {
 	Title string `json:"title"`
 	URL   string `json:"url"`
+	// Verified is true when the page links back to the profile with
+	// rel="me". The pod finds out; what a PUT says of it is ignored.
+	Verified bool `json:"verified,omitempty"`
 }
 
 // Feed is a feed's profile.

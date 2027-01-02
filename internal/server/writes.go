@@ -220,10 +220,11 @@ func (s *Server) profile(ctx context.Context, u store.User) (api.Profile, error)
 	if err != nil {
 		return api.Profile{}, err
 	}
-	out := api.Profile{Description: f.Description, Links: []api.Link{}, FollowsPublic: u.FollowsPublic, StampClient: &u.StampClient, URL: f.HashURL}
-	for _, l := range f.Links {
-		out.Links = append(out.Links, api.Link{Title: l.Title, URL: l.URL})
+	links, err := s.checkedLinks(ctx, f, true)
+	if err != nil {
+		return api.Profile{}, err
 	}
+	out := api.Profile{Description: f.Description, Links: append([]api.Link{}, links...), FollowsPublic: u.FollowsPublic, StampClient: &u.StampClient, URL: f.HashURL}
 	if out.URL == "" {
 		out.URL = f.URL
 	}

@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AtSign, Copy, Ellipsis, FileText, Link2, Pencil, TriangleAlert, Volume2, VolumeX } from "lucide-react";
+import { AtSign, Copy, Ellipsis, FileText, Pencil, TriangleAlert, Volume2, VolumeX } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useFollow, useMute } from "@/api/actions";
 import { feedQuery, sessionQuery } from "@/api/queries";
 import type { Feed } from "@/api/types.gen";
 import { CertReview } from "@/components/admin/CertReview";
 import { CheckNow } from "@/components/admin/CheckNow";
+import { ProfileLinks } from "@/components/feed/ProfileLinks";
 import { Empty, MarkReadButton, PageHeader } from "@/components/layout/PageHeader";
 import { Avatar } from "@/components/twt/Avatar";
 import { useInk } from "@/components/twt/ink";
@@ -165,23 +166,7 @@ function Header({ feed: f }: { feed: Feed }) {
         </div>
       </div>
       {f.description && <p className="mt-4 text-read leading-relaxed text-fg">{f.description}</p>}
-      {(f.links?.length ?? 0) > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
-          {f.links?.map((l) => (
-            <li key={l.url}>
-              <a
-                href={l.url}
-                target="_blank"
-                rel={`${f.local ? "me " : ""}noopener noreferrer nofollow ugc`}
-                className="flex items-center gap-1.5 text-small text-link hover:underline underline-offset-4"
-              >
-                <Link2 className="size-3.5" strokeWidth={2} />
-                {l.title || l.url.replace(/^https?:\/\//, "")}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ProfileLinks links={f.links} me={f.local} />
       <dl className="mt-4 flex gap-6 text-small">
         <Stat n={f.twts} label="twts" />
         <Stat n={f.following} label="following" />

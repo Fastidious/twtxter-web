@@ -857,6 +857,11 @@ export interface Thread {
 export interface Link {
   title: string;
   url: string;
+  /**
+   * Verified is true when the page links back to the profile with
+   * rel="me". The pod finds out; what a PUT says of it is ignored.
+   */
+  verified?: boolean;
 }
 /**
  * Feed is a feed's profile.

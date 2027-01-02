@@ -34,6 +34,8 @@ type Presenter struct {
 	// Stale tells whether a link's preview, fetched at fetchedAt (Unix
 	// milliseconds), should be fetched again. Nil: never.
 	Stale func(url string, fetchedAt int64) bool
+	// Links are a feed's links, with which of them are verified.
+	Links func(ctx context.Context, f store.Feed) ([]api.Link, error)
 	// Media is where the pod's uploads are, <public_url>/media/: images
 	// there get their size.
 	Media string
@@ -489,8 +491,10 @@ func (p *Presenter) Feed(ctx context.Context, v Viewer, f store.Feed) (api.Feed,
 	if f.Redirect != "" && out.Error == "" {
 		out.Error = "Moved permanently to " + f.Redirect
 	}
-	for _, l := range f.Links {
-		out.Links = append(out.Links, api.Link{Title: l.Title, URL: l.URL})
+	if p.Links != nil {
+		if out.Links, err = p.Links(ctx, f); err != nil {
+			return api.Feed{}, err
+		}
 	}
 	return out, nil
 }

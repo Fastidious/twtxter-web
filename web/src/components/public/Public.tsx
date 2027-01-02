@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, Link2 } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { publicTwtQuery, publicTwtsQuery, publicUserQuery } from "@/api/public";
 import { sessionQuery } from "@/api/queries";
@@ -8,6 +8,7 @@ import type { Feed, Twt } from "@/api/types.gen";
 import { address } from "@/lib/address";
 import { fullTime } from "@/lib/time";
 import { writtenBody } from "@/lib/written";
+import { ProfileLinks } from "../feed/ProfileLinks";
 import { useWordmark, Wordmark } from "../layout/NavRail";
 import { Avatar } from "../twt/Avatar";
 import { Embeds } from "../twt/Embeds";
@@ -174,23 +175,7 @@ function ProfileHeader({ feed: f }: { feed: Feed }) {
         </div>
       </div>
       {f.description && <p className="mt-4 text-read leading-relaxed text-fg">{f.description}</p>}
-      {(f.links?.length ?? 0) > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
-          {f.links?.map((l) => (
-            <li key={l.url}>
-              <a
-                href={l.url}
-                target="_blank"
-                rel="me noopener noreferrer nofollow ugc"
-                className="flex items-center gap-1.5 text-small text-link underline-offset-4 hover:underline"
-              >
-                <Link2 className="size-3.5" strokeWidth={2} />
-                {l.title || l.url.replace(/^https?:\/\//, "")}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ProfileLinks links={f.links} me />
       <dl className="mt-4 flex gap-6 text-small">
         {(
           [

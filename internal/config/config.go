@@ -49,7 +49,7 @@ type Fetch struct {
 	// that follow feeds on their own network.
 	AllowPrivate []string `toml:"allow_private"`
 	// NoPreviews turns off link previews: the pod then never fetches the
-	// pages twts link to.
+	// pages twts link to, nor those profiles do to verify them.
 	NoPreviews bool `toml:"no_previews"`
 
 	Private []netip.Prefix `toml:"-"`

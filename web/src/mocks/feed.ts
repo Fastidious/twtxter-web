@@ -76,7 +76,10 @@ export const feedHandlers = [
     const bad = p.links.find((l) => l.url && !/^(https?|gemini|gopher):\/\//.test(l.url));
     if (bad) return problem(422, "bad_link", "A link needs a full address", { links: `${bad.url} isn't a full address.` });
     db.me.description = p.description.trim() || undefined;
-    db.me.links = p.links.filter((l) => l.url.trim());
+    // Every https page links back here.
+    db.me.links = p.links
+      .filter((l) => l.url.trim())
+      .map(({ title, url }) => ({ title, url, verified: url.startsWith("https://") || undefined }));
     followsPublic = p.followsPublic;
     stampClient = p.stampClient ?? stampClient;
     return HttpResponse.json({ ...profile(), followsPublic });

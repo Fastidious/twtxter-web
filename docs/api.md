@@ -186,7 +186,7 @@ What the people on the pod publish needs no token:
 | `PUT`, `DELETE /api/twts/{hash}/bookmark` | Bookmarks a twt, or not |
 | `PUT`, `DELETE /api/mutes/{id}` | Mutes or unmutes a feed |
 | `PUT`, `DELETE /api/threads/{hash}/mute` | Mutes or unmutes a conversation |
-| `GET`, `PUT /api/me/profile` | Your feed's description, links and choices. A `PUT` replaces them all: send back what you got, changed |
+| `GET`, `PUT /api/me/profile` | Your feed's description, links and choices. A `PUT` replaces them all: send back what you got, changed. A link's `verified` is the pod's to say, and ignored in a `PUT` |
 
 `{id}` is a feed's number on this pod, the `id` of any `feed` you get.
 

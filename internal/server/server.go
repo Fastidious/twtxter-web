@@ -25,6 +25,7 @@ import (
 	"git.mills.io/fastidious/twtxter-web/internal/netguard"
 	"git.mills.io/fastidious/twtxter-web/internal/pod"
 	"git.mills.io/fastidious/twtxter-web/internal/preview"
+	"git.mills.io/fastidious/twtxter-web/internal/relme"
 	"git.mills.io/fastidious/twtxter-web/internal/store"
 	"git.mills.io/fastidious/twtxter-web/internal/video"
 	"git.mills.io/fastidious/twtxter-web/internal/view"
@@ -69,6 +70,7 @@ type Server struct {
 	peeking    sync.Map       // normalized feed URL: a peek is running
 	background sync.WaitGroup // peeks running
 	previews   *previews
+	relmes     *relmes // nil when the pod checks no links
 	followers  followers
 
 	started   time.Time
@@ -100,6 +102,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	s.view.Host = cfg.Public.Host
 	s.view.WantPreview = s.wantPreview
 	s.view.Stale = s.previewStale
+	s.view.Links = s.links
 
 	// Every outgoing connection, to feeds and images alike, stays on the
 	// public internet but for what the config allows.
@@ -121,6 +124,10 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, version string, 
 	s.images.Fetcher = fetcher
 	if !cfg.Fetch.NoPreviews {
 		s.previews = &previews{queue: make(chan string, 256), oEmbed: video.YouTubeOEmbed, f: &preview.Fetcher{
+			Client:    &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second},
+			UserAgent: pod.ClientName + "/" + version,
+		}}
+		s.relmes = &relmes{queue: make(chan string, 256), f: &relme.Fetcher{
 			Client:    &http.Client{Transport: guard.Transport(), Timeout: 20 * time.Second},
 			UserAgent: pod.ClientName + "/" + version,
 		}}
@@ -171,9 +178,11 @@ func (s *Server) Prepare(ctx context.Context) error {
 	return nil
 }
 
-// Run fetches feeds, and the previews of links in twts, until ctx ends.
+// Run fetches feeds, the previews of links in twts and the pages profiles
+// link to, until ctx ends.
 func (s *Server) Run(ctx context.Context) {
 	go s.runPreviews(ctx)
+	go s.runRelmes(ctx)
 	go s.runFollowers(ctx)
 	go s.sweepUploads(ctx)
 	go s.pruneImages(ctx)

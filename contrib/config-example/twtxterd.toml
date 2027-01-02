@@ -47,7 +47,8 @@ trusted_proxies = ["127.0.0.1", "::1"]
 # your own network.
 # allow_private = ["192.168.1.0/24"]
 
-# true: never fetch the pages twts link to, so no link previews.
+# true: never fetch the pages twts and profiles link to, so no link
+# previews and no verified links.
 # no_previews = false
 
 [publish]

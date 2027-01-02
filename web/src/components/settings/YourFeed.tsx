@@ -23,6 +23,7 @@ import type { Domain, ImportProgress, Link, Profile } from "@/api/types.gen";
 import { IMAGE_TYPES, rejectReason } from "@/lib/attach";
 import { cn } from "@/lib/cn";
 import { FormError, TextField } from "../auth/AuthPage";
+import { VerifiedSeal } from "../feed/ProfileLinks";
 import { Avatar } from "../twt/Avatar";
 import { Button, Dialog, IconButton, Spinner, Switch } from "../ui/primitives";
 import { Field, ruled } from "./Field";
@@ -149,11 +150,14 @@ function CopyText({ text, label }: { text: string; label: string }) {
 function ProfileForm({ profile }: { profile: Profile }) {
   const qc = useQueryClient();
   const [description, setDescription] = useState(profile.description);
-  const [links, setLinks] = useState<Link[]>(profile.links);
-  useEffect(() => {
-    setDescription(profile.description);
-    setLinks(profile.links);
-  }, [profile]);
+  const nick = useQuery(sessionQuery()).data?.user?.nick;
+  // What was saved, as text: a check that gives a link its seal changes
+  // the profile, and mustn't undo what's being typed.
+  const saved = JSON.stringify(profile.links.map(({ title, url }) => ({ title, url })));
+  const [links, setLinks] = useState<Link[]>(() => JSON.parse(saved));
+  useEffect(() => setDescription(profile.description), [profile.description]);
+  useEffect(() => setLinks(JSON.parse(saved)), [saved]);
+  const verified = new Set(profile.links.filter((l) => l.verified).map((l) => l.url));
   const save = useMutation({
     mutationFn: () => putProfile({ ...profile, description, links: links.filter((l) => l.url.trim()) }),
     onSuccess: (p) => {
@@ -161,7 +165,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
       toast("Profile saved");
     },
   });
-  const dirty = description !== profile.description || JSON.stringify(links) !== JSON.stringify(profile.links);
+  const dirty = description !== profile.description || JSON.stringify(links) !== saved;
   const { message, fields } = formErrors(save.error);
   const setLink = (i: number, l: Partial<Link>) => setLinks((ls) => ls.map((x, j) => (j === i ? { ...x, ...l } : x)));
   return (
@@ -187,7 +191,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
           className="w-full resize-none rounded-card border border-line-strong bg-canvas px-3.5 py-2.5 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70"
         />
       </div>
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className="mb-1.5 font-medium text-fg">Links</legend>
         <div className="flex flex-col gap-2">
           {links.map((l, i) => (
@@ -200,17 +204,23 @@ function ProfileForm({ profile }: { profile: Profile }) {
                 onChange={(e) => setLink(i, { title: e.target.value })}
                 className="h-10 w-[34%] min-w-0 rounded-card border border-line-strong bg-canvas px-3 text-read text-fg outline-none placeholder:text-faint focus:border-accent/70"
               />
-              <input
-                aria-label={`Link ${i + 1} address`}
-                value={l.url}
-                placeholder="https://"
-                inputMode="url"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                onChange={(e) => setLink(i, { url: e.target.value })}
-                className="h-10 min-w-0 flex-1 rounded-card border border-line-strong bg-canvas px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 pointer-coarse:text-read"
-              />
+              <div className="relative min-w-0 flex-1">
+                <input
+                  aria-label={`Link ${i + 1} address`}
+                  value={l.url}
+                  placeholder="https://"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  onChange={(e) => setLink(i, { url: e.target.value })}
+                  className={cn(
+                    "h-10 w-full min-w-0 rounded-card border border-line-strong bg-canvas px-3 font-mono text-small text-fg outline-none placeholder:text-faint focus:border-accent/70 pointer-coarse:text-read",
+                    verified.has(l.url) && "pr-9",
+                  )}
+                />
+                {verified.has(l.url) && <VerifiedSeal className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2" />}
+              </div>
               <IconButton label={`Remove link ${i + 1}`} onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}>
                 <X className="size-4" />
               </IconButton>
@@ -223,6 +233,14 @@ function ProfileForm({ profile }: { profile: Profile }) {
             <Plus className="size-4" />
             Add link
           </Button>
+        )}
+        {nick && (
+          <div className="mt-2 flex flex-col gap-1.5">
+            <p className="text-small text-muted">
+              To verify a link, put this in its page's head. On sites like Mastodon, add your profile's address to your account.
+            </p>
+            <CopyText text={`<link rel="me" href="${location.origin}/~${nick}">`} label="Tag" />
+          </div>
         )}
       </fieldset>
       <FormError>{message}</FormError>

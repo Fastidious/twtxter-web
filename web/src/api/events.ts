@@ -283,7 +283,8 @@ export function useLiveEvents(onMention?: (t: Twt) => void, enabled = true) {
       on<Counts>("counts", (c) => qc.setQueryData(["counts"], c));
       on<FollowItem>("feed.status", (f) => {
         // A feed fetched or peeked at: what shows it is out of date.
-        for (const k of [["feed", f.feed.id], ["card", f.feed.id], ["discover"], ["following"]]) qc.invalidateQueries({ queryKey: k });
+        for (const k of [["feed", f.feed.id], ["card", f.feed.id], ["discover"], ["following"], ["profile"]])
+          qc.invalidateQueries({ queryKey: k });
       });
       on<object>("followers", () => {
         qc.invalidateQueries({ queryKey: ["followers"] });

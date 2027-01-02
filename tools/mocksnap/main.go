@@ -589,7 +589,7 @@ func (w *world) snapshot() snapshot {
 	for _, f := range w.feeds {
 		var links []api.Link
 		for _, l := range f.meta.Links() {
-			links = append(links, api.Link{Title: l.Text, URL: l.URL})
+			links = append(links, api.Link{Title: l.Text, URL: l.URL, Verified: l.Text == "Garden"})
 		}
 		n := 0
 		for _, t := range w.twts {
