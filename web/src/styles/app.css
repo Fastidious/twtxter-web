@@ -181,6 +181,19 @@
   }
 }
 
+/* The same, 32x32, for a name or a time in a line of text, where 44 would
+   cover the links around it. */
+@utility tap-sm {
+  position: relative;
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: min(0px, calc((100% - 32px) / 2)) min(0px, calc((100% - 32px) / 2));
+    }
+  }
+}
+
 /* Faint diagonal lines: an empty slot, where an image couldn't be shown. */
 @utility hatched {
   background-image: repeating-linear-gradient(135deg, color-mix(in oklab, var(--tx-text) 4%, transparent) 0 1px, transparent 1px 9px);

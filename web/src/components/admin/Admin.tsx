@@ -430,7 +430,10 @@ export function People({ me }: { me: number }) {
                   <Link
                     to="/f/$feedId"
                     params={{ feedId: String(u.feed.id) }}
-                    className={cn("truncate font-semibold hover:underline", u.disabled ? "text-muted" : "text-fg")}
+                    className={cn(
+                      "-mx-[3px] -my-[5px] truncate px-[3px] py-[5px] font-semibold hover:underline",
+                      u.disabled ? "text-muted" : "text-fg",
+                    )}
                   >
                     {u.nick}
                   </Link>
@@ -653,7 +656,11 @@ export function FailingFeeds() {
         <li key={f.id} className="flex items-start gap-3 px-3.5 py-2.5 text-small">
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-baseline gap-2">
-              <Link to="/f/$feedId" params={{ feedId: String(f.id) }} className="truncate font-semibold text-fg hover:underline">
+              <Link
+                to="/f/$feedId"
+                params={{ feedId: String(f.id) }}
+                className="-mx-1.5 -my-1.5 truncate px-1.5 py-1.5 font-semibold text-fg hover:underline"
+              >
                 {f.nick || new URL(f.url).host}
               </Link>
               <span className="shrink-0 font-mono text-meta text-warn">
@@ -877,7 +884,13 @@ export function Hook() {
             <p className="text-small text-muted">
               {open.action}, {fullTime(open.startedAt)}, {open.durationMs.toLocaleString()} ms
             </p>
-            <pre className="max-h-[50vh] overflow-auto rounded-card border border-line bg-canvas px-3 py-2 font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
+            <pre
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, and the keyboard has to reach it for that
+              tabIndex={0}
+              role="group"
+              aria-label="Output"
+              className="max-h-[50vh] overflow-auto rounded-card border border-line bg-canvas px-3 py-2 font-mono text-[12.5px] leading-[1.6] whitespace-pre-wrap text-fg [overflow-wrap:anywhere]"
+            >
               {open.output || "No output."}
             </pre>
             <div className="flex justify-end">

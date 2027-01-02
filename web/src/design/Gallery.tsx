@@ -83,7 +83,11 @@ export function Gallery({ theme, view, onChange }: { theme: Theme; view: View; o
         </div>
         <nav aria-label="Sections" className="mx-auto flex max-w-[1344px] gap-1 overflow-x-auto px-4 pb-2">
           {sections.map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="shrink-0 rounded-item px-2 py-1 text-small text-muted hover:bg-surface-2 hover:text-fg">
+            <a
+              key={id}
+              href={`#${id}`}
+              className="shrink-0 rounded-item px-2 py-1.5 text-small text-muted hover:bg-surface-2 hover:text-fg"
+            >
               {label}
             </a>
           ))}

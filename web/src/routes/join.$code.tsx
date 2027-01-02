@@ -11,7 +11,7 @@ export const Route = createFileRoute("/join/$code")({ component: JoinPage });
 const signIn = (
   <>
     Already have an account here?{" "}
-    <Link to="/login" className="font-medium text-accent underline-offset-4 hover:underline">
+    <Link to="/login" className="tap-sm font-medium text-accent underline-offset-4 hover:underline">
       Sign in
     </Link>
   </>

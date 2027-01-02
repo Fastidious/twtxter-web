@@ -63,8 +63,25 @@ function CodeBlock({ text, copyable }: { text: string; copyable: boolean }) {
     const t = setTimeout(() => setCopied(false), 1500);
     return () => clearTimeout(t);
   }, [copied]);
+  // Scrolls sideways: the keyboard can reach it, to scroll it with the
+  // arrows. Not in a preview, which opens the whole twt.
+  const box = useRef<HTMLPreElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another text may be wider in the same box
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !copyable) return;
+    const sizes = new ResizeObserver(() => setScrolls(el.scrollWidth > el.clientWidth));
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, [copyable, text]);
   const code = (
-    <pre>
+    <pre
+      ref={box}
+      {...(copyable && scrolls && { tabIndex: 0, role: "group", "aria-label": "Code" })}
+      // They scroll the code here; a conversation's own keys would unfold.
+      onKeyDown={(e) => (e.key === "ArrowLeft" || e.key === "ArrowRight") && e.stopPropagation()}
+    >
       <code>{text}</code>
     </pre>
   );

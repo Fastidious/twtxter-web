@@ -46,7 +46,11 @@ export function PublicFrame({ children }: { children: ReactNode }) {
 function PublicTwt({ twt, big }: { twt: Twt; big?: boolean }) {
   const ink = useInk(twt.feed.colorSeed, twt.feed.url);
   const author = (
-    <a href={`/~${twt.feed.nick}`} className="font-semibold hover:underline decoration-1 underline-offset-[3px]" style={{ color: ink }}>
+    <a
+      href={`/~${twt.feed.nick}`}
+      className="tap-sm font-semibold hover:underline decoration-1 underline-offset-[3px]"
+      style={{ color: ink }}
+    >
       {twt.feed.nick}
     </a>
   );
@@ -60,7 +64,7 @@ function PublicTwt({ twt, big }: { twt: Twt; big?: boolean }) {
           {author}
           <span className="truncate text-faint">{twt.feed.handle}</span>
           {!big && (
-            <a href={`/~${twt.feed.nick}/${twt.hash}`} className="ml-auto pl-2 hover:underline">
+            <a href={`/~${twt.feed.nick}/${twt.hash}`} className="tap-sm ml-auto pl-2 hover:underline">
               <TimeAgo ms={twt.createdAt} raw={twt.tsRaw} />
             </a>
           )}

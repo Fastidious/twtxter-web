@@ -65,13 +65,15 @@ const probe = `(() => {
   if (vw < 768) {
     for (const el of document.querySelectorAll("button, a[href], [role=tab], [role=radio], input[type=checkbox], [role=switch]")) {
       const r = el.getBoundingClientRect();
-      if (!r.width || !r.height || el.closest("[aria-hidden=true], .twt-text")) continue;
+      if (!r.width || !r.height || el.closest("[aria-hidden=true], .twt-text, .sr-only")) continue;
+      // A link within a sentence is as tall as its line.
+      if (getComputedStyle(el).display === "inline" && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
       // The tap utility widens the hit area with an ::after.
       const a = getComputedStyle(el, "::after");
       const grow = (v) => (a.position === "absolute" ? Math.max(0, -parseFloat(v) || 0) : 0);
       const w = r.width + grow(a.left) + grow(a.right);
       const h = r.height + grow(a.top) + grow(a.bottom);
-      if (w < 32 || h < 32) small.push(name(el) + " " + Math.round(w) + "x" + Math.round(h));
+      if (Math.round(w) < 32 || Math.round(h) < 32) small.push(name(el) + " " + Math.round(w) + "x" + Math.round(h));
     }
   }
   // On a touch screen, iOS zooms the page in on a field whose text is under
@@ -84,7 +86,7 @@ const probe = `(() => {
       if (px < 16) zoom.push(name(el) + " " + px + "px");
     }
   }
-  return { issues: [...new Set(out)].slice(0, 8), small: [...new Set(small)].slice(0, 12), zoom, coarse: matchMedia("(pointer: coarse)").matches };
+  return { issues: [...new Set(out)].slice(0, 8), small: [...new Set(small)], zoom, coarse: matchMedia("(pointer: coarse)").matches };
 })()`;
 
 const b = await launch(app, out, 9336); // its own port, so it can run beside the others

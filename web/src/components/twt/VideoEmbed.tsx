@@ -84,13 +84,14 @@ export function VideoEmbed({ video }: { video: Video }) {
       ) : (
         <button
           type="button"
-          aria-label={`Play ${title}`}
           onClick={(e) => {
             e.stopPropagation(); // not the twt's own click
             setPlaying(key);
           }}
           className="group/video absolute inset-0 size-full cursor-pointer text-left focus-visible:outline-offset-[-3px]"
         >
+          {/* Its name is the words it shows, after what it does. */}
+          <span className="sr-only">Play {!video.title && title}</span>
           {video.thumb && (
             <Picture
               src={video.thumb}
@@ -114,17 +115,11 @@ export function VideoEmbed({ video }: { video: Video }) {
           >
             <Play className="ml-0.5 size-6 fill-current" strokeWidth={1.5} />
           </span>
-          <span
-            aria-hidden
-            className="absolute top-2.5 left-2.5 rounded-mark bg-black/60 px-1.5 py-0.5 font-mono text-meta text-white/80 backdrop-blur-sm"
-          >
-            youtube.com{video.start ? ` · from ${clock(video.start)}` : ""}
-          </span>
           {video.title && (
             // Below the play button: one line in a phone's narrow box,
             // where two would reach it. The padding sits outside the
             // clamp, which clips at its padding's edge.
-            <span aria-hidden className="absolute inset-x-0 bottom-0 px-3.5 pb-3">
+            <span className="absolute inset-x-0 bottom-0 px-3.5 pb-3">
               <span
                 className={cn(
                   "block font-medium text-small text-white",
@@ -135,6 +130,9 @@ export function VideoEmbed({ video }: { video: Video }) {
               </span>
             </span>
           )}
+          <span className="absolute top-2.5 left-2.5 rounded-mark bg-black/60 px-1.5 py-0.5 font-mono text-meta text-white/80 backdrop-blur-sm">
+            youtube.com{video.start ? ` · from ${clock(video.start)}` : ""}
+          </span>
         </button>
       )}
     </div>

@@ -47,7 +47,7 @@ export function Author({
   // a feed from elsewhere is a name.
   const reader = useReader();
   const linked = !!feed.id && link && (!reader || !!feed.local);
-  const cls = "-my-[3px] shrink-0 py-[3px] font-semibold decoration-1 underline-offset-[3px] hover:underline";
+  const cls = "tap-sm -my-[3px] shrink-0 py-[3px] font-semibold decoration-1 underline-offset-[3px] hover:underline";
   const name = !linked ? (
     <span className="shrink-0 font-semibold" style={{ color: ink }}>
       {feed.nick}
