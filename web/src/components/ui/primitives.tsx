@@ -74,7 +74,7 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   );
 }
 
-/** railed: the side menu's, whose names show from 1440px up; there the tip is only the key, or nothing without one. */
+/** railed: the side menu's, whose names show from 1440px up, where it needs no tip. */
 export function Tip({
   label,
   keys,
@@ -97,11 +97,11 @@ export function Tip({
           sideOffset={6}
           className={cn(
             "z-50 flex items-center gap-2 rounded-full bg-fg px-2.5 py-1 text-[12.5px] text-canvas shadow-pop",
-            railed && (keys ? "min-[1440px]:px-2" : "min-[1440px]:hidden"),
+            railed && "min-[1440px]:hidden",
           )}
         >
-          <span className={cn(railed && "min-[1440px]:hidden")}>{label}</span>
-          {keys && <span className={cn("font-mono text-[11px] opacity-60", railed && "min-[1440px]:opacity-100")}>{keys}</span>}
+          <span>{label}</span>
+          {keys && <span className="font-mono text-[11px] opacity-60">{keys}</span>}
         </T.Content>
       </T.Portal>
     </T.Root>
