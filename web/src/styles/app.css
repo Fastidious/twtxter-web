@@ -194,6 +194,19 @@
   }
 }
 
+/* A row that scrolls sideways, without a scrollbar: its edges fade by
+   --fade-start and --fade-end, set where there's more past them. */
+@utility scroll-row {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 32px;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-start, 0px), #000 calc(100% - var(--fade-end, 0px)), transparent);
+}
+
 /* Faint diagonal lines: an empty slot, where an image couldn't be shown. */
 @utility hatched {
   background-image: repeating-linear-gradient(135deg, color-mix(in oklab, var(--tx-text) 4%, transparent) 0 1px, transparent 1px 9px);
